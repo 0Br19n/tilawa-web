@@ -2,6 +2,7 @@ import type { CheckerEvent, EngineEvent, PositionEvent } from "@tilawa/core";
 import {
   TOTAL_PAGES, arNum, ayahAt, ayahId, pageSplit, juzFirstPage, juzOf, loadData, pageOf, pageRange, rubOf, searchAyahs, normalize,
   surahFirstPage, surahName, surahOfPage, surahs, skeleton, setPageStarts,
+  ENGINE_BASE,
 } from "./data";
 import { MUSHAFS, downloadMushaf, downloadedPages, loadLayout, mushafInfo, removeMushaf, type MushafKind } from "./qpc";
 import { Mushaf, wkey } from "./mushaf";
@@ -1421,8 +1422,25 @@ async function useMushaf(k: MushafKind) {
 }
 
 // ---------- the web version: works offline and installs to the home screen ----------
-if ("serviceWorker" in navigator && location.hostname !== "appassets.androidplatform.net" && location.protocol === "https:") {
+if ("serviceWorker" in navigator && location.hostname !== "appassets.androidplatform.net" && (location.protocol === "https:" || location.hostname === "localhost")) {
   addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  // tell the user once when everything needed offline is saved on the device
+  const offlineReady = async () => {
+    if (localStorage.getItem("tasmee.offlineReady")) return true;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (!reg.active) return false;
+      const runtime = await caches.match(new URL("runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm", ENGINE_BASE).href);
+      const models = await (await caches.open("tilawa-models")).keys();
+      if (!runtime || !models.length) return false;
+      localStorage.setItem("tasmee.offlineReady", "1");
+      toast("صار التطبيق يعمل بلا إنترنت على هذا الجهاز", "", 4000);
+      return true;
+    } catch { return false; }
+  };
+  let tries = 0;
+  const poll = async () => { if (!(await offlineReady()) && ++tries < 40) setTimeout(poll, 3000); };
+  setTimeout(poll, 4000);
 }
 
 // ---------- backup ----------
