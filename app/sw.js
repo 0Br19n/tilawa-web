@@ -1,7 +1,7 @@
 // تلاوة: يجعل التطبيق يعمل بلا إنترنت بعد أول فتح، ويسمح بتثبيته على الشاشة الرئيسية.
 // الصفحة نفسها: من الشبكة أولاً (لتصل التحديثات)، وإلا من النسخة المحفوظة.
 // الملفات ذات الأسماء الثابتة (assets بأسماء فيها بصمة، الخطوط، البيانات، مرجع Tilawa): من المحفوظ أولاً.
-const SHELL = "tilawa-shell-v1";
+const SHELL = "tilawa-shell-v2";
 const DATA = "tilawa-data-v1";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon-192.png"])).then(() => self.skipWaiting()));
