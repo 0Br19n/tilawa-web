@@ -84,6 +84,12 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Object() {
+            // the WebView always reports a light system theme (the app theme is a light one), so the page asks here
+            @android.webkit.JavascriptInterface
+            public boolean night() {
+                return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            }
             @android.webkit.JavascriptInterface
             public void theme(final boolean dark) {
                 runOnUiThread(new Runnable() { public void run() {
@@ -173,6 +179,11 @@ public class MainActivity extends Activity {
         });
     }
 
+    // the phone switched between day and night while the app is open
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (web != null) web.evaluateJavascript("window.onSystemTheme && window.onSystemTheme()", null);
+    }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
 
     private static String mime(String p) {

@@ -41,13 +41,17 @@ const ICON = {
 
 // ---------- theme ----------
 function applyTheme() {
-  const dark = settings.theme === "dark" || (settings.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const sh = (window as unknown as { Shell?: { night?(): boolean } }).Shell;
+  const systemDark = sh?.night ? sh.night() : matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = settings.theme === "dark" || (settings.theme === "auto" && systemDark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0C1211" : "#F7F5EF");
   (window as unknown as { Shell?: { theme(d: boolean): void } }).Shell?.theme(dark);
 }
 applyTheme();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+(window as unknown as { onSystemTheme?: () => void }).onSystemTheme = applyTheme;
+document.addEventListener("visibilitychange", () => { if (!document.hidden && settings.theme === "auto") applyTheme(); });
 
 // ---------- toast ----------
 function toast(html: string, cls = "", ms = 2600) {
