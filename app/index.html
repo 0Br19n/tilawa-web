@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0C1211" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="تلاوة" />
+<title>تلاوة</title>
+  <script type="module" crossorigin src="/assets/index-Be-eXgGj.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BP3Erhn3.css">
+</head>
+<body>
+<div id="splash"><img src="/icon.svg" alt="" width="104" height="104" /><p>تلاوة</p></div>
+
+<header id="top">
+  <span class="tops"><button id="bm" class="icon" aria-label="علامة على هذه الصفحة">
+    <svg viewBox="0 0 24 24"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
+  </button><button data-open="index" class="icon" aria-label="الفهرس"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button></span>
+  <button id="where" class="where" aria-label="فتح الفهرس">
+    <span id="w-surah">الفاتحة</span>
+    <small id="w-meta">صفحة ١</small>
+  </button>
+  <span class="tops">
+    <button id="heat" class="icon" aria-pressed="false" aria-label="إظهار مواضع أخطائي"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6.5 16.5l9.8-9.8a2 2 0 0 1 2.8 2.8l-9.8 9.8-3.8 1z"/></svg></button>
+    <button id="search-top" class="icon" aria-label="البحث في القرآن">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    </button>
+  </span>
+</header>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<main id="pager" aria-label="المصحف"></main>
+
+<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span></div>
+
+<section id="blind" hidden aria-live="polite">
+  <div class="bl-head"><b id="bl-where">تسميع بلا مصحف</b><small id="bl-sub"></small></div>
+  <div id="bl-text" class="bl-text"></div>
+  <p id="bl-empty" class="bl-empty">اضغط الميكروفون واقرأ من حفظك من أي موضع.<br>لن يظهر المصحف، وتظهر هنا الكلمات التي قرأتها فقط، والأخطاء بالأحمر.</p>
+</section>
+<button id="hint" hidden aria-label="افتح عليّ"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>افتح عليّ</span></button>
+
+<div id="player" hidden>
+  <button id="pl-toggle" class="icon big" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24"><path id="pl-icon" d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
+  <div class="pl-info"><b id="pl-title"></b><small id="pl-reciter"></small></div>
+  <button id="pl-prev" class="icon" aria-label="الآية السابقة"><svg viewBox="0 0 24 24"><path d="M7 6v12M17 6l-8 6 8 6z"/></svg></button>
+  <button id="pl-next" class="icon" aria-label="الآية التالية"><svg viewBox="0 0 24 24"><path d="M17 6v12M7 6l8 6-8 6z"/></svg></button>
+  <button id="pl-dl" class="icon" aria-label="تحميل السورة للاستماع بلا إنترنت"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+  <button id="pl-rep" class="rep" aria-label="عدد تكرار كل آية">×١</button>
+  <button id="pl-close" class="icon" aria-label="إغلاق المشغّل"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+</div>
+
+<nav id="dock">
+  <button data-open="hifzhub" class="dk"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></svg><span>الحفظ</span></button>
+  <button id="veil" class="dk" aria-pressed="false" aria-label="إخفاء الآيات"><svg viewBox="0 0 24 24"><path class="eye" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle class="eye" cx="12" cy="12" r="2.8"/><path class="slash" d="M4 4l16 16"/></svg><span>إخفاء</span></button>
+  <button id="mic" class="mic" aria-label="ابدأ التلاوة">
+    <svg class="ring" viewBox="0 0 80 80"><circle class="r-bg" cx="40" cy="40" r="37"/><circle id="mic-prog" class="r-prog" cx="40" cy="40" r="37" pathLength="100"/></svg>
+    <span class="lvl" id="lvl"></span>
+    <svg class="glyph" viewBox="0 0 24 24"><path id="mic-glyph" d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"/></svg>
+  </button>
+  <button data-open="features" class="dk"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>المزايا</span></button>
+  <button data-open="settings" class="dk"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>الإعدادات</span></button>
+</nav>
+
+<div id="scrim" hidden></div>
+<section id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <div class="sheet-head"><button id="sheet-back" class="icon" hidden aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><h2 id="sheet-title"></h2><button id="sheet-x" class="icon" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+  <div id="sheet-body"></div>
+</section>
+
+</body>
+</html>

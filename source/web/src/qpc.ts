@@ -1,0 +1,110 @@
+// المصاحف المطبوعة: مصحف المدينة (مجمع الملك فهد، طبعة ١٤٢١هـ) بخطوط الصفحات (QPC V2)، ونسخته الملوّنة بأحكام التجويد (V4).
+// كل صفحة خط مستقل؛ كل كلمة فيه حرف واحد، فتبقى المتابعة كلمة كلمة كما هي.
+import { ASSET_BASE } from "./data";
+
+export type MushafKind = "app" | "madina" | "tajweed";
+export const MUSHAFS: { id: Exclude<MushafKind, "app">; name: string; sub: string; size: string; url: (p: number) => string }[] = [
+  {
+    id: "madina", name: "مصحف المدينة", sub: "طبعة مجمع الملك فهد ١٤٢١هـ، كما في المصحف الورقي", size: "قرابة ٩٨ ميجا",
+    url: (p) => `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${p}.woff2`,
+  },
+  {
+    id: "tajweed", name: "مصحف التجويد", sub: "مصحف المدينة نفسه بألوان أحكام التجويد", size: "قرابة ٥١ ميجا",
+    url: (p) => `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/woff2/p${p}.woff2`,
+  },
+];
+export const mushafInfo = (k: MushafKind) => MUSHAFS.find((m) => m.id === k);
+
+/** each page: lines of word glyphs, or "h<surah>" (surah title line) / "b" (basmala line) */
+export type Layout = { pageStart: number[]; pages: (string | string[])[][] };
+let layout: Layout | null = null;
+export async function loadLayout(): Promise<Layout> {
+  if (layout) return layout;
+  const r = await fetch(ASSET_BASE + "mushaf-v2.json");
+  layout = await r.json();
+  return layout!;
+}
+
+const cacheName = (k: MushafKind) => `mushaf-${k}`;
+const families = new Map<string, Promise<string>>();
+export const family = (k: MushafKind, p: number) => `qpc-${k}-${p}`;
+
+/** Load page p's font (from the phone if downloaded, else from the internet, keeping a copy). */
+export function pageFont(k: MushafKind, p: number): Promise<string> {
+  const fam = family(k, p);
+  let pr = families.get(fam);
+  if (pr) return pr;
+  pr = (async () => {
+    const info = mushafInfo(k)!;
+    const url = info.url(p);
+    const cache = await caches.open(cacheName(k));
+    let res = await cache.match(url);
+    if (!res) {
+      const net = await fetch(url, { mode: "cors" });
+      if (!net.ok) throw new Error(String(net.status));
+      await cache.put(url, net.clone()).catch(() => {});
+      res = net;
+    }
+    const face = new FontFace(fam, await res.arrayBuffer(), { display: "block" });
+    await face.load();
+    document.fonts.add(face);
+    if (k === "tajweed") { colourFamilies.add(fam); paletteCss(); }
+    return fam;
+  })();
+  pr.catch(() => families.delete(fam)); // let a later try fetch it again
+  families.set(fam, pr);
+  return pr;
+}
+
+// The tajweed pages carry their colours in the font (COLR). Its base colour is black, so the night theme
+// switches to the font's own dark palette, and a mistake paints the letters red while keeping nothing else.
+const colourFamilies = new Set<string>();
+let paletteTimer = 0;
+function paletteCss() {
+  clearTimeout(paletteTimer);
+  paletteTimer = window.setTimeout(() => {
+    let el = document.getElementById("tj-palettes");
+    if (!el) { el = document.createElement("style"); el.id = "tj-palettes"; document.head.append(el); }
+    const fams = [...colourFamilies].map((f) => `"${f}"`).join(", ");
+    el.textContent = `
+@font-palette-values --tj-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #1A2220, 13 #1A2220, 14 #1A2220; }
+@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3; }
+@font-palette-values --tj-err-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #C0392B, 13 #C0392B, 14 #C0392B; }
+@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C; }`;
+  }, 30);
+}
+
+export async function downloadedPages(k: MushafKind): Promise<number> {
+  try { return (await (await caches.open(cacheName(k))).keys()).length; } catch { return 0; }
+}
+
+/** Download every page so the mushaf works without internet. */
+export async function downloadMushaf(k: MushafKind, onProgress: (done: number) => void, signal: { cancelled: boolean }) {
+  navigator.storage?.persist?.().catch(() => {});
+  const info = mushafInfo(k)!;
+  const cache = await caches.open(cacheName(k));
+  const have = new Set((await cache.keys()).map((r) => r.url));
+  let done = 0, next = 1, failed = 0;
+  const worker = async () => {
+    while (next <= 604 && !signal.cancelled) {
+      const p = next++;
+      const url = info.url(p);
+      if (!have.has(url)) {
+        let ok = false;
+        for (let t = 0; t < 3 && !ok && !signal.cancelled; t++) {
+          try {
+            const res = await fetch(url, { mode: "cors" });
+            if (res.ok) { await cache.put(url, res); ok = true; }
+          } catch { await new Promise((z) => setTimeout(z, 1000 * (t + 1))); }
+        }
+        if (!ok) failed++;
+      }
+      onProgress(++done);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (failed && !signal.cancelled) throw new Error("انقطع الاتصال أثناء تحميل المصحف. أكمل التحميل عند توفر الإنترنت.");
+}
+export async function removeMushaf(k: MushafKind) {
+  await caches.delete(cacheName(k));
+}

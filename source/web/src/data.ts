@@ -1,0 +1,122 @@
+import meta from "./meta.json";
+import waqf from "./waqf.json";
+
+export type RefAyah = { s: number; a: number; w: string[] };
+export type Ref = { ayahs: RefAyah[] };
+export type SurahMeta = { first: number; n: number; mk: boolean; order: number; name: string };
+
+export const ASSET_BASE = new URL("v1/", document.baseURI).href; // the app's own data (mushaf layout, tafsir)
+/** a mirror of tilawa.dev/v2/: the Tilawa 2.0 models, the reference and the ONNX runtime */
+// The web build sets VITE_ENGINE_BASE=https://tilawa.dev/v2/ (the engine author's CDN), so the site itself stays small;
+// the Android app bundles its own copy and works offline from the first run.
+export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE as string | undefined) || new URL("v2/", document.baseURI).href;
+export const TOTAL_PAGES = 604;
+export const surahs: SurahMeta[] = meta.surahs as SurahMeta[];
+let pageStart: number[] = meta.pageStart; // ayahId where each page starts (index = page-1)
+/** The printed mushafs break a few pages one ayah earlier or later than the default layout. */
+export function setPageStarts(starts: number[] | null) { pageStart = starts ?? meta.pageStart; }
+const juzStart: number[] = meta.juzStart;
+const rubStart: number[] = meta.rubStart;
+const sajda = new Set<number>(meta.sajda);
+
+export let ref: Ref;
+let normIndex: string[] = [];
+
+export async function loadData(): Promise<Ref> {
+  if (ref) return ref;
+  const r = await fetch(ENGINE_BASE + "reference/ref-v3.json"); // same words as the engine's reference
+  ref = await r.json();
+  return ref;
+}
+
+/** 1-based ayah id from (surah, ayah) */
+export const ayahId = (s: number, a: number) => surahs[s - 1].first + a - 1;
+export const ayahAt = (id: number) => ref.ayahs[id - 1];
+
+function bsearch(starts: number[], id: number) {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= id) lo = mid; else hi = mid - 1;
+  }
+  return lo + 1;
+}
+export const pageOf = (id: number) => bsearch(pageStart, id);
+export const juzOf = (id: number) => bsearch(juzStart, id);
+export const rubOf = (id: number) => bsearch(rubStart, id);
+export const isSajda = (id: number) => sajda.has(id);
+export const isRubStart = (id: number) => rubStart.includes(id);
+export const juzFirstPage = (j: number) => pageOf(juzStart[j - 1]);
+export const surahFirstPage = (s: number) => pageOf(surahs[s - 1].first);
+
+export function pageRange(p: number): [number, number] {
+  const from = pageStart[p - 1];
+  const to = p < TOTAL_PAGES ? pageStart[p] - 1 : 6236;
+  return [from, to];
+}
+/**
+ * Where to stop for half a page: the end of an ayah near the middle of the page,
+ * or failing that a pause mark (ۚ ۗ ۖ ۘ) inside an ayah. Returns the last word of the first half,
+ * or null when the page can't be split sensibly (e.g. one long ayah with no pause near the middle).
+ */
+export function pageSplit(p: number): { id: number; w: number } | null {
+  const [from, to] = pageRange(p);
+  let total = 0;
+  for (let id = from; id <= to; id++) total += ayahAt(id).w.length;
+  if (total < 14) return null;
+  let best: { id: number; w: number } | null = null, bestScore = Infinity, c = 0;
+  const consider = (pos: number, at: { id: number; w: number }, penalty: number) => {
+    const f = pos / total;
+    if (f < 0.3 || f > 0.7) return;
+    const score = Math.abs(f - 0.5) + penalty;
+    if (score < bestScore) { bestScore = score; best = at; }
+  };
+  for (let id = from; id <= to; id++) {
+    const n = ayahAt(id).w.length;
+    for (const st of (waqf as Record<string, number[]>)[id] ?? []) if (st > 0 && st < n) consider(c + st, { id, w: st }, 0.12);
+    c += n;
+    // the end of a surah, or the start of a quarter (ربع الحزب), is where the meaning naturally breaks
+    if (id < to) consider(c, { id, w: n }, ayahAt(id + 1).a === 1 ? -0.12 : rubStart.includes(id + 1) ? -0.1 : 0);
+  }
+  return best;
+}
+export function surahOfPage(p: number) {
+  return ayahAt(pageRange(p)[0]).s;
+}
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+export const arNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[+d]);
+export const surahName = (s: number) => surahs[s - 1].name;
+
+// ---------- search ----------
+export function normalize(t: string) {
+  return t
+    .replace(/[\u0648\u0649]\u0670/g, "\u0627")
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+    .replace(/[ٱأإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+/** spelling-independent skeleton: Uthmani script drops or moves alif and hamza (ءالاء / آلاء, العلمين / العالمين) */
+export const skeleton = (t: string) => normalize(t).replace(/[اءۥۦ]/g, "").replace(/\s+/g, " ").trim();
+let skelIndex: string[] = [];
+export function searchAyahs(q: string, limit = 60): number[] {
+  if (!normIndex.length) {
+    normIndex = ref.ayahs.map((a) => normalize(a.w.join(" ")));
+    skelIndex = ref.ayahs.map((a) => skeleton(a.w.join(" ")));
+  }
+  const n = normalize(q), k = skeleton(q);
+  if (k.replace(/ /g, "").length < 2) return [];
+  const exact: number[] = [], words: number[] = [], loose: number[] = [];
+  const kw = ` ${k} `;
+  for (let i = 0; i < skelIndex.length; i++) {
+    if (normIndex[i].includes(n)) exact.push(i + 1);
+    else if (` ${skelIndex[i]} `.includes(kw)) words.push(i + 1);
+    else if (skelIndex[i].includes(k)) loose.push(i + 1);
+  }
+  return [...exact, ...words, ...loose].slice(0, limit);
+}

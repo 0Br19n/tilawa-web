@@ -1,0 +1,190 @@
+export type Theme = "auto" | "light" | "dark";
+export interface Settings {
+  theme: Theme;
+  fontScale: number; // 0.8 – 2.5
+  veil: boolean; // hide text while reciting
+  blind: boolean; // تسميع بلا مصحف: no page at all, only the words already recited
+  vibrate: boolean;
+  confirm: "next-word" | "delay";
+  tier: "auto" | "full" | "lite";
+  reciter: string;
+  repeat: number; // per-ayah repeat when listening
+  goal: number; // minutes per day
+  follow: boolean; // turn pages automatically
+  showMistakes: boolean; // off: follow quietly (e.g. qiyam al-layl)
+  tafsir: string; // last tafsir tab
+  hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
+  autoHint: number; // seconds of silence before prompting on its own (0 = off)
+  heat: boolean; // show past mistakes on the pages, darker the more often
+  showSummary: boolean; // show the result sheet after each recitation
+  mushaf: "app" | "madina" | "tajweed"; // which mushaf is drawn
+}
+export interface Mistake { cls: string; s: number; a: number; w: number; text: string }
+export interface SessionRec {
+  id: string;
+  start: number;
+  ms: number;
+  mode: "free" | "test";
+  ayahs: number[]; // ayah ids recited
+  mistakes: Mistake[];
+}
+
+const DEFAULTS: Settings = {
+  theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
+  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true,
+};
+
+function get<T>(k: string, d: T): T {
+  try {
+    const v = localStorage.getItem("tasmee." + k);
+    return v ? (JSON.parse(v) as T) : d;
+  } catch { return d; }
+}
+function put(k: string, v: unknown) {
+  try { localStorage.setItem("tasmee." + k, JSON.stringify(v)); } catch {}
+}
+
+const saved = get<unknown>("settings", {});
+export const settings: Settings = { ...DEFAULTS, ...(saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Partial<Settings> : {}) };
+export const saveSettings = () => put("settings", settings);
+// v4 (ليل) opens dark once, even for people who had the old default saved
+if (!get<boolean>("v4", false)) { settings.theme = "dark"; saveSettings(); put("v4", true); }
+
+const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x) => Number.isInteger(x) && x >= 1 && x <= 6236) : []);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const validSession = (s: unknown): s is SessionRec => isObj(s) && typeof s.start === "number" && typeof s.ms === "number" && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
+export const state = {
+  get page() { const p = get<number>("page", 1); return Number.isInteger(p) && p >= 1 && p <= 604 ? p : 1; },
+  set page(p: number) { put("page", p); },
+  get bookmarks() { return ids(get<unknown>("bookmarks", [])); }, // ayah ids
+  set bookmarks(b: number[]) { put("bookmarks", b); },
+  get sessions() {
+    const v = get<unknown>("sessions", []);
+    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter((m) => isObj(m) && typeof m.s === "number") }));
+  },
+  set sessions(s: SessionRec[]) { put("sessions", s.slice(-400)); },
+  get covered() { return ids(get<unknown>("covered", [])); }, // ayah ids ever recited
+  set covered(c: number[]) { put("covered", c); },
+  /** word key → 1..5: how strongly that word is a weak spot */
+  get wscore() { const v = get<unknown>("wscore", null); return (isObj(v) ? v : null) as Record<string, number>; },
+  set wscore(w: Record<string, number>) { put("wscore", w); },
+};
+
+export const HEAT_MAX = 5;
+/** After a session: each word missed gets darker (once per session); each weak word read correctly gets lighter. */
+export function updateScores(missed: Iterable<string>, said: Iterable<string>) {
+  const w = { ...(state.wscore ?? {}) };
+  const miss = new Set(missed);
+  for (const k of miss) w[k] = Math.min(HEAT_MAX, (w[k] ?? 0) + 1);
+  for (const k of said) if (!miss.has(k) && w[k]) { w[k]--; if (!w[k]) delete w[k]; }
+  state.wscore = w;
+}
+/** First use: rebuild scores from the session history (ayah level, since words read correctly were not stored). */
+export function ensureScores(ayahWords: (id: number) => string[]) {
+  if (state.wscore) return;
+  const w: Record<string, number> = {};
+  for (const s of state.sessions) {
+    const miss = new Set(s.mistakes.map((m) => `${m.s}:${m.a}:${m.w}`));
+    for (const k of miss) w[k] = Math.min(HEAT_MAX, (w[k] ?? 0) + 1);
+    for (const id of s.ayahs) for (const k of ayahWords(id)) if (!miss.has(k) && w[k]) { w[k]--; if (!w[k]) delete w[k]; }
+  }
+  state.wscore = w;
+}
+
+export function addSession(rec: SessionRec) {
+  const all = state.sessions;
+  all.push(rec);
+  state.sessions = all;
+  const cov = new Set(state.covered);
+  rec.ayahs.forEach((a) => cov.add(a));
+  state.covered = [...cov];
+}
+
+/** "مسح سجل التقدّم والعلامات": history, bookmarks and searches only — settings and downloaded audio stay. */
+export function clearAll() {
+  for (const k of ["sessions", "covered", "bookmarks", "recent", "wscore"]) localStorage.removeItem("tasmee." + k);
+}
+
+// ---------- stats ----------
+const dayKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+export function stats() {
+  const ss = state.sessions;
+  const byDay = new Map<string, number>();
+  for (const s of ss) byDay.set(dayKey(s.start), (byDay.get(dayKey(s.start)) ?? 0) + s.ms);
+  const today = byDay.get(dayKey(Date.now())) ?? 0;
+  let streak = 0;
+  const d = new Date();
+  if (!byDay.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1); // today not yet counted
+  while (byDay.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
+  const totalMs = ss.reduce((n, s) => n + s.ms, 0);
+  const totalMistakes = ss.reduce((n, s) => n + s.mistakes.length, 0);
+  // weak spots
+  const weak = new Map<string, { m: Mistake; n: number }>();
+  for (const s of ss) for (const m of s.mistakes) {
+    const k = `${m.s}:${m.a}:${m.w}`;
+    const e = weak.get(k);
+    if (e) e.n++; else weak.set(k, { m, n: 1 });
+  }
+  return {
+    byDay, todayMin: today / 60000, streak, totalMin: totalMs / 60000, sessions: ss.length, totalMistakes,
+    covered: state.covered.length,
+    weak: [...weak.values()].sort((a, b) => b.n - a.n).slice(0, 12),
+    dayKey,
+  };
+}
+
+/** A mistake the reciter marked himself outside a take: into that take's record (or today's latest), and onto the colours. Returns the word's old score. */
+export function addManualMistake(m: Mistake, sessionId: string | null): { old: number; sid: string } {
+  const ss = state.sessions;
+  let i = sessionId ? ss.findIndex((s) => s.id === sessionId) : -1;
+  if (i < 0 && ss.length && dayKey(ss[ss.length - 1].start) === dayKey(Date.now())) i = ss.length - 1;
+  if (i >= 0) ss[i] = { ...ss[i], mistakes: [...ss[i].mistakes.filter((x) => !(x.s === m.s && x.a === m.a && x.w === m.w)), m] };
+  else { ss.push({ id: String(Date.now()), start: Date.now(), ms: 0, mode: "free", ayahs: [], mistakes: [m] }); i = ss.length - 1; }
+  const sid = ss[i].id;
+  state.sessions = ss;
+  const sc = { ...(state.wscore ?? {}) }; const k = `${m.s}:${m.a}:${m.w}`;
+  const old = sc[k] ?? 0;
+  sc[k] = Math.min(HEAT_MAX, old + 1);
+  state.wscore = sc;
+  return { old, sid };
+}
+/** "Not a mistake" for one take that is already saved: drop it from that session and put the colour back as if it had been read right. */
+export function forgetTakeMistake(sessionId: string, s0: number, a: number, w: number, before: number) {
+  state.sessions = state.sessions.map((s) => s.id !== sessionId ? s : { ...s, mistakes: s.mistakes.filter((m) => !(m.s === s0 && m.a === a && m.w === w)) });
+  const sc = { ...(state.wscore ?? {}) }; const k = `${s0}:${a}:${w}`;
+  const v = Math.max(0, before - 1);
+  if (v) sc[k] = v; else delete sc[k];
+  state.wscore = sc;
+}
+/** Forget one word's mistakes everywhere (after the reciter has reviewed it). */
+export function forgetMistake(s0: number, a: number, w: number) {
+  state.sessions = state.sessions.map((s) => ({ ...s, mistakes: s.mistakes.filter((m) => !(m.s === s0 && m.a === a && m.w === w)) }));
+  const sc = { ...(state.wscore ?? {}) }; delete sc[`${s0}:${a}:${w}`]; state.wscore = sc;
+}
+export function forgetAllMistakes() {
+  state.sessions = state.sessions.map((s) => ({ ...s, mistakes: [] }));
+  state.wscore = {};
+}
+
+// ---------- backup ----------
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "wscore"];
+export function backupJson(): string {
+  const data: Record<string, unknown> = {};
+  for (const k of BACKUP_KEYS) { const v = localStorage.getItem("tasmee." + k); if (v != null) data[k] = JSON.parse(v); }
+  return JSON.stringify({ app: "tasmee", v: 1, at: new Date().toISOString(), data });
+}
+export function restoreJson(text: string): boolean {
+  const o = JSON.parse(text);
+  if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return false;
+  const d = o.data;
+  const arr = ["bookmarks", "sessions", "covered", "recent"], obj = ["settings", "hifz", "wscore"];
+  if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
+  for (const k of BACKUP_KEYS) {
+    if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
+    else localStorage.removeItem("tasmee." + k);
+  }
+  return true;
+}

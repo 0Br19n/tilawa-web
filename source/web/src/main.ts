@@ -1,0 +1,1529 @@
+import type { CheckerEvent, EngineEvent, PositionEvent } from "@tilawa/core";
+import {
+  TOTAL_PAGES, arNum, ayahAt, ayahId, pageSplit, juzFirstPage, juzOf, loadData, pageOf, pageRange, rubOf, searchAyahs, normalize,
+  surahFirstPage, surahName, surahOfPage, surahs, skeleton, setPageStarts,
+} from "./data";
+import { MUSHAFS, downloadMushaf, downloadedPages, loadLayout, mushafInfo, removeMushaf, type MushafKind } from "./qpc";
+import { Mushaf, wkey } from "./mushaf";
+import { Live, activeTier, autoTier, loadEngine, rememberTooSlow } from "./engine";
+import { Player, RECITERS, cancelDownload, download, downloaded, job, onJob, reciterName, removeDownloads } from "./audio";
+import { addManualMistake, addSession, backupJson, clearAll, ensureScores, updateScores, forgetAllMistakes, forgetMistake, forgetTakeMistake, restoreJson, saveSettings, settings, state, stats, type Mistake } from "./store";
+import { DEFAULT_PLAN, dayProgress, ensureDay, halfName, loadPlan, markReviewed, nearPages, recordPass, roleOf, savePlan, setupPlan, summaryLine, target, type Plan } from "./hifz";
+import { TAFSIRS, downloadTafsir, removeTafsir, tafsirDownloaded, tafsirOf } from "./tafsir";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+const CLASS_AR: Record<string, string> = {
+  wrong_word: "كلمة خاطئة", omitted_word: "كلمة ناقصة", added_word: "كلمة زائدة", skipped_passage: "تخطّي مقطع",
+  manual: "خطأ سجّلته", hinted: "فُتح عليك",
+};
+const I = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const ICON = {
+  play: I("M7.5 4.5l12 7.5-12 7.5z"),
+  repeat: I("M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"),
+  bm: I("M6.5 3.5h11v17l-5.5-4-5.5 4z"),
+  copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></svg>',
+  chart: I("M4 20V10M10 20V4M16 20v-7M21 20H3"),
+  target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>',
+  down: I("M12 4v11M7 10.5l5 5 5-5M5 20h14"),
+  check: I("M5 12.5l4.5 4.5L19 7.5"),
+  headph: I("M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z"),
+  moon: I("M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"),
+  x: I("M7 7l10 10M17 7L7 17"),
+  mic: I("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"),
+  grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
+  sliders: I("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"),
+  book: I("M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"),
+  up: I("M12 20V9M7 13.5l5-5 5 5M5 4h14"),
+};
+
+// ---------- theme ----------
+function applyTheme() {
+  const dark = settings.theme === "dark" || (settings.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0C1211" : "#F7F5EF");
+  (window as unknown as { Shell?: { theme(d: boolean): void } }).Shell?.theme(dark);
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+// ---------- toast ----------
+function toast(html: string, cls = "", ms = 2600) {
+  const t = document.createElement("div");
+  t.className = "t " + cls;
+  t.innerHTML = html;
+  $("toast").append(t);
+  while ($("toast").children.length > 3) $("toast").firstElementChild!.remove();
+  setTimeout(() => t.remove(), ms);
+}
+
+// ---------- sheet ----------
+let sheetClose: (() => void) | null = null;
+let sheetBack: (() => void) | null = null;
+function openSheet(title: string, html: string, o: { tall?: boolean; back?: () => void; onClose?: () => void } = {}) {
+  $("sheet-title").textContent = title;
+  $("sheet-body").innerHTML = html;
+  $("sheet").classList.toggle("tall", !!o.tall);
+  $("sheet-back").hidden = !o.back;
+  sheetBack = o.back ?? null;
+  if (!$("sheet").hidden) sheetClose?.(); // replacing a view
+  sheetClose = o.onClose ?? null;
+  $("sheet").hidden = false;
+  $("scrim").hidden = false;
+  $("sheet-body").scrollTop = 0;
+  return $("sheet-body");
+}
+function closeSheet() {
+  if ($("sheet").hidden) return false;
+  $("sheet").hidden = true;
+  $("scrim").hidden = true;
+  const f = sheetClose; sheetClose = null; sheetBack = null; f?.();
+  return true;
+}
+$("scrim").onclick = closeSheet;
+$("sheet-x").onclick = closeSheet;
+$("sheet-back").onclick = () => sheetBack?.();
+{
+  let y0 = 0, dy = 0, dragging = false;
+  const sh = $("sheet");
+  sh.addEventListener("touchstart", (e) => {
+    const t = e.target as HTMLElement;
+    if (!t.closest(".grab, .sheet-head") && $("sheet-body").scrollTop > 0) return;
+    if (t.closest("input, select")) return;
+    y0 = e.touches[0].clientY; dragging = true; dy = 0;
+  }, { passive: true });
+  sh.addEventListener("touchmove", (e) => {
+    if (!dragging) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 6) sh.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  sh.addEventListener("touchend", () => {
+    if (!dragging) return;
+    dragging = false; sh.style.transform = "";
+    if (dy > 110) closeSheet();
+  });
+}
+
+// ---------- app ----------
+let mushaf: Mushaf;
+const player = new Player();
+
+async function boot() {
+  await loadData();
+  mushaf = new Mushaf($("pager"));
+  mushaf.onPage(onPage);
+  mushaf.onMissingFont = () => downloadsView();
+  if (settings.mushaf !== "app") {
+    try { const lay = await loadLayout(); setPageStarts(lay.pageStart); mushaf.setKind(settings.mushaf, lay); }
+    catch { settings.mushaf = "app"; saveSettings(); }
+  }
+  mushaf.onWordTap = (s, a, w) => {
+    if (!w) { if (!live) ayahSheet(ayahId(s, a)); return; } // the ayah-number ring
+    const k = wkey(s, a, w);
+    const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
+    if (live) {
+      if (mushaf.marks.has(k)) mistakeSheet(k);
+      else markOwnMistake(k);
+      return;
+    }
+    if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
+    else ayahSheet(ayahId(s, a), w);
+  };
+  mushaf.go(state.page, false);
+  onPage(mushaf.page);
+  syncVeil();
+  ensureScores((id) => { const a = ayahAt(id); return a.w.map((_, i) => wkey(a.s, a.a, i + 1)); });
+  syncHeat();
+  requestAnimationFrame(() => $("splash").classList.add("gone"));
+  setTimeout(() => $("splash").remove(), 600);
+  setTimeout(() => loadEngine().catch(() => {}), 1200); // warm up so the first tap is instant
+  syncReminder(); // refresh the notification text with today's ورد
+}
+
+function onPage(p: number) {
+  state.page = p;
+  syncSeg();
+  const [from] = pageRange(p);
+  $("w-surah").textContent = `سورة ${surahName(surahOfPage(p))}`;
+  $("w-meta").innerHTML = `<span>صفحة ${arNum(p)}</span><i>·</i><span>الجزء ${arNum(juzOf(from))}</span><i>·</i><span>الحزب ${arNum(Math.ceil(rubOf(from) / 4))}</span>`;
+  $("bm").classList.toggle("on", state.bookmarks.some((id) => pageOf(id) === p));
+}
+
+$("bm").onclick = () => {
+  const p = mushaf.page;
+  let b = state.bookmarks;
+  const had = b.some((id) => pageOf(id) === p);
+  b = had ? b.filter((id) => pageOf(id) !== p) : [...b, pageRange(p)[0]];
+  state.bookmarks = b;
+  toast(had ? "أُزيلت العلامة" : `وُضعت علامة على صفحة ${arNum(p)}`);
+  onPage(p);
+};
+
+// three steps: shown → hidden (the page stays, words appear as you recite) → بلا مصحف (no page at all) → shown
+$("veil").onclick = () => {
+  if (!settings.veil) { settings.veil = true; settings.blind = false; }
+  else if (!settings.blind) settings.blind = true;
+  else { settings.veil = false; settings.blind = false; }
+  saveSettings();
+  syncVeil();
+  toast(settings.blind ? "تسميع بلا مصحف: لا يظهر شكل الصفحة، وتظهر الكلمات التي قرأتها فقط"
+    : settings.veil ? "الآيات مخفية، وتظهر كلماتها مع تلاوتك" : "الآيات ظاهرة", "", 3200);
+};
+function syncVeil() {
+  if (settings.blind) settings.veil = true;
+  document.body.classList.toggle("veiled", settings.veil);
+  document.body.classList.toggle("blind", settings.blind);
+  $("blind").hidden = !settings.blind;
+  $("veil").setAttribute("aria-pressed", String(settings.veil));
+  $("veil").setAttribute("aria-label", settings.blind ? "تسميع بلا مصحف (اضغط لإظهار الآيات)" : settings.veil ? "الآيات مخفية (اضغط للتسميع بلا مصحف)" : "إخفاء الآيات");
+  syncHint();
+  blindDirty();
+}
+
+// ---------- تسميع بلا مصحف: only the words recited so far, as plain running text ----------
+let blindQueued = false;
+function blindDirty() {
+  if (!settings.blind || blindQueued) return;
+  blindQueued = true;
+  requestAnimationFrame(() => { blindQueued = false; blindRender(); });
+}
+function blindRender() {
+  if (!settings.blind || !mushaf) return;
+  const order = (k: string) => { const [s, a, w] = k.split(":").map(Number); return ayahId(s, a) * 1000 + w; };
+  const keys = [...new Set([...mushaf.said, ...mushaf.hints, ...mushaf.marks.keys()])].sort((x, y) => order(x) - order(y));
+  const out: string[] = [];
+  let prev = 0;
+  for (const k of keys) {
+    const [s, a, w] = k.split(":").map(Number);
+    const id = ayahId(s, a), ay = ayahAt(id);
+    if (!ay) continue;
+    const o = order(k);
+    if (prev && o !== prev + 1 && !(w === 1 && Math.floor(prev / 1000) === id - 1)) out.push(`<span class="bl-gap">…</span>`);
+    if (w === 1 && a === 1) out.push(`<span class="bl-sura">${surahName(s)}</span>`);
+    const m = mushaf.marks.get(k);
+    const cls = m ? `bw m ${m}` : mushaf.hints.has(k) && !mushaf.said.has(k) ? "bw hint" : "bw";
+    out.push(`<span class="${cls}" data-k="${k}">${esc(ay.w[w - 1])}</span>`);
+    if (w === ay.w.length) out.push(`<span class="bl-am">${arNum(a)}</span>`);
+    prev = o;
+  }
+  const box = $("bl-text");
+  box.innerHTML = out.join(" ");
+  $("bl-empty").hidden = keys.length > 0;
+  box.scrollTop = box.scrollHeight;
+  $("bl-where").textContent = lastPos ? surahName(ayahAt(lastPos.id).s) : live ? "يبحث عن موضعك…" : "تسميع بلا مصحف";
+  $("bl-sub").textContent = lastPos ? `الآية ${arNum(ayahAt(lastPos.id).a)}` : "";
+}
+$("bl-text").addEventListener("click", (e) => {
+  const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
+  if (!w) return;
+  const [s, a, n] = w.dataset.k!.split(":").map(Number);
+  mushaf.onWordTap(s, a, n);
+});
+function syncHeat() {
+  document.body.classList.toggle("show-heat", settings.heat);
+  $("heat").setAttribute("aria-pressed", String(settings.heat));
+  mushaf.setHeat(settings.heat ? state.wscore ?? {} : {});
+}
+$("heat").onclick = () => {
+  settings.heat = !settings.heat; saveSettings(); syncHeat();
+  const n = Object.keys(state.wscore ?? {}).length;
+  toast(settings.heat ? (n ? "تظهر مواضع أخطائك: يغمق اللون كلما تكرر الخطأ، ويخفّ كلما قرأتها صحيحة" : "لا أخطاء سابقة لتظهر بعد") : "أُخفيت مواضع الأخطاء", "", 3500);
+};
+function syncHint() {
+  const h = document.getElementById("hint");
+  if (h) h.hidden = !(settings.veil && document.body.classList.contains("live"));
+}
+
+// ---------- الفتح: reveal the next word or ayah while reciting from memory ----------
+function nextHidden(): { id: number; w: number } | null {
+  let pos = lastPos ? { ...lastPos } : null;
+  if (!pos) { const [from] = pageRange(mushaf.page); pos = { id: from, w: 0 }; }
+  let { id, w } = pos;
+  for (let n = 0; n < 200 && id <= 6236; n++) {
+    const ay = ayahAt(id);
+    if (w < ay.w.length) w++; else { id++; w = 1; if (id > 6236) break; }
+    const k = wkey(ayahAt(id).s, ayahAt(id).a, w);
+    if (!mushaf.said.has(k) && !mushaf.hints.has(k)) return { id, w };
+  }
+  return null;
+}
+function giveHint(auto = false) {
+  if (!live || !settings.veil) return;
+  const nx = nextHidden();
+  if (!nx) return;
+  const ay = ayahAt(nx.id);
+  const keys = settings.hint === "ayah"
+    ? ay.w.map((_, i) => wkey(ay.s, ay.a, i + 1)).filter((k, i) => i + 1 >= nx.w)
+    : [wkey(ay.s, ay.a, nx.w)];
+  if (pageOf(nx.id) !== mushaf.page) mushaf.go(pageOf(nx.id));
+  mushaf.markHint(keys);
+  blindDirty();
+  if (!mushaf.marks.has(keys[0])) { extra.set(keys[0], mistakeOf(keys[0], "hinted")); mushaf.setMark(keys[0], "hinted"); liveCount(); }
+  hintsUsed++;
+  lastAutoHintAt = Date.now();
+  if (auto) toast(settings.hint === "ayah" ? "فُتحت عليك الآية" : "فُتحت عليك كلمة", "", 1500);
+}
+$("hint").onclick = () => giveHint();
+// automatic الفتح after a stretch of silence
+setInterval(() => {
+  if (!live || !settings.veil || !settings.autoHint || !lastPos) return;
+  const quiet = Date.now() - Math.max(lastMoveAt, lastVoiceAt, lastAutoHintAt);
+  if (quiet > settings.autoHint * 1000) giveHint(true);
+}, 500);
+
+// ---------- live recitation ----------
+let live: Live | null = null;
+let starting = false;
+let stopping = false;
+let cancelStart = false;
+let lastPos: { id: number; w: number } | null = null;
+let confirmed = new Map<string, CheckerEvent>();
+const skipSpans = new Map<string, string[]>();
+let jumps: { from: { id: number; w: number }; to: { id: number; w: number } }[] = [];
+let lagWarned = false;
+let advancedFrom = 0; // page we turned away from on our own at its last word
+let repeatPage = 0; // page being repeated for ورد الحفظ: going back to its top is not a mistake
+let quietUntil = 0; // ignore the engine's reaction to that jump back for a moment
+const ignored = new Set<string>();
+let hintsUsed = 0;
+/** mistakes the engine did not give: words the reciter marked himself, and places الفتح was needed */
+const extra = new Map<string, Mistake>();
+const mistakeOf = (k: string, cls: string): Mistake => { const [s, a, w] = k.split(":").map(Number); return { cls, s, a, w, text: ayahAt(ayahId(s, a))?.w[w - 1] ?? "" }; };
+function liveCount() {
+  blindDirty();
+  const n = new Set([...[...confirmed.values()].map((e) => wkey(e.location.surah, e.location.ayah, e.location.word)), ...extra.keys()]).size;
+  $("live-count").textContent = n ? `${arNum(n)} ${n === 1 ? "خطأ" : n === 2 ? "خطآن" : n <= 10 ? "أخطاء" : "خطأ"}` : "";
+}
+function markOwnMistake(k: string) {
+  if (mushaf.marks.has(k)) return;
+  extra.set(k, mistakeOf(k, "manual"));
+  mushaf.setMark(k, "manual");
+  liveCount();
+  if (settings.vibrate) navigator.vibrate?.(25);
+  toast("سُجّل خطأ · اضغط الكلمة مرة أخرى لحذفه", "", 1800);
+}
+let lastMoveAt = 0, lastVoiceAt = 0, lastAutoHintAt = 0;
+
+const MIC_D = "M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3";
+function micUI(mode: "idle" | "loading" | "live") {
+  const m = $("mic");
+  m.classList.toggle("live", mode === "live");
+  m.classList.toggle("loading", mode === "loading");
+  m.setAttribute("aria-label", mode === "idle" ? "ابدأ التلاوة" : "إيقاف");
+  $("mic-glyph").setAttribute("d", mode === "idle" ? MIC_D : "M7.5 7.5h9v9h-9z");
+  if (mode !== "loading") $("mic").style.setProperty("--p", "0");
+  $("live-chip").hidden = mode === "idle";
+  document.body.classList.toggle("live", mode !== "idle");
+  syncHint();
+}
+
+async function startLive() {
+  if (starting || live) return;
+  commitPending();
+  pending = null;
+  starting = true;
+  cancelStart = false;
+  player.stop();
+  mushaf.clearSession(); blindDirty();
+  confirmed = new Map(); skipSpans.clear(); extra.clear(); segPassed = ""; jumps = []; lastPos = null; lagWarned = false; advancedFrom = 0; repeatPage = 0; quietUntil = 0; ignored.clear(); hintsUsed = 0; lastMoveAt = lastVoiceAt = lastAutoHintAt = 0; noiseFloor = NaN;
+  $("live-count").textContent = "";
+  $("live-txt").textContent = "جارٍ التجهيز…";
+  $("live-chip").classList.remove("locked");
+  micUI("loading");
+  const l = new Live(null);
+  try {
+    await l.start(onEvent, onLevel, (f) => $("mic").style.setProperty("--p", String(Math.round(f * 100))), onLag,
+      (msg) => { if (live === l) { toast(esc(msg || "توقف محرك الاستماع."), "err", 6000); stopLive(); } });
+    if (cancelStart) { starting = false; await l.stop(); micUI("idle"); return; }
+    live = l;
+    micUI("live");
+    $("live-txt").textContent = "ابدأ التلاوة من أي موضع…";
+  } catch (e) {
+    micUI("idle");
+    if (!cancelStart) {
+      const reason = (e as { reason?: string }).reason;
+      toast(reason === "denied" ? "اسمح للتطبيق باستخدام المايكروفون من إعدادات الجوال ثم حاول مرة أخرى." : `تعذّر بدء الاستماع: ${esc((e as Error).message ?? String(e))}`, "err", 5000);
+    }
+  } finally {
+    starting = false;
+  }
+}
+
+async function stopLive() {
+  const l = live;
+  if (!l) return;
+  live = null;
+  stopping = true;
+  micUI("idle"); // the button responds at once; the engine settles in the background
+  onLevel(-100);
+  mushaf.setCurrent(null);
+  let mistakes: CheckerEvent[] = [], ms = Date.now() - l.started;
+  try { ({ mistakes, ms } = await l.stop()); } finally { stopping = false; }
+  const all = new Map<string, CheckerEvent>();
+  confirmed.forEach((e) => all.set(e.id, e));
+  mistakes.forEach((e) => { if (!ignored.has(e.id)) all.set(e.id, e); });
+  const list = settings.showMistakes ? [...all.values()] : [];
+  for (const m of list) mushaf.setMark(wkey(m.location.surah, m.location.ayah, m.location.word), m.errorClass);
+  const recited = [...new Set([...mushaf.said].map((k) => { const [s, a] = k.split(":").map(Number); return ayahId(s, a); }))];
+  const ms2: Mistake[] = list.map((m) => ({
+    cls: m.errorClass, s: m.location.surah, a: m.location.ayah, w: m.location.word,
+    text: ayahAt(ayahId(m.location.surah, m.location.ayah))?.w[m.location.word - 1] ?? "",
+  }));
+  for (const [k, m] of extra) if (!ms2.some((x) => wkey(x.s, x.a, x.w) === k)) ms2.push(m);
+  ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
+  pending = { started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false };
+  if (!settings.showSummary || document.hidden) commitPending();
+  // the phone could not keep up with the full model: use the light one next time
+  if (l.maxLag > 3000 && settings.tier !== "lite" && activeTier !== "lite") {
+    if (settings.tier === "auto") rememberTooSlow(); else { settings.tier = "lite"; saveSettings(); }
+    toast("جهازك كان يتأخر في المتابعة بالنموذج الكامل، فسأستعمل الخفيف من المرة القادمة.", "", 4500);
+  }
+  blindDirty();
+  if (settings.showSummary) summarySheet(recited, ms2, ms);
+  else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${arNum(ms2.length)} ${ms2.length === 1 ? "خطأ" : "أخطاء"}` : "انتهت التلاوة، تقبّل الله منك", "", 2500);
+}
+
+/** The last take, kept until the reciter has looked at its mistakes (and removed false ones). */
+let pending: { started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; sid?: string; before?: Record<string, number> } | null = null;
+function commitPending() {
+  const p = pending;
+  if (!p || p.saved) return;
+  p.saved = true;
+  if (p.recited.length) {
+    const sc = state.wscore ?? {};
+    p.before = Object.fromEntries(p.mistakes.map((m) => { const k = wkey(m.s, m.a, m.w); return [k, sc[k] ?? 0]; }));
+    updateScores(p.mistakes.map((m) => wkey(m.s, m.a, m.w)), p.said);
+    if (settings.heat) mushaf.setHeat(state.wscore ?? {});
+  }
+  if (p.ms > 4000 && p.recited.length) {
+    p.sid = String(Date.now());
+    addSession({ id: p.sid, start: p.started, ms: p.ms, mode: "free", ayahs: p.recited, mistakes: p.mistakes });
+  }
+}
+// the phone may close the app while the result is open: keep the take
+// the phone cannot hear from the background: a take left running there ends after half a minute
+let hiddenTimer = 0;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(hiddenTimer);
+  if (!document.hidden) return;
+  if (!live) commitPending();
+  else hiddenTimer = window.setTimeout(() => { if (document.hidden && live) stopLive(); }, 30000);
+});
+addEventListener("pagehide", () => commitPending());
+
+/**
+ * "It wasn't a mistake". scope "take": a word marked in the last recitation — only that recitation's record of it goes.
+ * scope "all": the reciter clears the word's whole history (مراجعة أخطائي, or a past mistake shown on the page).
+ */
+function dismissMistake(k: string, scope: "take" | "all" = "take") {
+  const [s0, a, w] = k.split(":").map(Number);
+  const wasSkip = mushaf.marks.get(k) === "skipped_passage";
+  mushaf.setMark(k, null);
+  for (const [id, e] of confirmed) if (wkey(e.location.surah, e.location.ayah, e.location.word) === k) {
+    confirmed.delete(id); ignored.add(id);
+    skipSpans.get(id)?.forEach((x) => mushaf.setMark(x, null));
+  }
+  // a skipped stretch: its following words carry the same mark
+  if (wasSkip) {
+    let [cs, ca, cw] = [s0, a, w + 1];
+    for (let n = 0; n < 80; n++) {
+      const ay = ayahAt(ayahId(cs, ca));
+      if (!ay) break;
+      if (cw > ay.w.length) { const nx = ayahAt(ayahId(cs, ca) + 1); if (!nx) break; cs = nx.s; ca = nx.a; cw = 1; }
+      const kk = wkey(cs, ca, cw);
+      if (mushaf.marks.get(kk) !== "skipped_passage") break;
+      mushaf.setMark(kk, null); cw++;
+    }
+  }
+  const inTake = !!pending?.mistakes.some((m) => wkey(m.s, m.a, m.w) === k);
+  if (pending) pending.mistakes = pending.mistakes.filter((m) => wkey(m.s, m.a, m.w) !== k);
+  if (scope === "all") forgetMistake(s0, a, w);
+  else if (inTake && pending?.saved) {
+    if (pending.sid) forgetTakeMistake(pending.sid, s0, a, w, pending.before?.[k] ?? 0);
+    else if (pending.before) forgetTakeMistake("", s0, a, w, pending.before[k] ?? 0);
+  } else if (!inTake && !live) forgetMistake(s0, a, w); // a word coloured by older recitations
+  mushaf.setHeat(settings.heat ? state.wscore ?? {} : {});
+  extra.delete(k);
+  if (live) liveCount(); else $("live-count").textContent = "";
+  blindDirty();
+}
+
+$("mic").onclick = () => {
+  if (live) return void stopLive();
+  if (stopping) return toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);
+  if (starting) { cancelStart = true; micUI("idle"); return; }
+  startLive();
+};
+
+const waveBars = () => [...document.querySelectorAll<HTMLElement>("#wave i")];
+const WAVE_SHAPE = [0.55, 0.85, 1, 0.75, 0.5];
+let noiseFloor = NaN;
+function onLevel(db: number) {
+  // speech = clearly above the room's own steady noise (a fan or AC hum must not count as reciting)
+  if (db > -100) {
+    noiseFloor = Number.isNaN(noiseFloor) || db < noiseFloor ? db : noiseFloor + (db - noiseFloor) * 0.004;
+    if (db > noiseFloor + 9 && db > -50) lastVoiceAt = Date.now();
+  }
+  const v = Math.max(0, Math.min(1, (db + 55) / 45));
+  $("lvl").style.transform = `scale(${1 + v * 0.12})`;
+  waveBars().forEach((b, i) => (b.style.height = `${4 + v * 10 * WAVE_SHAPE[i] * (0.75 + Math.random() * 0.5)}px`));
+}
+function onLag(ms: number) {
+  if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات.", "", 4000); }
+}
+
+function* wordsBetween(a: { id: number; w: number }, b: { id: number; w: number }) {
+  let id = a.id, w = a.w, n = 0;
+  while ((id < b.id || (id === b.id && w <= b.w)) && n++ < 80) {
+    const ay = ayahAt(id);
+    yield wkey(ay.s, ay.a, w);
+    if (w < ay.w.length) w++; else { id++; w = 1; }
+  }
+}
+
+function onEvent(e: EngineEvent) {
+  if (!live && !starting) return;
+  if (e.type === "position") onPosition(e);
+  else if (e.type === "checker") onChecker(e);
+}
+
+const ST: Record<string, string> = { acquiring: "يبحث عن موضعك…", ambiguous: "يتحقق من الموضع…", lost: "فقد موضعك، تابع التلاوة…" };
+function onPosition(e: PositionEvent) {
+  $("live-chip").classList.toggle("locked", e.state === "locked");
+  const w = e.observed[0]?.word;
+  if (!w || e.state === "lost" || e.state === "acquiring") { $("live-txt").textContent = ST[e.state] ?? ""; return; }
+  const id = ayahId(w.surah, w.ayah);
+  if (e.state !== "locked") {
+    const near = lastPos ? Math.abs(id - lastPos.id) <= 1 : pageOf(id) === mushaf.page;
+    if (!near) { $("live-txt").textContent = ST[e.state] ?? ""; return; }
+  }
+  $("live-txt").textContent = `${surahName(w.surah)} · آية ${arNum(w.ayah)}`;
+  const p = pageOf(id);
+  if (repeatPage && p !== repeatPage && Date.now() < quietUntil) return;
+  // after we turn the page at its last word, the engine may still report that word: don't flip back for it
+  const justLeft = p === advancedFrom && mushaf.page === advancedFrom + 1;
+  if (settings.follow && p !== mushaf.page && !justLeft) mushaf.go(p);
+  const cur = { id, w: w.word };
+  let fill: string[] = [wkey(w.surah, w.ayah, w.word)];
+  if (!lastPos) fill = [...wordsBetween({ id, w: 1 }, cur)];
+  else if (id > lastPos.id || (id === lastPos.id && w.word >= lastPos.w)) {
+    const gap = [...wordsBetween(lastPos, cur)];
+    if (gap.length <= 3) fill = gap; else jumps.push({ from: lastPos, to: cur });
+  }
+  mushaf.markSaid(fill);
+  blindDirty();
+  mushaf.setCurrent(wkey(w.surah, w.ayah, w.word));
+  if (!lastPos || lastPos.id !== cur.id || lastPos.w !== cur.w) lastMoveAt = Date.now();
+  lastPos = cur;
+  // reached the last word of the page
+  // (just after a repetition restarts, the engine can still echo the old last word: that is not a new pass)
+  const echo = repeatPage === p && Date.now() < quietUntil;
+  const seg = wirdSegment(p);
+  const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
+  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.unsay(keys); keys.forEach((k) => mushaf.setMark(k, null)); lastPos = null; advancedFrom = 0; segPassed = ""; mushaf.setCurrent(null); quietUntil = Date.now() + 6000; blindDirty(); }, 900);
+  // today's first half ends mid-page: count it there
+  if (seg && !seg.pageEnd && !echo && id === seg.end.id && w.word === seg.end.w && segPassed !== `${p}`) {
+    segPassed = `${p}`;
+    const pass = covered(seg.keys) >= 0.6 ? onPagePass(p, seg.half) : null;
+    if (pass?.again) { repeatPage = p; restartWith(seg.keys); }
+    else if (!pass && repeatPage === p) { toast("لم أسمع النصف كاملاً، أعده ليُحسب", "", 2600); restartWith(seg.keys); }
+    else if (pass) repeatPage = 0;
+  }
+  if (advancedFrom !== p && !echo && id === pageRange(p)[1] && w.word === ayahAt(id).w.length) {
+    advancedFrom = p;
+    // the page end counts for whole pages and for the second half; after the first half it only turns the page
+    const counts = !seg || seg.pageEnd;
+    const keys = seg?.pageEnd ? seg.keys : mushaf.pageWordKeys(p);
+    const pass = counts && covered(keys) >= 0.6 ? onPagePass(p, seg?.half) : null;
+    const restart = () => restartWith(keys);
+    if (pass?.again) {
+      // more repetitions to go: stay on this page and hide it again for the next pass
+      repeatPage = p;
+      restart();
+    } else if (!pass && counts && repeatPage === p) {
+      // in the middle of repeating this page but most of it was not heard: don't count it, don't leave it
+      toast("لم أسمع الصفحة كاملة، أعدها لتُحسب", "", 2600);
+      restart();
+    } else if (pass) {
+      repeatPage = 0;
+      if (settings.follow && p < TOTAL_PAGES) setTimeout(() => { if (live && mushaf.page === p) mushaf.go(p + 1); }, 900);
+    } else if (settings.follow && p < TOTAL_PAGES) {
+      // turn to the next page so its first ayah is in front of you before you need it
+      setTimeout(() => { if (live && mushaf.page === p) mushaf.go(p + 1); }, 900);
+    }
+  }
+}
+
+/** Today's half page of الجديد on page p, if any: its words and where it ends. */
+type Seg = { keys: string[]; end: { id: number; w: number }; pageEnd: boolean; half: 1 | 2 };
+function wirdSegment(p: number): Seg | null {
+  const plan = ensureDay(loadPlan());
+  const d = plan.day;
+  if (!plan.enabled || !d || !d.half || d.newPages[0] !== p) return null;
+  const sp = pageSplit(p);
+  if (!sp) return null;
+  const all = mushaf.pageWordKeys(p);
+  const cut = all.indexOf(wkey(ayahAt(sp.id).s, ayahAt(sp.id).a, sp.w)) + 1;
+  const [, to] = pageRange(p);
+  return d.half === 1
+    ? { keys: all.slice(0, cut), end: sp, pageEnd: false, half: 1 }
+    : { keys: all.slice(cut), end: { id: to, w: ayahAt(to).w.length }, pageEnd: true, half: 2 };
+}
+/** show where today's half page stops */
+function syncSeg() {
+  const s = mushaf ? wirdSegment(mushaf.page) : null;
+  const e = s && s.half === 1 ? s.end : null;
+  // at an ayah's end the mark goes after its number
+  mushaf?.setSegEnd(e ? wkey(ayahAt(e.id).s, ayahAt(e.id).a, e.w === ayahAt(e.id).w.length ? 0 : e.w) : null);
+}
+let segPassed = ""; // the half-page end already counted (until the next repetition starts)
+
+/** A full pass over a page of today's ورد: count it and tell the reciter. */
+function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
+  const plan = loadPlan();
+  if (!plan.enabled) return null;
+  const r = recordPass(plan, p);
+  if (!r.role) return null;
+  if (r.role === "new") {
+    const t = target(plan);
+    const what = half ? `${halfName(half)} من صفحة ${arNum(p)}` : `صفحة ${arNum(p)}`;
+    if (r.done) {
+      toast(r.reps === t ? `أتممت تكرار ${what} ${timesN(t)} ✓` : `${what}: ${timesN(r.reps!)}`, "", 3200);
+      if (settings.vibrate) navigator.vibrate?.([40, 60, 40]);
+      return { again: false };
+    }
+    toast(`التكرار ${arNum(r.reps!)} من ${arNum(t)}`, "", 2200);
+    return { again: true };
+  }
+  toast(r.role === "near" ? `الجوار: صفحة ${arNum(p)} ✓` : `المراجعة: صفحة ${arNum(p)} ✓`, "", 2200);
+  return { again: false };
+}
+
+function onChecker(e: CheckerEvent) {
+  if (!settings.showMistakes) return;
+  const l = e.location;
+  // starting a page over (repetitions) looks to the engine like a jump: its reaction there is not the reciter's mistake
+  if (e.state === "suspected" || e.state === "confirmed") {
+    if (ignored.has(e.id) || Date.now() < quietUntil || (repeatPage && pageOf(ayahId(l.surah, l.ayah)) !== repeatPage)) { ignored.add(e.id); return; }
+  }
+  const k = wkey(l.surah, l.ayah, l.word);
+  if (e.state === "confirmed") {
+    confirmed.set(e.id, e);
+    mushaf.setMark(k, e.errorClass);
+    const word = ayahAt(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
+    toast(`${CLASS_AR[e.errorClass] ?? "خطأ"}: <b>${esc(word)}</b>`, "", 2400);
+    if (settings.vibrate) navigator.vibrate?.(70);
+    if (e.errorClass === "skipped_passage") {
+      const from = { id: ayahId(l.surah, l.ayah), w: l.word };
+      const before = (a: { id: number; w: number }, b: { id: number; w: number }) => a.id < b.id || (a.id === b.id && a.w < b.w);
+      const j = jumps.find((j) => !before(from, j.from) && before(from, j.to));
+      if (j) {
+        const end = j.to.w > 1 ? { id: j.to.id, w: j.to.w - 1 } : { id: j.to.id - 1, w: ayahAt(j.to.id - 1).w.length };
+        const ks = [...wordsBetween(from, end)];
+        mushaf.unsay(ks);
+        ks.slice(1).forEach((x) => mushaf.setMark(x, "skipped_passage"));
+        skipSpans.set(e.id, ks);
+      }
+    }
+  } else if (e.state === "resolved" || e.state === "uncertain") {
+    if (confirmed.delete(e.id)) {
+      mushaf.setMark(k, extra.get(k)?.cls ?? null);
+      skipSpans.get(e.id)?.forEach((x) => mushaf.setMark(x, null));
+    }
+  }
+  liveCount();
+}
+
+// ---------- shared bits ----------
+function rangeText(ids: number[]) {
+  if (!ids.length) return "";
+  const sorted = [...new Set(ids)].sort((a, b) => a - b);
+  const runs: string[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1 && ayahAt(sorted[j + 1]).s === ayahAt(sorted[i]).s) j++;
+    const a = ayahAt(sorted[i]), b = ayahAt(sorted[j]);
+    runs.push(a.a === b.a ? `${surahName(a.s)} ${arNum(a.a)}` : `${surahName(a.s)} ${arNum(a.a)}–${arNum(b.a)}`);
+    i = j + 1;
+  }
+  return runs.slice(0, 4).join("، ") + (runs.length > 4 ? "…" : "");
+}
+const fmtDur = (ms: number) => {
+  const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
+  return m ? `${arNum(m)} د${s ? " " + arNum(s) + " ث" : ""}` : `${arNum(s)} ث`;
+};
+const fmtMB = (b: number) => b > 1e9 ? `${arNum(Math.round(b / 1e8) / 10)} جيجا` : `${arNum(Math.max(1, Math.round(b / 1e6)))} ميجا`;
+const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
+const pagesN = (n: number) => plural(n, "صفحة واحدة", "صفحتان", "صفحات", "صفحة");
+const timesN = (n: number) => plural(n, "مرة", "مرتين", "مرات", "مرة");
+
+function mistakeList(ms: Mistake[]) {
+  return `<ul class="list">${ms.map((m) => `<li><button class="row" data-go="${ayahId(m.s, m.a)}"><span class="main"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)}</small></span><span class="chip ${m.cls}">${CLASS_AR[m.cls] ?? m.cls}</span></button></li>`).join("")}</ul>`;
+}
+function wireGo(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => (b.onclick = () => {
+    const id = Number(b.dataset.go);
+    closeSheet();
+    mushaf.go(pageOf(id));
+    setTimeout(() => mushaf.flash(id), 350);
+  }));
+  root.querySelectorAll<HTMLElement>("[data-page]").forEach((b) => (b.onclick = () => { closeSheet(); mushaf.go(Number(b.dataset.page)); }));
+}
+
+function summarySheet(recited: number[], ms: Mistake[], dur: number) {
+  if (!recited.length) {
+    openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال قليلاً، ثم اضغط زر المايكروفون مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
+    $("again").onclick = () => { closeSheet(); startLive(); };
+    return;
+  }
+  const plan = loadPlan();
+  const prog = plan.enabled ? dayProgress(ensureDay(plan)) : null;
+  const draw = () => {
+    const list = pending?.mistakes ?? ms;
+    const head = !settings.showMistakes
+      ? `<div class="result-head"><div class="big">${arNum(recited.length)}</div><div>آية تلوتها، تقبّل الله منك</div></div>`
+      : `<div class="result-head ${list.length ? "bad" : ""}"><div class="big">${list.length ? arNum(list.length) : "✓"}</div>
+        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : list.length <= 10 ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء، بارك الله فيك"}</div></div>`;
+    const body = openSheet("نتيجة التلاوة", `
+      ${head}${prog && prog.total ? `<p class="meta-line" style="margin-bottom:6px">ورد اليوم: ${arNum(prog.done)} من ${arNum(prog.total)}</p>` : ""}
+      ${hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${hintsUsed === 1 ? "مرة واحدة" : hintsUsed === 2 ? "مرتين" : hintsUsed <= 10 ? `${arNum(hintsUsed)} مرات` : `${arNum(hintsUsed)} مرة`}</p>` : ""}
+      <p class="meta-line">${rangeText(recited)}<br>${arNum(recited.length)} آية · ${fmtDur(dur)}</p>
+      ${list.length ? `<h3>الأخطاء</h3><p class="note">إذا كان التطبيق مخطئاً في أحدها فاحذفه بـ ✕ قبل الحفظ.</p>
+        <ul class="list">${list.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? m.cls}</small></button><button class="dl-btn" data-dismiss="${wkey(m.s, m.a, m.w)}" aria-label="ليس خطأ، احذفه">${ICON.x}</button></div></li>`).join("")}</ul>` : ""}
+      <div class="btns">
+        <button class="btn primary" id="keep">${ICON.check} حفظ</button>
+        <button class="btn" id="again">تلاوة جديدة</button>
+      </div>`, { onClose: commitPending });
+    wireGo(body);
+    body.querySelectorAll<HTMLElement>("[data-dismiss]").forEach((b) => (b.onclick = () => { dismissMistake(b.dataset.dismiss!); sheetClose = null; draw(); toast("حُذف الخطأ"); }));
+    $("again").onclick = () => { closeSheet(); startLive(); };
+    $("keep").onclick = () => { closeSheet(); toast("حُفظت التلاوة"); };
+  };
+  draw();
+}
+
+/** Tapping a word the reciter was marked wrong on. */
+function mistakeSheet(k: string, then?: () => void) {
+  const [s0, a, w] = k.split(":").map(Number);
+  const word = ayahAt(ayahId(s0, a))?.w[w - 1] ?? "";
+  const cls = mushaf.marks.get(k);
+  const score = (state.wscore ?? {})[k] ?? 0;
+  openSheet("خطأ مسجّل", `
+    <div class="ayah-view" style="color:var(--carmine)">${esc(word)}</div>
+    <p class="meta-line">${surahName(s0)} · آية ${arNum(a)}${cls ? ` · ${CLASS_AR[cls] ?? ""}` : ""}${score ? ` · أخطأت فيها ${timesN(score)}` : ""}</p>
+    <p class="note" style="text-align:center">إذا قرأتها صحيحة والتطبيق أخطأ في السماع، فاحذفها.</p>
+    <div class="btns"><button class="btn primary" id="mk-del">${ICON.x} ليست خطأ، احذفها</button>${then ? `<button class="btn" id="mk-more">الآية والتفسير</button>` : `<button class="btn" id="mk-close">رجوع</button>`}</div>`);
+  $("mk-del").onclick = () => { dismissMistake(k, mushaf.marks.has(k) ? "take" : "all"); closeSheet(); toast("حُذف الخطأ"); };
+  const more = document.getElementById("mk-more"); if (more && then) more.onclick = then;
+  const cl = document.getElementById("mk-close"); if (cl) cl.onclick = closeSheet;
+}
+
+// ---------- ayah sheet ----------
+/** The reciter marks a word as his own mistake after the take (the engine missed it). */
+function recordOwnMistake(k: string) {
+  const m = mistakeOf(k, "manual");
+  if (pending && !pending.saved) pending.mistakes.push(m);
+  else {
+    const r = addManualMistake(m, pending?.sid ?? null);
+    if (pending) { pending.mistakes.push(m); pending.sid ??= r.sid; pending.before = { ...(pending.before ?? {}), [k]: r.old }; }
+  }
+  mushaf.setMark(k, "manual");
+  blindDirty();
+  if (settings.heat) mushaf.setHeat(state.wscore ?? {});
+  toast("سُجّل الخطأ", "", 1600);
+}
+
+function ayahSheet(id: number, word = 0) {
+  if (live) return;
+  const ay = ayahAt(id);
+  const wk = word ? wkey(ay.s, ay.a, word) : "";
+  const bms = state.bookmarks;
+  const isBm = bms.includes(id);
+  openSheet(`سورة ${surahName(ay.s)} · آية ${arNum(ay.a)}`, `
+    <div class="ayah-view">${ay.w.map(esc).join(" ")} <span class="am"><span>${arNum(ay.a)}</span></span></div>
+    <p class="meta-line">صفحة ${arNum(pageOf(id))} · الجزء ${arNum(juzOf(id))}</p>
+    <div class="btns">
+      <button class="btn primary" id="a-play">${ICON.play} استمع من هنا</button>
+      <button class="btn" id="a-rep">${ICON.repeat} كرّر هذه الآية</button>
+      <button class="btn" id="a-bm">${ICON.bm} ${isBm ? "إزالة العلامة" : "علامة مرجعية"}</button>
+      <button class="btn" id="a-copy">${ICON.copy} نسخ الآية</button>
+      ${wk && !mushaf.marks.has(wk) ? `<button class="btn" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «${esc(ay.w[word - 1] ?? "")}» خطأ</button>` : ""}
+    </div>
+    <h3>التفسير</h3>
+    <div class="tabs" id="tf-tabs">${TAFSIRS.map((t) => `<button data-tf="${t.id}">${t.name}</button>`).join("")}</div>
+    <div id="tf-body" class="tf-body"></div>
+    <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div>`, { tall: true });
+  const errB = document.getElementById("a-err");
+  if (errB) errB.onclick = () => { recordOwnMistake(wk); closeSheet(); };
+  $("a-dl-tf").onclick = () => downloadsView(() => ayahSheet(id));
+  $("a-dl-au").onclick = () => reciterDownloads(settings.reciter, () => ayahSheet(id));
+  const showTafsir = async (tid: string) => {
+    settings.tafsir = tid; saveSettings();
+    document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === tid));
+    const box = $("tf-body");
+    box.innerHTML = `<p class="note">جارٍ تحميل التفسير…</p>`;
+    try {
+      const r = await tafsirOf(tid, id, ay.s, ay.a);
+      if (settings.tafsir !== tid || !document.getElementById("tf-body")) return;
+      const paras = esc(r.text || "لا يوجد تفسير لهذه الآية في هذا الكتاب.").split(/\n+/).filter((x) => x.trim())
+        .map((x) => `<p>${x.replace(/(﴿[^﴾]*﴾|\{[^}]*\})/g, '<span class="q">$1</span>')}</p>`).join("");
+      box.innerHTML = (r.from ? `<p class="note">هذا التفسير يشمل الآيات من الآية ${arNum(r.from)}.</p>` : "") + paras;
+    } catch {
+      if (settings.tafsir === tid && document.getElementById("tf-body"))
+        box.innerHTML = `<p class="note">يحتاج هذا التفسير اتصالاً بالإنترنت أول مرة لتحميل تفسير السورة، ثم يبقى محفوظاً في جوالك. أو حمّله كاملاً من زر «تحميل التفاسير» تحت.</p>`;
+    }
+  };
+  document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => (b.onclick = () => showTafsir(b.dataset.tf!)));
+  showTafsir(TAFSIRS.some((t) => t.id === settings.tafsir) ? settings.tafsir : "muyassar");
+  $("a-play").onclick = () => { closeSheet(); player.play(id); };
+  $("a-rep").onclick = () => {
+    closeSheet();
+    const n = Math.max(5, settings.repeat);
+    player.play(id, id, n);
+    toast(`تُكرَّر الآية ${timesN(n)}`);
+  };
+  $("a-bm").onclick = () => {
+    state.bookmarks = isBm ? bms.filter((b) => b !== id) : [...bms, id];
+    closeSheet(); onPage(mushaf.page);
+    toast(isBm ? "أُزيلت العلامة" : "حُفظت العلامة");
+  };
+  $("a-copy").onclick = async () => {
+    const txt = `${ay.w.join(" ")} ﴿${arNum(ay.a)}﴾ [${surahName(ay.s)}]`;
+    try { await navigator.clipboard.writeText(txt); }
+    catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    toast("نُسخت الآية");
+    closeSheet();
+  };
+}
+
+// ---------- ورد الحفظ ----------
+const pageLabel = (p: number) => { const a = ayahAt(pageRange(p)[0]); return `${surahName(a.s)} ${arNum(a.a)}`; };
+const pageFirstWords = (p: number) => esc(ayahAt(pageRange(p)[0]).w.slice(0, 4).join(" "));
+/** first words after a half-page split */
+const wordsAfter = (sp: { id: number; w: number }) => {
+  const ay = ayahAt(sp.id);
+  const rest = sp.w < ay.w.length ? ay.w.slice(sp.w) : ayahAt(sp.id + 1).w;
+  return esc(rest.slice(0, 4).join(" "));
+};
+type Shell = { setReminder?(on: boolean, h: number, m: number, title: string, body: string, ask: boolean): void; saveBackup?(name: string, json: string): void; openBackup?(): void };
+const shell = () => (window as unknown as { Shell?: Shell }).Shell;
+
+function syncReminder(plan = loadPlan(), ask = false) {
+  const r = plan.reminder;
+  const body = plan.enabled ? summaryLine(ensureDay(plan)) || "افتح المصحف وابدأ وردك" : "افتح المصحف وابدأ وردك";
+  try { shell()?.setReminder?.(r.on, r.h, r.m, "حان وقت وردك", body, ask); } catch {}
+}
+
+function startWird() {
+  const plan = ensureDay(loadPlan());
+  if (!plan.day) return;
+  const t = target(plan);
+  const next = plan.day.newPages.find((p) => (plan.day!.reps[p] ?? 0) < t)
+    ?? nearPages(plan).find((p) => !plan.day!.nearDone.includes(p))
+    ?? plan.day.farPages.find((p) => !plan.day!.farDone.includes(p));
+  if (!next) return toast("أتممت ورد اليوم، بارك الله فيك ✓");
+  closeSheet();
+  mushaf.go(next, false);
+  if (plan.day.half && next === plan.day.newPages[0]) {
+    const sp = pageSplit(next);
+    if (sp) toast(plan.day.half === 1 ? `${halfName(1)}: إلى آية ${arNum(ayahAt(sp.id).a)} حيث العلامة الذهبية` : `${halfName(2)}: ابدأ بعد آية ${arNum(ayahAt(sp.id).a)}${sp.w < ayahAt(sp.id).w.length ? " (من منتصفها)" : ""}`, "", 3500);
+  }
+  setTimeout(() => startLive(), 300);
+}
+
+function hifzSheet() {
+  const plan = ensureDay(loadPlan());
+  if (!plan.enabled || !plan.day) return hifzSetup();
+  const d = plan.day;
+  const t = target(plan);
+  const prog = dayProgress(plan);
+  const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
+  const near = nearPages(plan);
+  const chip = (p: number, done: boolean, kind: string) =>
+    `<div class="pchip ${done ? "done" : ""}"><button class="pc-go" data-page="${p}"><b>${arNum(p)}</b><small>${pageLabel(p)}</small></button><button class="pc-tick" data-tick="${kind}:${p}" aria-label="${done ? "إلغاء الإنجاز" : "تمّت"}">${ICON.check}</button></div>`;
+  const body = openSheet("ورد الحفظ", `
+    <div class="ring-row"><svg viewBox="0 0 54 54"><circle class="rb" cx="27" cy="27" r="22"/><circle class="rf" cx="27" cy="27" r="22" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+      <span><b>${pct >= 100 ? "أتممت ورد اليوم ✓" : `ورد اليوم: ${arNum(pct)}٪`}</b><small>${plan.memorized.length ? `محفوظك ${arNum(plan.memorized.length)} من ٦٠٤ صفحة` : "لم تكتمل أول صفحة بعد"}</small></span></div>
+    <button class="btn primary wide" id="hz-go" style="width:100%">${ICON.mic} ابدأ ورد اليوم</button>
+
+    <h3>الجديد${plan.reps ? ` · تكرار ${d.half ? "كل نصف" : "كل صفحة"} ${timesN(t)}` : ""}</h3>
+    ${d.newPages.length ? d.newPages.map((p) => {
+      const n = d.reps[p] ?? 0;
+      const sp = d.half ? pageSplit(p) : null;
+      const seg = sp ? (d.half === 1 ? `من أول الصفحة إلى آية ${arNum(ayahAt(sp.id).a)}` : `من بعد آية ${arNum(ayahAt(sp.id).a)} إلى آخر الصفحة`) : "";
+      return `<div class="newcard ${n >= t ? "done" : ""}"><button class="nc-main" data-page="${p}"><span class="nc-pg">صفحة ${arNum(p)}${d.half ? ` · ${halfName(d.half)}` : ""}</span><span class="qtxt">${d.half === 2 && sp ? wordsAfter(sp) : pageFirstWords(p)}…</span><small>${seg || pageLabel(p)}</small></button>
+        <div class="nc-count"><button data-rep="-1:${p}" aria-label="أنقص">−</button><output>${arNum(Math.min(n, t))}<small>/${arNum(t)}</small></output><button data-rep="1:${p}" aria-label="زد">+</button></div></div>`;
+    }).join("") : `<p class="note">أكملت الحفظ إلى آخر الخطة. عدّل نقطة البداية من إعدادات الخطة لتكمل.</p>`}
+
+    ${plan.near ? `<h3>الجوار · ${plan.near === 1 ? "آخر صفحة حفظتها" : `آخر ${pagesN(plan.near)} حفظتها`}</h3>${near.length ? `<div class="pchips">${near.map((p) => chip(p, d.nearDone.includes(p), "near")).join("")}</div>` : `<p class="note">تظهر هنا آخر الصفحات التي تحفظها.</p>`}` : ""}
+    ${plan.far ? `<h3>المراجعة · ${pagesN(plan.far)} يومياً بالتناوب</h3>${d.farPages.length ? `<div class="pchips">${d.farPages.map((p) => chip(p, d.farDone.includes(p), "far")).join("")}</div>` : `<p class="note">تبدأ المراجعة عندما يزيد محفوظك عن صفحات الجوار.</p>`}` : ""}
+
+    <p class="note" style="margin-top:12px">يُحسب التكرار تلقائياً عندما تتلو الصفحة كاملة بالمايك، وتبقى الصفحة أمامك حتى تكمل العدد. ويمكنك الزيادة والإنقاص يدوياً.</p>
+    <div class="set"><span>تذكير يومي<small>إشعار بورد اليوم في الوقت الذي تختاره</small></span><span style="display:flex;gap:8px;align-items:center;flex-direction:row"><input type="time" id="rem-t" class="time" value="${String(plan.reminder.h).padStart(2, "0")}:${String(plan.reminder.m).padStart(2, "0")}"><button class="sw ${plan.reminder.on ? "on" : ""}" id="rem-sw" role="switch" aria-checked="${plan.reminder.on}"></button></span></div>
+    <div class="btns">
+      <button class="btn" id="hz-map">${ICON.grid} خريطة الحفظ</button>
+      <button class="btn" id="hz-edit">${ICON.sliders} إعدادات الخطة</button>
+    </div>`, { tall: true, back: hifzHub });
+  wireGo(body);
+  $("hz-go").onclick = startWird;
+  $("hz-map").onclick = () => mapView(hifzSheet);
+  $("hz-edit").onclick = () => hifzSetup(true);
+  body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {
+    const [dv, pg] = b.dataset.rep!.split(":").map(Number);
+    const pl = ensureDay(loadPlan());
+    pl.day!.reps[pg] = Math.max(0, Math.min(t, (pl.day!.reps[pg] ?? 0) + dv));
+    savePlan(pl); syncSeg(); hifzSheet();
+  }));
+  body.querySelectorAll<HTMLElement>("[data-tick]").forEach((b) => (b.onclick = () => {
+    const [kind, pgs] = b.dataset.tick!.split(":");
+    const pg = Number(pgs);
+    const pl = ensureDay(loadPlan());
+    const list = kind === "near" ? pl.day!.nearDone : pl.day!.farDone;
+    const i = list.indexOf(pg);
+    if (i >= 0) list.splice(i, 1); else { list.push(pg); markReviewed(pl, pg); }
+    savePlan(pl); syncSeg(); hifzSheet();
+  }));
+  const saveRem = () => {
+    const pl = loadPlan();
+    const [h, m] = ($<HTMLInputElement>("rem-t").value || "20:00").split(":").map(Number);
+    pl.reminder = { on: $("rem-sw").classList.contains("on"), h, m };
+    savePlan(pl); syncReminder(pl, pl.reminder.on);
+  };
+  $("rem-sw").onclick = () => {
+    const on = !$("rem-sw").classList.contains("on");
+    $("rem-sw").classList.toggle("on", on); $("rem-sw").setAttribute("aria-checked", String(on));
+    saveRem();
+    if (on) toast(shell()?.setReminder ? "سيصلك تذكير يومي بالورد" : "التذكير يعمل في تطبيق الجوال فقط");
+  };
+  $<HTMLInputElement>("rem-t").onchange = saveRem;
+}
+
+function hifzSetup(edit = false) {
+  const cur = loadPlan();
+  const base = edit && cur.enabled ? cur : { ...DEFAULT_PLAN, start: 1, dir: 1 as const };
+  let o = { start: base.start, dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, before: 0 };
+  // the surah the plan was started from: a page can hold the end of one surah and the start of the next,
+  // so look for the surah that begins (or, backwards, ends) on the start page — saving unchanged must not move the plan
+  const lastPage = (i: number) => pageOf(ayahId(i + 1, surahs[i].n));
+  const startSurah = (o.dir === 1
+    ? surahs.findIndex((_, i) => surahFirstPage(i + 1) === o.start)
+    : surahs.findIndex((_, i) => lastPage(i) === o.start)) + 1 || surahOfPage(o.start);
+  const body = openSheet(edit ? "إعدادات الخطة" : "ورد الحفظ", `
+    ${edit ? "" : `<p class="note">خطة يومية من ثلاثة أقسام: <b>الجديد</b> صفحة تحفظها وتكررها، و<b>الجوار</b> آخر ما حفظت، و<b>المراجعة</b> صفحات من محفوظك القديم بالتناوب. كل الأرقام تقدر تغيّرها، والصفر يوقف القسم.</p>`}
+    <div class="set"><span>تبدأ من سورة</span><select class="sel" id="su">${surahs.map((x, i) => `<option value="${i + 1}" ${i + 1 === startSurah ? "selected" : ""}>${arNum(i + 1)}. ${x.name}</option>`).join("")}</select></div>
+    <div class="set"><span>اتجاه الحفظ</span><div class="seg" data-k="dir"><button data-v="1">من الفاتحة</button><button data-v="-1">من الناس</button></div></div>
+    <div class="set"><span>الجديد يومياً<small>نصف الصفحة يقف عند نهاية آية قريبة من المنتصف، أو عند علامة وقف</small></span><div class="seg" data-k="perDay"><button data-v="0.5">نصف صفحة</button><button data-v="1">صفحة</button><button data-v="2">صفحتان</button></div></div>
+    <div class="set"><span>تكرار كل صفحة جديدة<small>صفر: مرة واحدة بلا تكرار</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>
+    <div class="set"><span>الجوار<small>آخر كم صفحة حفظتها تراجعها كل يوم. صفر يوقفه</small></span><div class="stepper"><button data-st="near:-1" aria-label="أنقص الجوار">−</button><output id="o-near"></output><button data-st="near:1" aria-label="زد الجوار">+</button></div></div>
+    <div class="set"><span>المراجعة<small>كم صفحة من المحفوظ القديم كل يوم. صفر يوقفها</small></span><div class="stepper"><button data-st="far:-1" aria-label="أنقص المراجعة">−</button><output id="o-far"></output><button data-st="far:1" aria-label="زد المراجعة">+</button></div></div>
+    ${edit ? "" : `<div class="set"><span>محفوظك قبل البداية<small>عدد الصفحات التي تحفظها قبل نقطة البداية، لتدخل في المراجعة</small></span><div class="stepper"><button data-st="before:-1" aria-label="أنقص محفوظك قبل البداية">−</button><output id="o-before"></output><button data-st="before:1" aria-label="زد محفوظك قبل البداية">+</button></div></div>`}
+    <div class="btns"><button class="btn primary wide" id="hz-save">${edit ? "حفظ التعديل" : "ابدأ الخطة"}</button>
+    ${edit ? `<button class="btn wide" id="hz-del" style="color:var(--carmine)">حذف الخطة والبدء من جديد</button>` : ""}</div>`, { tall: true, back: edit ? hifzSheet : hifzHub });
+  const LIM: Record<string, [number, number]> = { reps: [0, 40], near: [0, 40], far: [0, 60], before: [0, 603] };
+  const draw = () => {
+    body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => b.classList.toggle("on", String((o as Record<string, number>)[g.dataset.k!]) === b.dataset.v)));
+    $("o-reps").textContent = o.reps ? arNum(o.reps) : "بلا";
+    $("o-near").textContent = o.near ? arNum(o.near) : "موقوف";
+    $("o-far").textContent = o.far ? arNum(o.far) : "موقوفة";
+    const ob = document.getElementById("o-before"); if (ob) ob.textContent = arNum(o.before);
+  };
+  body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => { (o as Record<string, number>)[g.dataset.k!] = Number(b.dataset.v); draw(); })));
+  let hold = 0;
+  body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => {
+    const step = () => { const [k, dv] = b.dataset.st!.split(":"); const [lo, hi] = LIM[k]; (o as Record<string, number>)[k] = Math.max(lo, Math.min(hi, (o as Record<string, number>)[k] + Number(dv))); draw(); };
+    b.onclick = step;
+    b.onpointerdown = () => { clearInterval(hold); hold = window.setTimeout(() => (hold = window.setInterval(step, 70)), 400); };
+    b.onpointerup = b.onpointerleave = () => { clearTimeout(hold); clearInterval(hold); };
+  });
+  $("hz-save").onclick = () => {
+    const su = Number($<HTMLSelectElement>("su").value);
+    // backwards (from الناس): start at the surah's last page so the whole surah is ahead of you
+    o.start = o.dir === 1 ? surahFirstPage(su) : pageOf(ayahId(su, surahs[su - 1].n));
+    const pl = setupPlan(o, edit && cur.enabled ? cur : undefined);
+    syncSeg();
+    syncReminder(pl);
+    toast(edit ? "حُفظت إعدادات الخطة" : "بدأت خطة الحفظ، وفّقك الله");
+    hifzSheet();
+  };
+  const del = document.getElementById("hz-del");
+  if (del) del.onclick = () => {
+    if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "اضغط مرة أخرى للتأكيد"; return; }
+    savePlan({ ...DEFAULT_PLAN }); syncSeg(); syncReminder(loadPlan()); toast("حُذفت الخطة"); hifzSetup();
+  };
+  draw();
+}
+
+/** خريطة الحفظ: every page of the mushaf, coloured by how well it is held. */
+function mapView(back: () => void = hifzHub) {
+  const plan = ensureDay(loadPlan());
+  const mem = new Set(plan.memorized);
+  const today = new Set(plan.day?.newPages ?? []);
+  const info = new Map<number, { t: number; err: number }>();
+  for (const s of state.sessions) {
+    const pages = new Set(s.ayahs.map(pageOf));
+    for (const pg of pages) {
+      const errs = s.mistakes.filter((m) => pageOf(ayahId(m.s, m.a)) === pg).length;
+      const prev = info.get(pg);
+      if (!prev || prev.t < s.start) info.set(pg, { t: s.start, err: errs });
+    }
+  }
+  const DAY = 86400000;
+  const cls = (pg: number) => {
+    if (today.has(pg)) return "c-new";
+    const i = info.get(pg);
+    if (mem.has(pg)) {
+      if (!i) return "c-mem";
+      if (i.err) return "c-weak";
+      return Date.now() - i.t > 21 * DAY ? "c-old" : "c-strong";
+    }
+    return i ? "c-read" : "";
+  };
+  const rows = Array.from({ length: 30 }, (_, j) => {
+    const a = juzFirstPage(j + 1), b = j < 29 ? juzFirstPage(j + 2) - 1 : TOTAL_PAGES;
+    let cells = "";
+    for (let pg = a; pg <= b; pg++) cells += `<button class="${cls(pg)}" data-page="${pg}" title="${pg}"></button>`;
+    return `<div class="jrow"><span class="jn">${arNum(j + 1)}</span><div class="cells">${cells}</div></div>`;
+  }).join("");
+  const weak = [...mem].filter((pg) => info.get(pg)?.err).length;
+  const body = openSheet("خريطة الحفظ", `
+    <div class="hero-stats"><div><b>${arNum(mem.size)}</b><small>صفحة محفوظة</small></div><div><b>${arNum(Math.round((mem.size / 604) * 1000) / 10)}٪</b><small>من المصحف</small></div><div><b>${arNum(weak)}</b><small>تحتاج تثبيتاً</small></div></div>
+    <div class="legend map-legend"><span><i class="c-strong"></i>متقنة</span><span><i class="c-weak"></i>فيها أخطاء</span><span><i class="c-old"></i>لم تُراجع منذ ٣ أسابيع</span><span><i class="c-mem"></i>محفوظة</span><span><i class="c-new"></i>جديد اليوم</span><span><i class="c-read"></i>تلوتها</span></div>
+    <div class="map">${rows}</div>
+    <p class="note">كل مربع صفحة، وكل سطر جزء. اضغط على أي مربع لتذهب إلى صفحته.</p>`, { tall: true, back });
+  wireGo(body);
+}
+
+// ---------- index ----------
+function indexSheet() {
+  const here = surahOfPage(mushaf.page);
+  const body = openSheet("الفهرس", `
+    <div class="tabs" id="tabs"><button data-t="surah" class="on">السور</button><button data-t="juz">الأجزاء</button></div>
+    <div id="ix"></div>`, { tall: true });
+  const ix = $("ix");
+  const draw = (t: string) => {
+    body.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+    ix.innerHTML = t === "surah"
+      ? `<ul class="list">${surahs.map((s, i) => `<li><button class="row${i + 1 === here ? " here" : ""}" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>${s.name}</b><small>${s.mk ? "مكية" : "مدنية"} · ${arNum(s.n)} آية</small></span><span class="aside">ص ${arNum(surahFirstPage(i + 1))}</span></button></li>`).join("")}</ul>`
+      : `<ul class="list">${Array.from({ length: 30 }, (_, j) => {
+        const p = juzFirstPage(j + 1); const a = ayahAt(pageRange(p)[0]);
+        return `<li><button class="row" data-page="${p}"><span class="num"><span>${arNum(j + 1)}</span></span><span class="main"><b>الجزء ${arNum(j + 1)}</b><small>يبدأ من ${surahName(a.s)} ${arNum(a.a)}</small></span><span class="aside">ص ${arNum(p)}</span></button></li>`;
+      }).join("")}</ul>`;
+    wireGo(ix);
+    if (t === "surah") ix.querySelector(".row.here")?.scrollIntoView({ block: "center" });
+  };
+  body.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => (b.onclick = () => draw(b.dataset.t!)));
+  draw("surah");
+}
+
+// ---------- search ----------
+function getRecent(): string[] { try { return JSON.parse(localStorage.getItem("tasmee.recent") ?? "[]"); } catch { return []; } }
+function addRecent(q: string) {
+  const r = [q, ...getRecent().filter((x) => x !== q)].slice(0, 8);
+  try { localStorage.setItem("tasmee.recent", JSON.stringify(r)); } catch {}
+}
+function searchSheet(initial = "") {
+  const body = openSheet("البحث في القرآن", `
+    <input class="search" id="q" type="search" placeholder="آية، سورة، صفحة، أو جزء" autocomplete="off" enterkeyhint="search" />
+    <div id="sr"></div>`, { tall: true });
+  const q = $<HTMLInputElement>("q");
+  const sr = $("sr");
+  const hl = (t: string, n: string) => { const sk = skeleton(n); return t.split(" ").map((w) => { const nw = skeleton(w); return nw && sk.split(" ").some((x) => x && (nw.includes(x) || x.includes(nw))) ? `<mark>${esc(w)}</mark>` : esc(w); }).join(" "); };
+  const draw = () => {
+    const term = q.value.trim();
+    if (!term) {
+      const rec = getRecent();
+      sr.innerHTML = rec.length
+        ? `<h3>عمليات بحث سابقة</h3><div class="s-hint">${rec.map((r) => `<button data-q="${esc(r)}">${esc(r)}</button>`).join("")}</div>`
+        : `<p class="empty">ابحث عن أي شيء من مكان واحد:<br>كلمات من آية: «الصراط المستقيم»<br>سورة: «الكهف» أو «١٨»<br>صفحة: «صفحة ٢٩٣» · جزء: «جزء ٣٠»</p>`;
+      sr.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => (b.onclick = () => { q.value = b.dataset.q!; draw(); }));
+      return;
+    }
+    const latin = term.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const num = Number((latin.match(/\d+/) ?? [""])[0]) || 0;
+    const words = normalize(latin.replace(/\d+/g, "")).trim();
+    const n = normalize(term);
+    const sm = surahs.map((s, i) => ({ s, i })).filter(({ s, i }) =>
+      (words.length >= 2 && normalize(s.name).replace(/^ال/, "").includes(words.replace(/^(سوره )?(ال)?/, "")))
+      || (num && !words && i + 1 === num) || (num && words === "سوره" && i + 1 === num));
+    const wantsJuz = /^(جز|جزء|الجزء)/.test(words);
+    const nav: string[] = [];
+    if (num && sm.length === 1 && words && words !== "سوره" && !wantsJuz && num <= sm[0].s.n) {
+      const id = ayahId(sm[0].i + 1, num);
+      nav.push(`<li><button class="row" data-go="${id}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>سورة ${sm[0].s.name} · آية ${arNum(num)}</b><small>صفحة ${arNum(pageOf(id))}</small></span></button></li>`);
+    }
+    if (num && !wantsJuz && (!words || /^(صفح|ص$|الصفح)/.test(words)) && num <= TOTAL_PAGES)
+      nav.push(`<li><button class="row" data-page="${num}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>صفحة ${arNum(num)}</b><small>${surahName(surahOfPage(num))}</small></span></button></li>`);
+    if (num && num <= 30 && (wantsJuz || !words))
+      nav.push(`<li><button class="row" data-page="${juzFirstPage(num)}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>الجزء ${arNum(num)}</b><small>يبدأ من صفحة ${arNum(juzFirstPage(num))}</small></span></button></li>`);
+    const ay = n.length >= 2 && !num ? searchAyahs(term, 200) : [];
+    sr.innerHTML = `
+      ${nav.length ? `<ul class="list">${nav.join("")}</ul>` : ""}
+      ${sm.length ? `<h3>السور</h3><ul class="list">${sm.map(({ s, i }) => `<li><button class="row" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>سورة ${s.name}</b><small>${arNum(s.n)} آية</small></span></button></li>`).join("")}</ul>` : ""}
+      ${ay.length ? `<p class="s-count">${ay.length >= 200 ? "أكثر من ٢٠٠" : arNum(ay.length)} ${ay.length === 1 ? "آية" : "نتيجة"}</p><ul class="list">${ay.map((id) => { const a = ayahAt(id); return `<li><button class="row" data-go="${id}"><span class="main"><span class="qtxt">${hl(a.w.join(" "), n)}</span><small>${surahName(a.s)} · آية ${arNum(a.a)} · صفحة ${arNum(pageOf(id))}</small></span></button></li>`; }).join("")}</ul>` : ""}
+      ${!sm.length && !ay.length && !nav.length ? `<p class="empty">لا توجد آية فيها «${esc(term)}». جرّب كلمات أقل أو كلمة أخرى.</p>` : ""}`;
+    wireGo(sr);
+    sr.querySelectorAll<HTMLElement>("[data-go],[data-page]").forEach((b) => b.addEventListener("click", () => addRecent(term), { capture: true }));
+  };
+  let t = 0;
+  q.oninput = () => { clearTimeout(t); t = window.setTimeout(draw, 180); };
+  q.value = initial;
+  draw();
+  setTimeout(() => q.focus(), 250);
+}
+
+// ---------- features ----------
+/** الحفظ: the four memorization tools, on their own button. */
+function hifzHub() {
+  const st = stats();
+  const plan = ensureDay(loadPlan());
+  const hp = dayProgress(plan);
+  const row = (f: string, icon: string, t: string, sub: string) =>
+    `<li><button class="frow" data-f="${f}"><span class="ti">${icon}</span><span class="main"><b>${t}</b><small>${sub}</small></span><span class="chev">‹</span></button></li>`;
+  const body = openSheet("الحفظ", `<ul class="flist">
+    ${row("hifz", ICON.book, "ورد الحفظ", plan.enabled ? (hp.total && hp.done >= hp.total ? "أتممت ورد اليوم ✓" : `${arNum(hp.done)} من ${arNum(hp.total)} اليوم${plan.memorized.length ? ` · محفوظك ${arNum(plan.memorized.length)} صفحة` : ""}`) : "الجديد والجوار والمراجعة")}
+    ${row("map", ICON.grid, "خريطة الحفظ", "المصحف كله صفحة صفحة حسب إتقانك")}
+    ${row("progress", ICON.chart, "تقدّمي", st.streak ? `${st.streak === 1 ? "بدأت سلسلتك اليوم" : `${plural(st.streak, "", "يومان", "أيام", "يوماً")} متتالية`} · ${arNum(Math.round(st.todayMin))} دقيقة اليوم` : "ابدأ أول جلسة اليوم")}
+    ${row("review", ICON.target, "مراجعة أخطائي", st.weak.length ? `${plural(st.weak.length, "موضع واحد", "موضعان", "مواضع", "موضعاً")} للمراجعة` : "لا مواضع بعد")}
+  </ul>`);
+  wireFeatureRows(body);
+}
+
+function featuresSheet() {
+  const st = stats();
+  const dlCount = RECITERS.reduce((n, [r]) => n + downloaded(r).surahs.length, 0);
+  const lastS = state.sessions.at(-1);
+  const last = lastS?.ayahs.length ? Math.max(...lastS.ayahs) : 0;
+  const row = (f: string, icon: string, t: string, sub: string) =>
+    `<li><button class="frow" data-f="${f}"><span class="ti">${icon}</span><span class="main"><b>${t}</b><small>${sub}</small></span><span class="chev">‹</span></button></li>`;
+  const body = openSheet("المزايا", `<ul class="flist">
+    ${row("downloads", ICON.down, "التحميلات", job ? `جارٍ التحميل… ${arNum(Math.round((job.done / job.total) * 100))}٪` : dlCount ? `${reciterName(settings.reciter)} · ${arNum(downloaded(settings.reciter).surahs.length)} سورة` : "استمع بلا إنترنت")}
+    ${row("bookmarks", ICON.bm, "العلامات", state.bookmarks.length ? `${arNum(state.bookmarks.length)} علامة` : "لا علامات بعد")}
+    ${row("listen", ICON.headph, "استمع لهذه الصفحة", reciterName(settings.reciter))}
+    ${row("resume", ICON.play, "أكمل من آخر تلاوة", last ? `${surahName(ayahAt(last).s)} · آية ${arNum(ayahAt(last).a)}` : "لا تلاوة سابقة بعد")}
+  </ul>`);
+  wireFeatureRows(body);
+}
+function wireFeatureRows(body: HTMLElement) {
+  const lastS = state.sessions.at(-1);
+  const last = lastS?.ayahs.length ? Math.max(...lastS.ayahs) : 0;
+  body.querySelectorAll<HTMLElement>("[data-f]").forEach((b) => (b.onclick = () => {
+    const f = b.dataset.f;
+    if (f === "hifz") hifzSheet();
+    else if (f === "map") mapView();
+    else if (f === "progress") progressView();
+    else if (f === "review") reviewView();
+    else if (f === "downloads") downloadsView(featuresSheet);
+    else if (f === "bookmarks") bookmarksView();
+    else if (f === "listen") {
+      if (live || starting) return toast("أوقف التلاوة أولاً ثم استمع");
+      closeSheet(); const [from, to] = pageRange(mushaf.page); player.play(from, to);
+    }
+    else if (f === "resume" && last) { closeSheet(); const nx = Math.min(6236, last + 1); mushaf.go(pageOf(nx)); setTimeout(() => mushaf.flash(nx), 350); }
+  }));
+}
+
+function progressView() {
+  const st = stats();
+  const days: string[] = [];
+  const today = st.dayKey(Date.now());
+  const start = new Date(); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (16 * 7 - 1));
+  for (let i = 0; i < 16 * 7; i++) {
+    const day = new Date(start); day.setDate(start.getDate() + i);
+    const k = st.dayKey(day.getTime());
+    const min = (st.byDay.get(k) ?? 0) / 60000;
+    const l = min === 0 ? "" : min < settings.goal / 2 ? "l1" : min < settings.goal ? "l2" : "l3";
+    days.push(`<i class="${l}${k === today ? " today" : ""}"></i>`);
+  }
+  const pct = (st.covered / 6236) * 100;
+  const gp = Math.min(100, (st.todayMin / settings.goal) * 100);
+  const recent = state.sessions.slice(-20).reverse();
+  const body = openSheet("تقدّمي", `
+    <div class="ring-row"><svg viewBox="0 0 54 54"><circle class="rb" cx="27" cy="27" r="22"/><circle class="rf" cx="27" cy="27" r="22" pathLength="100" stroke-dasharray="${gp} 100"/></svg>
+      <span><b>${arNum(Math.round(st.todayMin))} من ${arNum(settings.goal)} دقيقة اليوم</b><small>${gp >= 100 ? "أتممت هدف اليوم" : "تغيّر الهدف من الإعدادات"}</small></span></div>
+    <div class="hero-stats">
+      <div><b>${arNum(st.streak)}</b><small>أيام متتالية</small></div>
+      <div><b>${arNum(Math.round(st.totalMin))}</b><small>دقيقة إجمالاً</small></div>
+      <div><b>${arNum(st.sessions)}</b><small>جلسة</small></div>
+    </div>
+    <h3>آخر ١٦ أسبوعاً</h3>
+    <div class="heat">${days.join("")}</div>
+    <h3>ما سمّعته من القرآن</h3>
+    <div class="bar"><i style="width:${Math.max(pct, st.covered ? 1 : 0)}%"></i></div>
+    <div class="khatma"><span>${arNum(st.covered)} من ٦٢٣٦ آية</span><span>${arNum(Math.round(pct * 10) / 10)}٪</span></div>
+    <h3>الجلسات الأخيرة</h3>
+    ${recent.length ? `<ul class="list">${recent.map((s) => `<li><button class="row" data-go="${s.ayahs.length ? Math.min(...s.ayahs) : 1}"><span class="main"><b>${rangeText(s.ayahs)}</b><small>${new Date(s.start).toLocaleDateString("ar-AE-u-nu-arab", { weekday: "long", day: "numeric", month: "long" })} · ${fmtDur(s.ms)}</small></span><span class="chip ${s.mistakes.length ? "wrong_word" : "added_word"}">${s.mistakes.length ? plural(s.mistakes.length, "خطأ", "خطآن", "أخطاء", "خطأ") : "متقن"}</span></button></li>`).join("")}</ul>` : `<p class="empty">لا جلسات بعد. اضغط زر المايكروفون وابدأ التلاوة من أي صفحة.</p>`}
+  `, { back: hifzHub });
+  wireGo(body);
+}
+
+function reviewView() {
+  const st = stats();
+  const body = openSheet("مراجعة أخطائي", st.weak.length
+    ? `<p class="note">الكلمات التي أخطأت فيها أكثر من غيرها. اضغط على الموضع لتذهب إليه، وامسحه إذا أتقنته.</p>
+       <ul class="list">${st.weak.map(({ m, n }) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""} · ${timesN(n)}</small></button><button class="dl-btn" data-forget="${m.s}:${m.a}:${m.w}" aria-label="مسح هذا الخطأ">${ICON.x}</button></div></li>`).join("")}</ul>
+       <div class="btns"><button class="btn wide" id="forget-all" style="color:var(--carmine)">مسح كل الأخطاء</button></div>`
+    : `<p class="empty">لا أخطاء للمراجعة. تظهر هنا الكلمات التي تتكرر أخطاؤك فيها بعد جلسات التلاوة.</p>`, { back: hifzHub });
+  wireGo(body);
+  body.querySelectorAll<HTMLElement>("[data-forget]").forEach((b) => (b.onclick = () => {
+    const [s0, a, w] = b.dataset.forget!.split(":").map(Number);
+    dismissMistake(wkey(s0, a, w), "all");
+    b.closest("li")?.remove();
+    toast("مُسح الخطأ");
+    if (!body.querySelector("[data-forget]")) reviewView();
+  }));
+  const all = document.getElementById("forget-all");
+  if (all) all.onclick = () => {
+    if (!all.dataset.sure) { all.dataset.sure = "1"; all.textContent = "اضغط مرة أخرى للتأكيد"; return; }
+    forgetAllMistakes(); [...mushaf.marks.keys()].forEach((k) => mushaf.setMark(k, null)); mushaf.setHeat({}); if (settings.heat) mushaf.setHeat(state.wscore ?? {}); toast("مُسحت كل الأخطاء"); reviewView();
+  };
+}
+
+function bookmarksView() {
+  const b = state.bookmarks;
+  const body = openSheet("العلامات", b.length
+    ? `<ul class="list">${b.slice().reverse().map((id) => { const a = ayahAt(id); return `<li><button class="row" data-go="${id}"><span class="main"><span class="qtxt">${esc(a.w.slice(0, 7).join(" "))}${a.w.length > 7 ? "…" : ""}</span><small>${surahName(a.s)} · آية ${arNum(a.a)} · صفحة ${arNum(pageOf(id))}</small></span></button></li>`; }).join("")}</ul>`
+    : `<p class="empty">لا علامات بعد. اضغط رمز العلامة أعلى الصفحة، أو اضغط على آية واختر «علامة مرجعية».</p>`, { back: featuresSheet });
+  wireGo(body);
+}
+
+let unJob: (() => void) | null = null;
+let dlBack: () => void = featuresSheet;
+function downloadsView(back?: () => void) {
+  if (back) dlBack = back;
+  const body = openSheet("التحميلات", `
+    <h3 style="margin-top:0">المصاحف</h3>
+    <p class="note">مصحف التطبيق موجود دائماً. المصاحف المطبوعة تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة لتقرأ بلا إنترنت.</p>
+    <ul class="list" id="ms-list"></ul>
+    <h3>التفاسير</h3>
+    <p class="note">الميسر موجود في التطبيق. والسعدي وابن كثير والطبري يُحمَّل تفسير كل سورة عند فتحه أول مرة، أو حمّل الكتاب كاملاً لتقرأه بلا إنترنت.</p>
+    <ul class="list" id="tf-list"></ul>
+    <h3>التلاوات</h3>
+    <p class="note">حمّل تلاوة قارئ لتستمع إليها بلا إنترنت. تُحفظ داخل التطبيق.</p>
+    <div id="job"></div>
+    <ul class="list">${RECITERS.map(([r, n]) => {
+      const d = downloaded(r);
+      return `<li><button class="row rec-row" data-rec="${r}"><span class="main"><b>${n}${r === settings.reciter ? ' <span class="pill ok">القارئ الحالي</span>' : ""}</b><small>${d.surahs.length ? `${arNum(d.surahs.length)} من ١١٤ سورة · ${fmtMB(d.bytes)}` : "غير محمّل"}</small></span>${ICON.down.replace("<svg", '<svg style="color:var(--frame)"')}</button></li>`;
+    }).join("")}</ul>`, { back: dlBack, tall: true, onClose: () => { unJob?.(); unJob = null; } });
+  drawJob();
+  unJob?.(); unJob = onJob(drawJob);
+  body.querySelectorAll<HTMLElement>("[data-rec]").forEach((b) => (b.onclick = () => reciterDownloads(b.dataset.rec!)));
+  drawTafsirList();
+  drawMushafList();
+}
+
+const msJobs = new Map<string, { done: number; sig: { cancelled: boolean }; err?: string }>();
+async function drawMushafList() {
+  const ul = document.getElementById("ms-list");
+  if (!ul) return;
+  const rows = await Promise.all(MUSHAFS.map(async (m) => {
+    const have = await downloadedPages(m.id), j = msJobs.get(m.id);
+    const sub = j ? (j.err ? j.err : `جارٍ التحميل… ${arNum(Math.round((j.done / 604) * 100))}٪`) : have >= 604 ? "محمّل كاملاً" : have ? `${arNum(have)} من ٦٠٤ صفحة · ${m.size}` : m.size;
+    const btn = j && !j.err ? `<button class="linkbtn danger" data-msx="${m.id}">إيقاف</button>` : have >= 604 ? `<button class="linkbtn danger" data-msd="${m.id}">حذف</button>` : `<button class="dl-btn" data-msg="${m.id}" aria-label="تحميل ${m.name}">${ICON.down}</button>`;
+    const use = settings.mushaf === m.id ? ' <span class="pill ok">المستخدم</span>' : "";
+    return `<li><div class="row"><span class="main"><b>${m.name}${use}</b><small>${sub}</small></span>${btn}</div></li>`;
+  }));
+  if (!document.getElementById("ms-list")) return;
+  ul.innerHTML = rows.join("");
+  ul.querySelectorAll<HTMLElement>("[data-msg]").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.msg as MushafKind;
+    const j = { done: 0, sig: { cancelled: false } as { cancelled: boolean }, err: undefined as string | undefined };
+    msJobs.set(id, j); drawMushafList();
+    let last = 0;
+    downloadMushaf(id, (n) => { j.done = n; if (Date.now() - last > 400) { last = Date.now(); drawMushafList(); } }, j.sig)
+      .then(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); if (!j.sig.cancelled) toast("اكتمل تحميل المصحف"); })
+      .catch((e) => { if (j.sig.cancelled) return; j.err = String((e as Error).message ?? e); drawMushafList(); setTimeout(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); }, 5000); });
+  }));
+  ul.querySelectorAll<HTMLElement>("[data-msx]").forEach((b) => (b.onclick = () => { const j = msJobs.get(b.dataset.msx!); if (j) j.sig.cancelled = true; msJobs.delete(b.dataset.msx!); drawMushafList(); }));
+  ul.querySelectorAll<HTMLElement>("[data-msd]").forEach((b) => (b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "تأكيد الحذف"; return; }
+    await removeMushaf(b.dataset.msd as MushafKind); drawMushafList(); toast("حُذف المصحف من الجوال");
+  }));
+}
+
+const TF_SIZE: Record<string, string> = { saadi: "قرابة ٧ ميجا", ibnkathir: "قرابة ٨٠ ميجا", tabari: "قرابة ١٠٠ ميجا" };
+const tfJobs = new Map<string, { done: number; sig: { cancelled: boolean }; err?: string }>();
+function drawTafsirList() {
+  const ul = document.getElementById("tf-list");
+  if (!ul) return;
+  ul.innerHTML = TAFSIRS.filter((t) => t.slug).map((t) => {
+    const have = tafsirDownloaded(t.id).length, j = tfJobs.get(t.id);
+    const sub = j ? (j.err ? j.err : `جارٍ التحميل… ${arNum(Math.round((j.done / 114) * 100))}٪`) : have >= 114 ? "محمّل كاملاً" : have ? `${arNum(have)} من ١١٤ سورة` : TF_SIZE[t.id];
+    const btn = j && !j.err ? `<button class="linkbtn danger" data-tfx="${t.id}">إيقاف</button>` : have >= 114 ? `<button class="linkbtn danger" data-tfd="${t.id}">حذف</button>` : `<button class="dl-btn" data-tfg="${t.id}" aria-label="تحميل تفسير ${t.name}">${ICON.down}</button>`;
+    return `<li><div class="row"><span class="main"><b>تفسير ${t.name}</b><small>${sub}</small></span>${btn}</div></li>`;
+  }).join("");
+  ul.querySelectorAll<HTMLElement>("[data-tfg]").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.tfg!;
+    const j = { done: tafsirDownloaded(id).length, sig: { cancelled: false } as { cancelled: boolean }, err: undefined as string | undefined };
+    tfJobs.set(id, j); drawTafsirList();
+    downloadTafsir(id, (n) => { j.done = n; drawTafsirList(); }, j.sig)
+      .then(() => { if (tfJobs.get(id) === j) tfJobs.delete(id); drawTafsirList(); if (!j.sig.cancelled) toast("اكتمل تحميل التفسير"); })
+      .catch((e) => { if (j.sig.cancelled) return; j.err = String((e as Error).message ?? e); drawTafsirList(); setTimeout(() => { if (tfJobs.get(id) === j) tfJobs.delete(id); drawTafsirList(); }, 5000); });
+  }));
+  ul.querySelectorAll<HTMLElement>("[data-tfx]").forEach((b) => (b.onclick = () => { const j = tfJobs.get(b.dataset.tfx!); if (j) j.sig.cancelled = true; tfJobs.delete(b.dataset.tfx!); drawTafsirList(); }));
+  ul.querySelectorAll<HTMLElement>("[data-tfd]").forEach((b) => (b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "تأكيد الحذف"; return; }
+    await removeTafsir(b.dataset.tfd!); drawTafsirList(); toast("حُذف التفسير");
+  }));
+}
+function drawJob() {
+  const el = document.getElementById("job");
+  if (!el) return;
+  if (!job) { el.innerHTML = ""; return; }
+  const pct = Math.round((job.done / Math.max(1, job.total)) * 100);
+  el.innerHTML = `<div class="job"><div class="top"><span>${reciterName(job.rec)} · سورة ${surahName(job.current)}${job.queue.length > 1 ? ` (+${arNum(job.queue.length - 1)})` : ""}</span><span>${arNum(pct)}٪</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    ${job.error ? `<div class="err">${job.error}</div>` : ""}
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px">${job.error ? `<button class="linkbtn" id="j-retry">أكمل التحميل</button>` : ""}<button class="linkbtn danger" id="j-stop">إيقاف</button></div></div>`;
+  $("j-stop").onclick = () => cancelDownload();
+  const r = document.getElementById("j-retry");
+  if (r) r.onclick = () => { const j = job!; cancelDownload(); download(j.rec, j.queue); };
+}
+function reciterDownloads(rec: string, back?: () => void) {
+  const render = () => {
+    const have = new Set(downloaded(rec).surahs);
+    const queued = new Set(job && job.rec === rec ? job.queue : []);
+    const body = openSheet(reciterName(rec), `
+      <div id="job"></div>
+      <div class="btns" style="margin:0 0 12px">
+        <button class="btn primary" id="d-all">${ICON.down} تحميل المصحف كاملاً</button>
+        <button class="btn" id="d-use">${rec === settings.reciter ? `${ICON.check} القارئ الحالي` : "اجعله القارئ الحالي"}</button>
+      </div>
+      <p class="note">المصحف كاملاً قرابة ١ جيجابايت، فيُفضّل التحميل على شبكة Wi‑Fi. أو حمّل السور التي تحتاجها فقط.</p>
+      <ul class="list">${surahs.map((s, i) => {
+        const n = i + 1;
+        const st = have.has(n) ? "done" : queued.has(n) ? "q" : "";
+        return `<li><div class="row"><span class="num"><span>${arNum(n)}</span></span><span class="main"><b>${s.name}</b><small>${arNum(s.n)} آية</small></span><button class="dl-btn ${st}" data-s="${n}" aria-label="${st === "done" ? "محمّلة" : "تحميل سورة " + s.name}">${st === "done" ? ICON.check : st === "q" ? '<span class="pill">في الانتظار</span>' : ICON.down}</button></div></li>`;
+      }).join("")}</ul>
+      ${have.size ? `<div class="btns"><button class="btn wide" id="d-del" style="color:var(--carmine)">حذف تحميلات ${reciterName(rec)}</button></div>` : ""}`,
+      { back: back ?? (() => downloadsView()), tall: true, onClose: () => { unJob?.(); unJob = null; } });
+    drawJob();
+    body.querySelectorAll<HTMLElement>("[data-s]").forEach((b) => (b.onclick = () => {
+      if (b.classList.contains("done")) return;
+      download(rec, [Number(b.dataset.s)]);
+      b.classList.add("q"); b.innerHTML = '<span class="pill">في الانتظار</span>';
+    }));
+    $("d-all").onclick = () => { download(rec, surahs.map((_, i) => i + 1)); toast("بدأ التحميل، يمكنك متابعة القراءة"); };
+    $("d-use").onclick = () => { settings.reciter = rec; saveSettings(); toast(`القارئ الحالي: ${reciterName(rec)}`); render(); };
+    const del = document.getElementById("d-del");
+    if (del) del.onclick = async () => {
+      if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "اضغط مرة أخرى لتأكيد الحذف"; return; }
+      await removeDownloads(rec); toast("حُذفت التحميلات"); render();
+    };
+    // keep the surah ticks fresh as files land
+    let lastDone = downloaded(rec).surahs.length;
+    unJob?.(); unJob = onJob(() => {
+      drawJob();
+      const now = downloaded(rec).surahs;
+      if (now.length !== lastDone) {
+        lastDone = now.length;
+        now.forEach((s) => { const b = body.querySelector<HTMLElement>(`[data-s="${s}"]`); if (b && !b.classList.contains("done")) { b.className = "dl-btn done"; b.innerHTML = ICON.check; } });
+      }
+    });
+  };
+  render();
+}
+
+// ---------- settings ----------
+function settingsSheet() {
+  const seg = (name: string, opts: [string, string][], val: string) =>
+    `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const sw = (name: string, on: boolean) => `<button class="sw ${on ? "on" : ""}" data-sw="${name}" role="switch" aria-checked="${on}"></button>`;
+  const body = openSheet("الإعدادات", `
+    <h3>القراءة</h3>
+    <div class="set"><span>الوضع الليلي<small>تلقائي: يتبع إعداد الجوال</small></span>${seg("theme", [["auto", "تلقائي"], ["light", "نهاري"], ["dark", "ليلي"]], settings.theme)}</div>
+    <div class="set"><span>شكل المصحف<small id="ms-sub">${settings.mushaf === "app" ? "مصحف التطبيق: تقدر تكبّر خطه" : esc(mushafInfo(settings.mushaf)!.sub) + "، وحجمه ثابت"}</small></span>
+      <select class="sel" id="ms">${[["app", "مصحف التطبيق"], ...MUSHAFS.map((m) => [m.id, m.name])].map(([v, l]) => `<option value="${v}" ${v === settings.mushaf ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="set"><span>حجم الخط<small>${settings.mushaf === "app" ? "الحجم الأصلي يملأ الصفحة كالمصحف الورقي" : "للمصحف المطبوع حجم ثابت كصفحته الورقية"}</small></span>
+      <div class="stepper${settings.mushaf === "app" ? "" : " off"}" id="fs-st"><button data-fs="-1" aria-label="تصغير">−</button><output id="fs">${arNum(Math.round(settings.fontScale * 100))}٪</output><button data-fs="1" aria-label="تكبير">+</button></div></div>
+
+    <h3>التلاوة</h3>
+    <div class="set"><span>تقليب الصفحات مع التلاوة</span>${sw("follow", settings.follow)}</div>
+    <div class="set"><span>الفتح عليك<small>عند الإخفاء يظهر زر «افتح عليّ» أثناء التلاوة</small></span>${seg("hint", [["word", "كلمة"], ["ayah", "آية"]], settings.hint)}</div>
+    <div class="set"><span>فتح تلقائي إذا توقفت<small>يفتح عليك وحده بعد سكوت هذه المدة</small></span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
+    <div class="set"><span>نتيجة التلاوة بعد الانتهاء<small>تعرض الأخطاء لتراجعها وتحذف ما لم يكن خطأ قبل الحفظ</small></span>${sw("showSummary", settings.showSummary)}</div>
+    <div class="set"><span>إظهار الأخطاء<small>أطفئه لقيام الليل: يتابعك ويقلّب الصفحات دون أن ينبّهك</small></span>${sw("showMistakes", settings.showMistakes)}</div>
+    <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
+    <div class="set"><span>متى يُحسب الخطأ<small>فوراً عند الكلمة التالية، أو بعد مهلة قصيرة تسمح لك بالتصحيح</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
+    <div class="set"><span>دقة الاستماع<small>${settings.tier === "auto" ? `يختار حسب جهازك: ${autoTier() === "full" ? "الكامل" : "الخفيف"} الآن` : "الخفيف أسرع على الأجهزة الضعيفة، والكامل أدق"}</small></span>${seg("tier", [["auto", "تلقائي"], ["full", "كامل"], ["lite", "خفيف"]], settings.tier)}</div>
+    <div class="set"><span>هدف اليوم</span><div class="stepper"><button data-goal="-5" aria-label="أقل">−</button><output id="gl">${arNum(settings.goal)} د</output><button data-goal="5" aria-label="أكثر">+</button></div></div>
+
+    <h3>الاستماع</h3>
+    <div class="set"><span>القارئ</span><select class="sel" id="rec">${RECITERS.map(([v, l]) => `<option value="${v}" ${v === settings.reciter ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="set"><span>تكرار كل آية</span>${seg("repeat", [["1", "١"], ["3", "٣"], ["5", "٥"], ["10", "١٠"]], String(settings.repeat))}</div>
+
+    <h3>البيانات</h3>
+    <div class="btns" style="margin-top:4px">
+      <button class="btn" id="bk-save">${ICON.down} حفظ نسخة احتياطية</button>
+      <button class="btn" id="bk-load">${ICON.up} استرجاع نسخة</button>
+      <button class="btn wide" id="wipe">مسح سجل التقدّم والعلامات</button>
+    </div>
+    <p class="note">النسخة الاحتياطية ملف فيه إعداداتك وتقدّمك وعلاماتك وخطة الحفظ، تنقله لجوال آخر وتسترجعه منه. التلاوات والتفاسير المحمّلة لا تدخل فيه.</p>
+    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ برواية حفص، ولا يحكم على أحكام التجويد. محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah.</p>
+  `, { tall: true });
+  body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
+    g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    const k = g.dataset.seg!, v = b.dataset.v!;
+    if (k === "repeat" || k === "autoHint") (settings as unknown as Record<string, number>)[k] = +v; else (settings as unknown as Record<string, string>)[k] = v;
+    saveSettings();
+    if (k === "theme") applyTheme();
+    if (k === "repeat") repLabel();
+    if (k === "tier" && !live && !starting) loadEngine().catch(() => {});
+  })));
+  body.querySelectorAll<HTMLElement>("[data-sw]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.sw as "follow" | "vibrate" | "showMistakes" | "showSummary";
+    settings[k] = !settings[k]; saveSettings();
+    b.classList.toggle("on", settings[k]); b.setAttribute("aria-checked", String(settings[k]));
+  }));
+  body.querySelectorAll<HTMLElement>("[data-fs]").forEach((b) => (b.onclick = () => {
+    settings.fontScale = Math.round(Math.max(0.8, Math.min(2.5, settings.fontScale + 0.1 * +b.dataset.fs!)) * 10) / 10;
+    saveSettings();
+    $("fs").textContent = `${arNum(Math.round(settings.fontScale * 100))}٪`;
+    mushaf.rerenderAll();
+  }));
+  body.querySelectorAll<HTMLElement>("[data-goal]").forEach((b) => (b.onclick = () => {
+    settings.goal = Math.max(5, Math.min(120, settings.goal + +b.dataset.goal!)); saveSettings();
+    $("gl").textContent = `${arNum(settings.goal)} د`;
+  }));
+  $<HTMLSelectElement>("rec").onchange = (e) => { settings.reciter = (e.target as HTMLSelectElement).value; saveSettings(); };
+  $<HTMLSelectElement>("ms").onchange = async (e) => {
+    const k = (e.target as HTMLSelectElement).value as MushafKind;
+    await useMushaf(k);
+    settingsSheet();
+  };
+  $("bk-save").onclick = () => saveBackup();
+  $("bk-load").onclick = () => openBackup();
+  $("wipe").onclick = () => {
+    const b = $("wipe");
+    if (b.dataset.sure) { clearAll(); pending = null; [...mushaf.marks.keys()].forEach((k) => mushaf.setMark(k, null)); closeSheet(); onPage(mushaf.page); syncHeat(); toast("مُسح السجل"); }
+    else { b.dataset.sure = "1"; b.textContent = "اضغط مرة أخرى للتأكيد"; b.style.color = "var(--carmine)"; }
+  };
+}
+
+// ---------- which mushaf ----------
+async function useMushaf(k: MushafKind) {
+  if (live || starting) { toast("أوقف التلاوة أولاً ثم غيّر المصحف"); return; }
+  const page = mushaf.page;
+  const keepAyah = pageRange(page)[0]; // stay on the same place: pages break slightly differently
+  try {
+    const lay = k === "app" ? null : await loadLayout();
+    setPageStarts(lay?.pageStart ?? null);
+    settings.mushaf = k; saveSettings();
+    mushaf.setKind(k, lay);
+    mushaf.go(pageOf(keepAyah), false);
+    onPage(mushaf.page);
+  } catch { toast("تعذّر فتح المصحف", "err"); return; }
+  if (k !== "app") {
+    const have = await downloadedPages(k);
+    if (have < 604) toast(navigator.onLine ? "تُحمَّل الصفحات أثناء تصفّحك. حمّل المصحف كاملاً من التحميلات لتقرأه بلا إنترنت" : "هذا المصحف يحتاج تحميلاً. حمّله من التحميلات", "", 4500);
+  }
+}
+
+// ---------- the web version: works offline and installs to the home screen ----------
+if ("serviceWorker" in navigator && location.hostname !== "appassets.androidplatform.net" && location.protocol === "https:") {
+  addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
+
+// ---------- backup ----------
+function saveBackup() {
+  const d = new Date();
+  const name = `tilawa-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`;
+  const json = backupJson();
+  const sh = shell();
+  if (sh?.saveBackup) return sh.saveBackup(name, json);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function openBackup() {
+  const sh = shell();
+  if (sh?.openBackup) return sh.openBackup();
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "application/json,.json";
+  inp.onchange = async () => { const f = inp.files?.[0]; if (f) onBackupFile(await f.text()); };
+  inp.click();
+}
+function onBackupFile(text: string) {
+  try {
+    if (!restoreJson(text)) return toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
+  } catch { return toast("تعذّرت قراءة الملف", "err", 3500); }
+  toast("استُرجعت النسخة، يُعاد فتح التطبيق…");
+  setTimeout(() => location.reload(), 900);
+}
+const w0 = window as unknown as { onBackupFile: (t: string) => void; onBackupSaved: (ok: boolean) => void };
+w0.onBackupFile = onBackupFile;
+w0.onBackupSaved = (ok) => toast(ok ? "حُفظت النسخة الاحتياطية" : "لم تُحفظ النسخة", ok ? "" : "err");
+
+document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => {
+  const k = b.dataset.open;
+  if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "features") featuresSheet(); else if (k === "hifzhub") hifzHub(); else settingsSheet();
+}));
+$("where").onclick = () => indexSheet();
+$("search-top").onclick = () => searchSheet();
+
+// ---------- player ----------
+const repLabel = () => ($("pl-rep").textContent = `×${arNum(settings.repeat)}`);
+repLabel();
+function playerShown(on: boolean) {
+  if ($("player").hidden !== on) return;
+  $("player").hidden = !on;
+  document.body.classList.toggle("has-player", on);
+  dispatchEvent(new Event("resize")); // refit the pages to the space left
+}
+player.onAyah = (id) => {
+  mushaf.setPlaying(id);
+  if (!id) return playerShown(false);
+  const a = ayahAt(id);
+  playerShown(true);
+  $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}`;
+  $("pl-reciter").textContent = reciterName(settings.reciter) + (player.local ? " · محمّلة" : "");
+  syncPlDl();
+  const p = pageOf(id);
+  if (p !== mushaf.page) mushaf.go(p);
+};
+player.onState = (playing, err) => {
+  $("pl-icon").setAttribute("d", playing ? "M8 5h3v14H8zM13 5h3v14h-3z" : "M7.5 4.5l12 7.5-12 7.5z");
+  if (err) toast(err, "err", 4500);
+};
+$("pl-toggle").onclick = () => player.toggle();
+$("pl-prev").onclick = () => player.skip(-1);
+$("pl-next").onclick = () => player.skip(1);
+$("pl-close").onclick = () => player.stop();
+$("pl-dl").onclick = () => {
+  if (!player.id) return;
+  const su = ayahAt(player.id).s;
+  if (downloaded(settings.reciter).surahs.includes(su)) return toast(`سورة ${surahName(su)} محمّلة بصوت ${reciterName(settings.reciter)}`);
+  download(settings.reciter, [su]);
+  toast(`بدأ تحميل سورة ${surahName(su)}، تابع الاستماع`);
+};
+onJob(() => syncPlDl());
+function syncPlDl() {
+  if (!player.id) return;
+  const su = ayahAt(player.id).s;
+  const done = downloaded(settings.reciter).surahs.includes(su);
+  const busy = !!job && job.rec === settings.reciter && job.queue.includes(su);
+  $("pl-dl").classList.toggle("done", done);
+  $("pl-dl").classList.toggle("busy", busy && !done);
+  $("pl-dl").setAttribute("aria-label", done ? "السورة محمّلة" : "تحميل السورة للاستماع بلا إنترنت");
+}
+$("pl-rep").onclick = () => {
+  const opts = [1, 3, 5, 10];
+  settings.repeat = opts[(opts.indexOf(settings.repeat) + 1) % opts.length];
+  saveSettings(); repLabel();
+};
+
+// ---------- Android back ----------
+(window as unknown as { onBack: () => boolean }).onBack = () => {
+  if (sheetBack && !$("sheet").hidden) { sheetBack(); return true; }
+  if (closeSheet()) return true;
+  if (live) { stopLive(); return true; }
+  if (starting) { cancelStart = true; micUI("idle"); return true; }
+  if (player.id) { player.stop(); return true; }
+  return false;
+};
+
+boot().catch((e) => {
+  $("splash").innerHTML = `<p style="color:var(--carmine);padding:20px;font-family:Plex">تعذّر فتح المصحف: ${esc(String(e))}</p>`;
+});

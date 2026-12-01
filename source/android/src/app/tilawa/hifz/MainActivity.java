@@ -1,0 +1,190 @@
+package app.tilawa.hifz;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import android.content.Intent;
+import org.json.JSONObject;
+import java.util.HashMap;
+import java.util.Map;
+
+public class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final int MIC_REQ = 7;
+    private static final int NOTIF_REQ = 8;
+    private static final int SAVE_REQ = 21;
+    private static final int OPEN_REQ = 22;
+    private String pendingBackup;
+    private WebView web;
+    private PermissionRequest pending;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (!HOST.equals(u.getHost())) return null;
+                String path = u.getPath();
+                if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+                try {
+                    InputStream in = getAssets().open("www" + path);
+                    Map<String, String> h = new HashMap<>();
+                    h.put("Access-Control-Allow-Origin", "*");
+                    h.put("Cache-Control", "no-cache");
+                    // cross-origin isolation lets the engine use several CPU cores
+                    h.put("Cross-Origin-Opener-Policy", "same-origin");
+                    h.put("Cross-Origin-Embedder-Policy", "require-corp");
+                    h.put("Cross-Origin-Resource-Policy", "same-origin");
+                    return new WebResourceResponse(mime(path), null, 200, "OK", h, in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), null);
+                }
+            }
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !HOST.equals(r.getUrl().getHost());
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(new Runnable() { public void run() {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        req.grant(req.getResources());
+                    } else {
+                        pending = req;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQ);
+                    }
+                }});
+            }
+        });
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void theme(final boolean dark) {
+                runOnUiThread(new Runnable() { public void run() {
+                    int bg = dark ? 0xFF0C1211 : 0xFFF7F5EF;
+                    getWindow().setStatusBarColor(bg);
+                    getWindow().setNavigationBarColor(bg);
+                    android.view.View d = getWindow().getDecorView();
+                    int f = d.getSystemUiVisibility();
+                    int light = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    d.setSystemUiVisibility(dark ? (f & ~light) : (f | light));
+                    web.setBackgroundColor(bg);
+                }});
+            }
+            @android.webkit.JavascriptInterface
+            public void setReminder(boolean on, int h, int m, String title, String body, boolean ask) {
+                if (on && ask && android.os.Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(new Runnable() { public void run() {
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIF_REQ);
+                    }});
+                }
+                Reminder.save(MainActivity.this, on, h, m, title, body);
+            }
+            @android.webkit.JavascriptInterface
+            public void saveBackup(final String name, final String json) {
+                runOnUiThread(new Runnable() { public void run() {
+                    pendingBackup = json;
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, SAVE_REQ);
+                }});
+            }
+            @android.webkit.JavascriptInterface
+            public void openBackup() {
+                runOnUiThread(new Runnable() { public void run() {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    startActivityForResult(i, OPEN_REQ);
+                }});
+            }
+        }, "Shell");
+        if (b != null) web.restoreState(b);
+        else web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        Uri uri = (result == RESULT_OK && data != null) ? data.getData() : null;
+        if (code == SAVE_REQ) {
+            boolean ok = false;
+            if (uri != null && pendingBackup != null) {
+                try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+                    o.write(pendingBackup.getBytes("UTF-8"));
+                    ok = true;
+                } catch (Exception e) { ok = false; }
+            }
+            pendingBackup = null;
+            if (uri != null) web.evaluateJavascript("window.onBackupSaved && window.onBackupSaved(" + ok + ")", null);
+        } else if (code == OPEN_REQ && uri != null) {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                String text = bo.toString("UTF-8");
+                web.evaluateJavascript("window.onBackupFile && window.onBackupFile(" + JSONObject.quote(text) + ")", null);
+            } catch (Exception e) {
+                web.evaluateJavascript("window.onBackupFile && window.onBackupFile('')", null);
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code != MIC_REQ || pending == null) return; // the notification permission needs no follow-up
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pending.grant(pending.getResources());
+        else pending.deny();
+        pending = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.onBack ? window.onBack() : false", new android.webkit.ValueCallback<String>() {
+            public void onReceiveValue(String v) {
+                if (!"true".equals(v)) MainActivity.super.onBackPressed();
+            }
+        });
+    }
+
+    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
+
+    private static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".ttf")) return "font/ttf";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        return "application/octet-stream";
+    }
+}
