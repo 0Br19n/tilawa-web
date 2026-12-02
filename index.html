@@ -55,9 +55,10 @@ p { margin: 0 0 14px; max-width: 62ch; }
 .feat h3 { font: 600 18px/1.4 Readex, sans-serif; margin: 22px 0 4px; color: var(--ink); }
 .feat p { color: var(--soft); font-size: 16px; margin: 0; }
 /* gallery */
-.gallery { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 2px 18px; }
-.gallery figure { flex: none; width: min(240px, 62vw); margin: 0; scroll-snap-align: start; }
-.gallery img { width: 100%; border-radius: 22px; border: 1px solid var(--hair); display: block; aspect-ratio: 390 / 844; object-fit: cover; }
+/* every screen whole, side by side: no strip that cuts the last one at the edge */
+.gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
+.gallery figure { margin: 0; }
+.gallery img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--hair); display: block; aspect-ratio: 585 / 1266; }
 .gallery figcaption { font-size: 15px; color: var(--soft); margin-top: 8px; }
 /* install */
 .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -82,6 +83,7 @@ footer p { max-width: 90ch; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .lead { max-width: none; }
   .flow, .feat, .ways { grid-template-columns: minmax(0, 1fr); }
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
   .flow div { border-inline-start: 0; border-top: 1px solid var(--hair); }
   .flow div:first-child { border-top: 0; }
 }
@@ -143,7 +145,7 @@ footer p { max-width: 90ch; }
 <section class="band">
   <div class="wrap">
     <h2>من داخل التطبيق</h2>
-    <div class="gallery" tabindex="0" aria-label="صور من التطبيق">
+    <div class="gallery" aria-label="صور من التطبيق">
       <figure><img src="shots/live.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>أثناء التلاوة مع الإخفاء</figcaption></figure>
       <figure><img src="shots/madina.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مصحف المدينة، نهاري</figcaption></figure>
       <figure><img src="shots/hifz.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>ورد الحفظ</figcaption></figure>
