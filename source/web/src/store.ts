@@ -1,3 +1,4 @@
+import { dayKey } from "./data";
 export type Theme = "auto" | "light" | "dark";
 export interface Settings {
   theme: Theme;
@@ -11,6 +12,7 @@ export interface Settings {
   repeat: number; // per-ayah repeat when listening
   goal: number; // minutes per day
   follow: boolean; // turn pages automatically
+  jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
   showMistakes: boolean; // off: follow quietly (e.g. qiyam al-layl)
   tafsir: string; // last tafsir tab
   hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
@@ -24,14 +26,14 @@ export interface SessionRec {
   id: string;
   start: number;
   ms: number;
-  mode: "free" | "test";
+  mode: "free";
   ayahs: number[]; // ayah ids recited
   mistakes: Mistake[];
 }
 
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
-  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true,
+  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true,
 };
 
 function get<T>(k: string, d: T): T {
@@ -45,7 +47,27 @@ function put(k: string, v: unknown) {
 }
 
 const saved = get<unknown>("settings", {});
-export const settings: Settings = { ...DEFAULTS, ...(saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Partial<Settings> : {}) };
+/** What was saved (or restored from a backup file) with anything unusable put back to its default. */
+function cleanSettings(v: unknown): Settings {
+  const s: Settings = { ...DEFAULTS, ...(v && typeof v === "object" && !Array.isArray(v) ? v as Partial<Settings> : {}) };
+  const one = <T>(x: unknown, allowed: readonly T[], d: T) => (allowed.includes(x as T) ? (x as T) : d);
+  const num = (x: unknown, lo: number, hi: number, d: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  s.theme = one(s.theme, ["auto", "light", "dark"] as const, DEFAULTS.theme);
+  s.mushaf = one(s.mushaf, ["app", "madina", "tajweed"] as const, DEFAULTS.mushaf);
+  s.confirm = one(s.confirm, ["next-word", "delay"] as const, DEFAULTS.confirm);
+  s.tier = one(s.tier, ["auto", "full", "lite"] as const, DEFAULTS.tier);
+  s.hint = one(s.hint, ["word", "ayah"] as const, DEFAULTS.hint);
+  s.jump = one(s.jump, ["hold", "follow"] as const, DEFAULTS.jump);
+  s.fontScale = num(s.fontScale, 0.8, 2.5, DEFAULTS.fontScale);
+  s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
+  s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
+  s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  if (typeof s.reciter !== "string" || !s.reciter) s.reciter = DEFAULTS.reciter;
+  if (typeof s.tafsir !== "string" || !s.tafsir) s.tafsir = DEFAULTS.tafsir;
+  return s;
+}
+export const settings: Settings = cleanSettings(saved);
 export const saveSettings = () => put("settings", settings);
 // v4 (ليل) opens dark once, even for people who had the old default saved
 if (!get<boolean>("v4", false)) { settings.theme = "dark"; saveSettings(); put("v4", true); }
@@ -106,12 +128,10 @@ export function clearAll() {
 }
 
 // ---------- stats ----------
-const dayKey = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-};
 export function stats() {
-  const ss = state.sessions;
+  const all = state.sessions;
+  // a mistake marked by hand on a day with no recitation is kept in a record of its own: it is not a recitation
+  const ss = all.filter((s) => s.ms > 0);
   const byDay = new Map<string, number>();
   for (const s of ss) byDay.set(dayKey(s.start), (byDay.get(dayKey(s.start)) ?? 0) + s.ms);
   const today = byDay.get(dayKey(Date.now())) ?? 0;
@@ -120,16 +140,15 @@ export function stats() {
   if (!byDay.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1); // today not yet counted
   while (byDay.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
   const totalMs = ss.reduce((n, s) => n + s.ms, 0);
-  const totalMistakes = ss.reduce((n, s) => n + s.mistakes.length, 0);
   // weak spots
   const weak = new Map<string, { m: Mistake; n: number }>();
-  for (const s of ss) for (const m of s.mistakes) {
+  for (const s of all) for (const m of s.mistakes) {
     const k = `${m.s}:${m.a}:${m.w}`;
     const e = weak.get(k);
     if (e) e.n++; else weak.set(k, { m, n: 1 });
   }
   return {
-    byDay, todayMin: today / 60000, streak, totalMin: totalMs / 60000, sessions: ss.length, totalMistakes,
+    byDay, todayMin: today / 60000, streak, totalMin: totalMs / 60000, sessions: ss.length,
     covered: state.covered.length,
     weak: [...weak.values()].sort((a, b) => b.n - a.n).slice(0, 12),
     dayKey,
@@ -170,17 +189,18 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "wscore"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "wscore"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
-  for (const k of BACKUP_KEYS) { const v = localStorage.getItem("tasmee." + k); if (v != null) data[k] = JSON.parse(v); }
+  // (a value that cannot be read is left out: the rest of the backup is still worth having)
+  for (const k of BACKUP_KEYS) { const v = localStorage.getItem("tasmee." + k); if (v != null) try { data[k] = JSON.parse(v); } catch {} }
   return JSON.stringify({ app: "tasmee", v: 1, at: new Date().toISOString(), data });
 }
 export function restoreJson(text: string): boolean {
   const o = JSON.parse(text);
   if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return false;
   const d = o.data;
-  const arr = ["bookmarks", "sessions", "covered", "recent"], obj = ["settings", "hifz", "wscore"];
+  const arr = ["bookmarks", "sessions", "covered", "recent"], obj = ["settings", "hifz", "khatm", "wscore"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
   for (const k of BACKUP_KEYS) {
     if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));

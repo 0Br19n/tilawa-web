@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="تلاوة" />
 <title>تلاوة</title>
-  <script type="module" crossorigin src="./assets/index-bb-ej1Lb.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-D4GaIpw_.css">
+  <script type="module" crossorigin src="./assets/index-tPDyneHS.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BU1KgE4E.css">
 </head>
 <body>
 <div id="splash"><img src="./icon.svg?v=2" alt="" width="104" height="104" /><p>تلاوة</p></div>
@@ -34,7 +34,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <main id="pager" aria-label="المصحف"></main>
 
-<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span></div>
+<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span><button id="go-here" type="button">تابع من هنا</button></div>
 
 <section id="blind" hidden aria-live="polite">
   <div class="bl-head"><b id="bl-where">تسميع بلا مصحف</b><small id="bl-sub"></small></div>
@@ -54,10 +54,9 @@
 </div>
 
 <nav id="dock">
-  <button data-open="hifzhub" class="dk"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></svg><span>الحفظ</span></button>
+  <button data-open="hifzhub" class="dk"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></svg><span>الأوراد</span></button>
   <button id="veil" class="dk" aria-pressed="false" aria-label="إخفاء الآيات"><svg viewBox="0 0 24 24"><path class="eye" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle class="eye" cx="12" cy="12" r="2.8"/><path class="slash" d="M4 4l16 16"/></svg><span>إخفاء</span></button>
   <button id="mic" class="mic" aria-label="ابدأ التلاوة">
-    <svg class="ring" viewBox="0 0 80 80"><circle class="r-bg" cx="40" cy="40" r="37"/><circle id="mic-prog" class="r-prog" cx="40" cy="40" r="37" pathLength="100"/></svg>
     <span class="lvl" id="lvl"></span>
     <svg class="glyph" viewBox="0 0 24 24"><path id="mic-glyph" d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"/></svg>
   </button>

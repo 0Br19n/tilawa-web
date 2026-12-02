@@ -45,7 +45,7 @@ export async function tafsirOf(id: string, ayahId: number, s: number, a: number)
 }
 
 // ---------- full download for offline use ----------
-export const tafsirDownloaded = (id: string): number[] => { try { return JSON.parse(localStorage.getItem("tasmee.tf." + id) ?? "[]"); } catch { return []; } };
+export const tafsirDownloaded = (id: string): number[] => { try { const v = JSON.parse(localStorage.getItem("tasmee.tf." + id) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 export async function downloadTafsir(id: string, onProgress: (done: number) => void, signal: { cancelled: boolean }) {
   const t = TAFSIRS.find((x) => x.id === id)!;
   if (!t.slug) return;

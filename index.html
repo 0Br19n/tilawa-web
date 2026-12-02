@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>تلاوة — مصحف يسمعك ويصحّح حفظك</title>
-<meta name="description" content="تلاوة: تطبيق مجاني يتابع تلاوتك كلمة كلمة ويكشف أخطاء الحفظ، بلا إنترنت. مصحف المدينة، وخطة حفظ ومراجعة، وتفسير." />
+<meta name="description" content="تلاوة: تطبيق مجاني يتابع تلاوتك كلمة كلمة ويكشف أخطاء الحفظ، بلا إنترنت. مصحف المدينة، وورد حفظ ومراجعة، وورد ختمة، واختبار من محفوظك، وتفسير." />
 <meta name="theme-color" content="#0C1211" />
 <link rel="icon" href="app/icon-192.png?v=2" />
 <meta property="og:title" content="تلاوة — مصحف يسمعك ويصحّح حفظك" />
@@ -66,6 +66,16 @@ p { margin: 0 0 14px; max-width: 62ch; }
 .way ol { margin: 0 0 18px; padding-inline-start: 22px; color: var(--soft); font-size: 16px; }
 .way li { margin-bottom: 6px; }
 .way li b { color: var(--ink); font-weight: 600; }
+/* what is new, questions */
+.news { border: 1px solid var(--hair); border-radius: 18px; padding: 22px 24px; }
+.news h3 { font: 600 18px/1.4 Readex, sans-serif; margin: 0 0 8px; color: var(--gilt); }
+.news ul { margin: 0; padding-inline-start: 22px; color: var(--soft); font-size: 16px; }
+.news li { margin-bottom: 6px; }
+.news li b { color: var(--ink); font-weight: 600; }
+.faq details { border-bottom: 1px solid var(--hair); padding: 14px 0; }
+.faq summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style-position: inside; }
+.faq summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+.faq p { color: var(--soft); font-size: 16px; margin: 10px 0 0; }
 footer { padding: 40px 0 56px; color: var(--soft); font-size: 14px; }
 footer p { max-width: 90ch; }
 @media (max-width: 820px) {
@@ -95,7 +105,7 @@ footer p { max-width: 90ch; }
         افتحه في المتصفح
       </a>
     </div>
-    <p class="small">أندرويد ٨ فما فوق · قرابة ٨٤ ميجا · على الآيفون استعمله من المتصفح وأضفه للشاشة الرئيسية</p>
+    <p class="small">الإصدار ٦٫١٨ · أندرويد ٨ فما فوق · قرابة ٨٤ ميجا · على الآيفون استعمله من المتصفح وأضفه للشاشة الرئيسية</p>
   </div>
   <div class="phone"><img src="shots/live.webp" alt="التطبيق أثناء التلاوة: الآيات مخفية وتنكشف كلمة كلمة مع القراءة، وكلمة خاطئة باللون الأحمر" width="390" height="844" /></div>
 </header>
@@ -106,7 +116,7 @@ footer p { max-width: 90ch; }
     <div class="flow">
       <div><b>اضغط وابدأ</b><span>زر واحد. لا تختار سورة ولا آية؛ يعرف موضعك من أول كلمات.</span></div>
       <div><b>المصحف يمشي معك</b><span>الكلمات تنكشف مع قراءتك، والصفحة تنقلب عند آخر كلمة فيها.</span></div>
-      <div><b>والخطأ يظهر</b><span>كلمة خاطئة أو ناقصة أو مقطع تخطّيته يتلوّن مكانه، وتراجعه بعدها.</span></div>
+      <div><b>والخطأ يظهر</b><span>كلمة خاطئة أو ناقصة تتلوّن مكانها. وإن نسيت آية أو انتقلت لموضع آخر يوقفك حتى ترجع، كما يفعل من يسمّع لك.</span></div>
     </div>
   </div>
 </section>
@@ -115,7 +125,12 @@ footer p { max-width: 90ch; }
   <div class="wrap">
     <h2>معمول للحفظ والمراجعة</h2>
     <div class="feat">
-      <div><h3>ورد حفظ يعدّ عنك</h3><p>الجديد والجوار والمراجعة. صفحة أو نصف صفحة في اليوم، وكل تلاوة كاملة للورد تُحسب تكراراً وحدها.</p></div>
+      <div><h3>ورد حفظ يعدّ عنك</h3><p>الجديد والجوار والمراجعة. صفحة أو نصف صفحة في اليوم، من البقرة أو من الناس سورةً سورة، وتبدأ من أي سورة أو صفحة، ويتجاوز ما حفظته من قبل. وكل تلاوة كاملة للورد تُحسب تكراراً وحدها.</p></div>
+      <div><h3>ورد ختمة</h3><p>تحدد كم تقرأ في اليوم أو في كم يوم تختم، ويحسب ما قرأته بالمايك ويخبرك متى تختم.</p></div>
+      <div><h3>اختبرني</h3><p>آية عشوائية من محفوظك، تُخفى الصفحة وتظهر أول كلماتها، وتكمل أنت.</p></div>
+      <div><h3>خريطة الحفظ</h3><p>المصحف كله صفحة صفحة بلون إتقانك لها، وتضيف إليها محفوظك القديم بلمسة.</p></div>
+      <div><h3>تسميع بلا مصحف</h3><p>لا يظهر شكل الصفحة أصلاً، وتظهر الكلمات التي قرأتها فقط كأنك تسمّع لشيخ.</p></div>
+      <div><h3>تذكير يومي</h3><p>إشعار بما بقي من ورد الحفظ والختمة، ولا يصلك إن أتممتهما.</p></div>
       <div><h3>إخفاء الآيات والفتح</h3><p>تُخفى الصفحة وتقرأ من حفظك، وإن توقفت يفتح عليك كلمة أو آية، ويُحفظ الموضع لتراجعه.</p></div>
       <div><h3>مواضع ضعفك أمامك</h3><p>الكلمة التي تخطئ فيها مراراً يغمق لونها، وتبهت كلما قرأتها صحيحة.</p></div>
       <div><h3>مصحف المدينة</h3><p>بأسطر الطبعة الورقية نفسها، أو مصحف التجويد الملوّن، أو مصحف بخط تكبّره كما تريد.</p></div>
@@ -133,11 +148,32 @@ footer p { max-width: 90ch; }
       <figure><img src="shots/madina.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مصحف المدينة، نهاري</figcaption></figure>
       <figure><img src="shots/hifz.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>ورد الحفظ</figcaption></figure>
       <figure><img src="shots/tajweed.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مصحف التجويد، ليلي</figcaption></figure>
+      <figure><img src="shots/awrad.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>الأوراد</figcaption></figure>
+      <figure><img src="shots/khatm.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>ورد الختمة</figcaption></figure>
+      <figure><img src="shots/map.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>خريطة الحفظ</figcaption></figure>
+      <figure><img src="shots/quiz.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>اختبرني: أكمل من آية عشوائية</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section class="band alt" id="install">
+<section class="band alt">
+  <div class="wrap">
+    <h2>الجديد في هذا الإصدار</h2>
+    <div class="news">
+      <h3>الإصدار ٦٫١٨</h3>
+      <ul>
+        <li><b>أسلس في المتابعة:</b> إن توقف عند كلمة أكملتَ منها مباشرة دون أن ترجع قبلها.</li>
+        <li><b>الكلمة والكلمتان والثلاث</b> الناقصة ينبّهك عليها دون أن يوقفك. وفي الإعدادات تختار: يوقفك إن نسيت آية أو انتقلت، أو يتابع معك أينما قرأت.</li>
+        <li><b>«تابع من هنا»:</b> إن أوقفك وأنت تقصد الانتقال، تكمل من مكانك دون إيقاف المايك.</li>
+        <li><b>ورد الختمة</b>، و<b>اختبرني</b>، و<b>تعديل المحفوظ من الخريطة</b>.</li>
+        <li>التذكير يشمل الحفظ والختمة ولا يصلك إن أتممت وردك، وتنبيه داخل التطبيق إذا نزلت نسخة جديدة.</li>
+        <li>نسخة المتصفح تبقى تعمل بلا إنترنت بعد التحديثات، وإصلاحات كثيرة في خطة الحفظ والتحميلات والبحث.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="install">
   <div class="wrap">
     <h2>طريقتان للتثبيت</h2>
     <div class="ways">
@@ -162,6 +198,18 @@ footer p { max-width: 90ch; }
       </div>
     </div>
     <p class="small" style="margin-top:18px">أضفه للشاشة الرئيسية من صفحة التطبيق نفسها، لا من هذه الصفحة. أول فتح يحمّل نموذج الاستماع مرة واحدة، ثم يعمل بلا إنترنت. نسخة المتصفح لا تدعم التذكير اليومي.</p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap faq">
+    <h2>أسئلة</h2>
+    <details><summary>هل يحتاج إنترنت؟</summary><p>أول فتح فقط، ليحمّل محرك الاستماع ونموذجه (قرابة ٦٠ ميجا في نسخة المتصفح؛ وتطبيق أندرويد فيه كل ذلك جاهزاً). بعدها يعمل بلا إنترنت. التلاوات الصوتية والتفاسير الكبيرة تحمّلها متى شئت.</p></details>
+    <details><summary>هل يُرسل صوتي إلى أي مكان؟</summary><p>لا. الاستماع كله يجري على جهازك، ولا يوجد حساب ولا خادم. سجلّك يبقى عندك، وتنقله بنسخة احتياطية من الإعدادات.</p></details>
+    <details><summary>كم دقته؟</summary><p>يعتمد على محرك Tilawa، ويلتقط أغلب الأخطاء مع قلة التنبيهات الخاطئة. وقد يخطئ أحياناً، فتضغط على العلامة لتلغيها إن لم تكن خطأ. يعمل بأفضل حال مع تلاوة واضحة في مكان هادئ.</p></details>
+    <details><summary>أبدأ من أي موضع؟</summary><p>نعم. اضغط المايك واقرأ من أي آية، يعرف موضعك من أول كلمات. وإن أردت الانتقال لموضع آخر فأوقف المايك وابدأ من جديد، أو اضغط «تابع من هنا».</p></details>
+    <details><summary>والآيفون؟</summary><p>افتحه من سفاري وأضفه للشاشة الرئيسية، ويعمل كتطبيق وبلا إنترنت بعد أول فتح. التذكير اليومي في تطبيق أندرويد فقط.</p></details>
+    <details><summary>هل التطبيق مجاني؟</summary><p>نعم، بلا إعلانات ولا اشتراك. ومصدره مفتوح: انشره وشاركه كما تحب، ولا يُباع.</p></details>
   </div>
 </section>
 

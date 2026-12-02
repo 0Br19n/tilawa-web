@@ -21,19 +21,34 @@ let layout: Layout | null = null;
 export async function loadLayout(): Promise<Layout> {
   if (layout) return layout;
   const r = await fetch(ASSET_BASE + "mushaf-v2.json");
+  if (!r.ok) throw new Error(String(r.status));
   layout = await r.json();
   return layout!;
 }
 
 const cacheName = (k: MushafKind) => `mushaf-${k}`;
 const families = new Map<string, Promise<string>>();
+const faces = new Map<string, FontFace>();
 export const family = (k: MushafKind, p: number) => `qpc-${k}-${p}`;
+// Every page is a font of its own. Reading on and on (a khatm) would keep hundreds of them in memory, so only the
+// latest pages stay loaded; the mushaf draws nine pages at most, and an older page loads again from the phone if reopened.
+const KEEP_FONTS = 40;
+function trimFonts() {
+  for (const fam of families.keys()) {
+    if (families.size <= KEEP_FONTS) break;
+    const f = faces.get(fam);
+    if (!f) continue; // still loading
+    document.fonts.delete(f);
+    faces.delete(fam); families.delete(fam);
+    if (colourFamilies.delete(fam)) paletteCss();
+  }
+}
 
 /** Load page p's font (from the phone if downloaded, else from the internet, keeping a copy). */
 export function pageFont(k: MushafKind, p: number): Promise<string> {
   const fam = family(k, p);
   let pr = families.get(fam);
-  if (pr) return pr;
+  if (pr) { families.delete(fam); families.set(fam, pr); return pr; } // used again: the latest
   pr = (async () => {
     const info = mushafInfo(k)!;
     const url = info.url(p);
@@ -48,7 +63,9 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
     const face = new FontFace(fam, await res.arrayBuffer(), { display: "block" });
     await face.load();
     document.fonts.add(face);
+    faces.set(fam, face);
     if (k === "tajweed") { colourFamilies.add(fam); paletteCss(); }
+    trimFonts();
     return fam;
   })();
   pr.catch(() => families.delete(fam)); // let a later try fetch it again

@@ -1,4 +1,4 @@
-import { TOTAL_PAGES, arNum, ayahAt, isRubStart, isSajda, juzOf, pageRange, surahName, surahs } from "./data";
+import { TOTAL_PAGES, arNum, ayahAt, isRubStart, isSajda, pageRange, surahs } from "./data";
 import { settings } from "./store";
 import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 
@@ -54,9 +54,19 @@ export class Mushaf {
       const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
       this.onWordTap(s, a, i || 0); // 0: the ayah-number ring
     });
+    // refit once the size has settled, and only when it really changed: a phone fires this again and again while
+    // it turns, and when the keyboard opens over a sheet (only the height changes then: the page must not shrink)
+    let rz = 0, lw = 0, lh = 0;
     window.addEventListener("resize", () => {
-      this.rendered.forEach((p) => this.fit(p));
-      this.go(this.cur, false);
+      clearTimeout(rz);
+      rz = window.setTimeout(() => {
+        const w = this.el.clientWidth, h = this.el.clientHeight;
+        const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
+        if ((w === lw && h === lh) || (typing && w === lw)) return;
+        lw = w; lh = h;
+        this.rendered.forEach((p) => this.fit(p));
+        this.go(this.cur, false);
+      }, 120);
     });
   }
 
@@ -112,16 +122,17 @@ export class Mushaf {
     this.go(this.cur, false);
   }
 
-  private wordClass(k: string) {
+  /** `k2`: the second of two words a printed mushaf writes as one glyph; the glyph shows what either of them carries */
+  private wordClass(k: string, k2?: string) {
     let c = "w";
-    if (this.said.has(k)) c += " said";
-    if (this.hints.has(k)) c += " hint";
-    const h = this.heat[k];
+    if (this.said.has(k) || (k2 && this.said.has(k2))) c += " said";
+    if (this.hints.has(k) || (k2 && this.hints.has(k2))) c += " hint";
+    const h = Math.max(this.heat[k] ?? 0, k2 ? this.heat[k2] ?? 0 : 0);
     if (h) c += " h" + h;
-    const m = this.marks.get(k);
+    const m = this.marks.get(k) ?? (k2 ? this.marks.get(k2) : undefined);
     if (m) c += " m " + m;
-    if (k === this.curWord) c += " cur";
-    if (k === this.segEnd) c += " seg-end";
+    if (k === this.curWord || (k2 && k2 === this.curWord)) c += " cur";
+    if (k === this.segEnd || (k2 && k2 === this.segEnd)) c += " seg-end";
     return c;
   }
 
@@ -129,9 +140,8 @@ export class Mushaf {
     const slide = this.slides[p - 1];
     const lines = this.layout!.pages[p - 1];
     const [from, to] = pageRange(p);
-    const first = ayahAt(from);
     const out: string[] = [];
-    out.push(`<div class="page qpc${p <= 2 ? " opening" : ""}"><header class="pg-head"><span>${surahName(first.s)}</span><span class="pn">${arNum(p)}</span><span>الجزء ${arNum(juzOf(from))}</span></header><div class="pg-body"><div class="qlines" style="font-family:'${family(this.kind, p)}'">`);
+    out.push(`<div class="page qpc${p <= 2 ? " opening" : ""}"><div class="pg-body"><div class="qlines" style="font-family:'${family(this.kind, p)}'">`);
     let id = from, pos = 1;
     const count = (x: number) => { const a = ayahAt(x); return a.w.length - (MERGED[`${a.s}:${a.a}`] ? 1 : 0); };
     for (const line of lines) {
@@ -153,8 +163,9 @@ export class Mushaf {
         const m = MERGED[`${ay.s}:${ay.a}`];
         const w = m && pos > m ? pos + 1 : pos;
         const k = wkey(ay.s, ay.a, w);
-        if (m && pos === m) this.alias.set(wkey(ay.s, ay.a, m + 1), k);
-        out.push(`<span class="${ac}" data-id="${id}"><span class="${this.wordClass(k)}" data-k="${k}">${code}</span></span>`);
+        const k2 = m && pos === m ? wkey(ay.s, ay.a, m + 1) : undefined;
+        if (k2) this.alias.set(k2, k);
+        out.push(`<span class="${ac}" data-id="${id}"><span class="${this.wordClass(k, k2)}" data-k="${k}">${code}</span></span>`);
         pos++;
       }
       out.push(`</div>`);
@@ -205,10 +216,8 @@ export class Mushaf {
     if (this.kind !== "app" && this.layout) return this.renderPrinted(p);
     const slide = this.slides[p - 1];
     const [from, to] = pageRange(p);
-    const first = ayahAt(from);
-    const juz = juzOf(from);
     const out: string[] = [];
-    out.push(`<div class="page${p <= 2 ? " opening" : ""}"><header class="pg-head"><span>${surahName(first.s)}</span><span class="pn">${arNum(p)}</span><span>الجزء ${arNum(juz)}</span></header><div class="pg-body"><div class="txt">`);
+    out.push(`<div class="page${p <= 2 ? " opening" : ""}"><div class="pg-body"><div class="txt">`);
     for (let id = from; id <= to; id++) {
       const ay = ayahAt(id);
       if (ay.a === 1) {
@@ -287,7 +296,7 @@ export class Mushaf {
 
   setSegEnd(k: string | null) {
     if (k === this.segEnd) return;
-    const el = (x: string) => this.el.querySelector<HTMLElement>(`[data-k="${x}"]`);
+    const el = (x: string) => this.el.querySelector<HTMLElement>(`[data-k="${(this.kind !== "app" && this.alias.get(x)) || x}"]`);
     if (this.segEnd) el(this.segEnd)?.classList.remove("seg-end");
     this.segEnd = k;
     if (k) el(k)?.classList.add("seg-end");

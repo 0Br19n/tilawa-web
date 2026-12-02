@@ -14,7 +14,12 @@ export const TOTAL_PAGES = 604;
 export const surahs: SurahMeta[] = meta.surahs as SurahMeta[];
 let pageStart: number[] = meta.pageStart; // ayahId where each page starts (index = page-1)
 /** The printed mushafs break a few pages one ayah earlier or later than the default layout. */
-export function setPageStarts(starts: number[] | null) { pageStart = starts ?? meta.pageStart; }
+export function setPageStarts(starts: number[] | null) { pageStart = starts ?? meta.pageStart; layoutVersion++; }
+/** changes whenever the page layout does: whatever was worked out from page numbers must be worked out again */
+export let layoutVersion = 0;
+/** a day as a key, in the phone's own time: what "today" is for the wirds, the streak and the daily goal */
+export const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
 const juzStart: number[] = meta.juzStart;
 const rubStart: number[] = meta.rubStart;
 const sajda = new Set<number>(meta.sajda);

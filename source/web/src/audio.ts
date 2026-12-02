@@ -20,7 +20,11 @@ const cacheName = (rec: string) => `audio-${rec}`;
 // ---------- downloads ----------
 type DlState = { surahs: number[]; bytes: number };
 function dlGet(rec: string): DlState {
-  try { return JSON.parse(localStorage.getItem("tasmee.dl." + rec) ?? "") as DlState; } catch { return { surahs: [], bytes: 0 }; }
+  try {
+    const s = JSON.parse(localStorage.getItem("tasmee.dl." + rec) ?? "") as DlState;
+    if (s && Array.isArray(s.surahs)) return { surahs: s.surahs, bytes: Number(s.bytes) || 0 };
+  } catch {}
+  return { surahs: [], bytes: 0 };
 }
 function dlPut(rec: string, s: DlState) { try { localStorage.setItem("tasmee.dl." + rec, JSON.stringify(s)); } catch {} }
 export const downloaded = (rec: string) => dlGet(rec);
@@ -62,6 +66,8 @@ async function run(j: Job) {
         const a = next++;
         const url = urlFor(j.rec, s, a);
         let r = await cache.match(url);
+        // (already on the phone from a download that was interrupted: it still counts in the surah's size)
+        if (r) try { bytes += (await r.blob()).size; } catch {}
         if (!r) {
           for (let tries = 0; tries < 3; tries++) {
             try {

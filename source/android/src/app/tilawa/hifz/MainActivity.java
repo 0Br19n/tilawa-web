@@ -67,7 +67,13 @@ public class MainActivity extends Activity {
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return !HOST.equals(r.getUrl().getHost());
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                // a link out of the app (the new version's download): the phone's browser opens it
+                if ("https".equals(u.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) {}
+                }
+                return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -104,14 +110,14 @@ public class MainActivity extends Activity {
                 }});
             }
             @android.webkit.JavascriptInterface
-            public void setReminder(boolean on, int h, int m, String title, String body, boolean ask) {
+            public void setReminder(boolean on, int h, int m, String title, String today, String next, String day, boolean done, boolean ask) {
                 if (on && ask && android.os.Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
                     runOnUiThread(new Runnable() { public void run() {
                         requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIF_REQ);
                     }});
                 }
-                Reminder.save(MainActivity.this, on, h, m, title, body);
+                Reminder.save(MainActivity.this, on, h, m, title, today, next, day, done);
             }
             @android.webkit.JavascriptInterface
             public void saveBackup(final String name, final String json) {

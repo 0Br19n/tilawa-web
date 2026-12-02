@@ -4,19 +4,33 @@ import type { CheckerEvent, EngineEvent, TilawaSession } from "@tilawa/core";
 import { ENGINE_BASE } from "./data";
 import { settings } from "./store";
 
-const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 type Msg = { t: string; [k: string]: any };
 const listeners = new Set<(m: Msg) => void>();
-worker.onmessage = ({ data }) => listeners.forEach((f) => f(data));
-// a crashed worker (e.g. out of memory) must not leave the mic button waiting forever
-worker.onerror = (e) => { e.preventDefault(); listeners.forEach((f) => f({ t: "loaderr", msg: "توقف محرك الاستماع بشكل غير متوقع. أغلق التطبيق وافتحه مرة أخرى." })); loadP = null; };
+let worker: Worker;
+function spawn() {
+  worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const w = worker;
+  w.onmessage = ({ data }) => { if (w === worker) listeners.forEach((f) => f(data)); };
+  // a crashed worker (e.g. out of memory) must not leave the mic button waiting forever, nor stay broken until the
+  // app is closed: tell whoever is waiting, and start a clean one for the next take
+  w.onerror = (e) => {
+    e.preventDefault();
+    if (w !== worker) return;
+    w.terminate();
+    loadP = null; loadedTier = ""; activeTier = "";
+    spawn();
+    [...listeners].forEach((f) => f({ t: "loaderr", crash: true, msg: "توقف محرك الاستماع بشكل غير متوقع. اضغط المايكروفون للمحاولة مرة أخرى." }));
+  };
+}
 let nextSid = 1;
+/** `sid`: answers about one take or one load carry its number; an answer without a number is for everyone (a crash) */
 function waitFor(types: string[], onOther?: (m: Msg) => void, timeoutMs = 0, sid?: number): Promise<Msg> {
   return new Promise((res, rej) => {
     let to = 0;
     const f = (m: Msg) => {
-      if (types.includes(m.t) && (sid === undefined || m.sid === undefined || m.sid === sid)) { listeners.delete(f); clearTimeout(to); res(m); }
-      else onOther?.(m);
+      const mine = sid === undefined || m.sid === undefined || m.sid === sid;
+      if (types.includes(m.t) && mine) { listeners.delete(f); clearTimeout(to); res(m); }
+      else if (mine) onOther?.(m);
     };
     listeners.add(f);
     if (timeoutMs) to = window.setTimeout(() => { listeners.delete(f); rej(new Error("timeout")); }, timeoutMs);
@@ -27,39 +41,58 @@ let loadP: Promise<string> | null = null;
 let loadedTier = "";
 let progressCb: ((f: number) => void) | null = null;
 export let activeTier = "";
+spawn();
 
 /**
- * "تلقائي": pick the model for this device. A phone with plenty of memory and cores gets the full (more accurate)
- * model, others the light one; desktops get the full one. If a device later proves too slow for the full model,
- * that is remembered (tasmee.autoTier) and it stays on the light one.
+ * "تلقائي": pick the model for this device, the way the engine itself recommends: the light model on phones and
+ * tablets (the engine runs on the processor, where the full model is slow and heavy for a phone; their accuracy is
+ * almost the same), the full one on computers with enough memory. Whoever wants the full model on a phone can choose
+ * it in the settings. A computer that proves too slow for the full model is remembered (tasmee.autoTier).
  */
 export function autoTier(): "full" | "lite" {
-  try { const t = localStorage.getItem("tasmee.autoTier"); if (t === "lite" || t === "full") return t; } catch {}
-  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
-  const cores = navigator.hardwareConcurrency || 4;
-  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-  if (!mobile) return mem >= 4 ? "full" : "lite";
-  return mem >= 8 && cores >= 8 ? "full" : "lite";
+  try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
+  const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
+  if (typeof nav.deviceMemory === "number" && nav.deviceMemory < 4) return "lite";
+  // an iPad says it is a Mac: a "Mac" with a touch screen is one
+  if (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "lite";
+  return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
 }
 export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }
 const wantedTier = () => (settings.tier === "auto" ? autoTier() : settings.tier);
 
+let loadSeq = 0;
+function loadTier(tier: string, threads: number): Promise<string> {
+  const id = ++loadSeq + 1e6; // (never the number of a take)
+  const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads });
+  return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
+}
+let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
   if (loadP && loadedTier === wantedTier()) return loadP;
-  loadedTier = wantedTier();
+  const tier = (loadedTier = wantedTier());
+  const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
-  loadP = (async () => {
-    const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000);
-    worker.postMessage({ t: "load", base: ENGINE_BASE, tier: loadedTier, threads });
-    const m = await r;
-    if (m.t === "loaderr") throw new Error(m.msg);
-    activeTier = m.tier;
-    return m.tier as string;
+  const p = (async () => {
+    let got: string;
+    try { got = await loadTier(tier, threads); }
+    catch (e) {
+      // the choice changed while this was loading: whoever was waiting gets the model that was chosen last
+      if (gen !== loadGen && loadP) return loadP;
+      // "تلقائي" could not get the light model (never downloaded, and no connection now): the full one may be on the device
+      if ((e as { crash?: boolean }).crash || settings.tier !== "auto" || tier !== "lite") throw e;
+      got = await loadTier("full", threads);
+    }
+    if (gen !== loadGen && loadP) return loadP;
+    activeTier = got;
+    return got;
   })();
-  loadP.catch(() => (loadP = null));
-  return loadP;
+  loadP = p;
+  p.catch(() => { if (gen === loadGen) { loadP = null; loadedTier = ""; } });
+  return p;
 }
+
 
 export type Passage = { surah: number; fromAyah: number; toAyah: number };
 
@@ -76,7 +109,7 @@ export class Live {
     try {
       await loadEngine(onProgress);
       const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 } };
-      const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000);
+      const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
       const s = await started;
       if (s.t !== "started") throw new Error(s.msg);

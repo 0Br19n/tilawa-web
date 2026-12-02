@@ -10,41 +10,57 @@ let received = 0;
 let sid = 0;
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 
+// One model at a time: a second request (the model was changed in the settings while the first was still loading)
+// waits for the first, so two models are never in memory together; a request that was overtaken is not loaded at all.
+let loads: Promise<void> = Promise.resolve();
+let wanted = 0;
+async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number }) {
+  if (m.sid !== wanted) return post({ t: "loaderr", sid: m.sid, msg: "superseded" });
+  try {
+    session?.dispose();
+    session = null;
+    const old = tilawa;
+    tilawa = null;
+    await old?.dispose();
+    const done: Record<string, number> = { model: 0, reference: 0, warmup: 0 };
+    const W: Record<string, number> = { model: 0.75, reference: 0.2, warmup: 0.05 };
+    tilawa = await createTilawa({
+      assetBase: m.base,
+      tier: m.tier,
+      providers: ["wasm"],
+      threads: m.threads,
+      onProgress: (p) => {
+        done[p.stage] = p.fraction;
+        post({ t: "progress", sid: m.sid, f: Object.keys(W).reduce((n, k) => n + done[k] * W[k], 0) });
+      },
+    });
+    post({ t: "ready", sid: m.sid, tier: tilawa.model.tier });
+  } catch (e) {
+    post({ t: "loaderr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 self.onmessage = async ({ data: m }) => {
   switch (m.t) {
     case "load": {
-      try {
-        session?.dispose();
-        session = null;
-        await tilawa?.dispose();
-        tilawa = null;
-        const done: Record<string, number> = { model: 0, reference: 0, warmup: 0 };
-        const W: Record<string, number> = { model: 0.75, reference: 0.2, warmup: 0.05 };
-        tilawa = await createTilawa({
-          assetBase: m.base,
-          tier: m.tier,
-          providers: ["wasm"],
-          threads: m.threads,
-          onProgress: (p) => {
-            done[p.stage] = p.fraction;
-            post({ t: "progress", f: Object.keys(W).reduce((n, k) => n + done[k] * W[k], 0) });
-          },
-        });
-        post({ t: "ready", tier: tilawa.model.tier });
-      } catch (e) {
-        post({ t: "loaderr", msg: e instanceof Error ? e.message : String(e) });
-      }
+      wanted = m.sid;
+      loads = loads.then(() => load(m));
       break;
     }
     case "start": {
-      if (!tilawa) return post({ t: "starterr", msg: "engine not loaded" });
-      session?.dispose();
-      session = m.passage ? tilawa.startMemorization(m.passage, m.policy) : tilawa.startFreeRecitation(m.policy);
+      if (!tilawa) return post({ t: "starterr", sid: m.sid, msg: "engine not loaded" });
+      try {
+        session?.dispose();
+        session = m.passage ? tilawa.startMemorization(m.passage, m.policy) : tilawa.startFreeRecitation(m.policy);
+      } catch (e) {
+        session = null;
+        return post({ t: "starterr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) });
+      }
       received = 0;
       sid = m.sid;
       const s = session;
       s.subscribe((e) => post({ t: "ev", e }));
-      post({ t: "started" });
+      post({ t: "started", sid: m.sid });
       break;
     }
     case "audio": {
