@@ -306,7 +306,7 @@ export class Mushaf {
     this.hints.clear();
     this.marks.clear();
     this.curWord = null;
-    this.el.querySelectorAll(".said, .m, .cur, .hint").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
+    this.el.querySelectorAll(".said, .m, .cur, .hint").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted"));
   }
 
   setPlaying(id: number | null) {
