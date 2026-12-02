@@ -5,7 +5,7 @@ SDK=/home/claude/sdk
 BT=$SDK/android-15
 JAR=$SDK/android-35/android.jar
 rm -rf build && mkdir -p build/classes build/dex assets
-rm -rf assets/www && cp -r ../web2/dist assets/www && rm -f assets/www/v1/manifest.json
+rm -rf assets/www && cp -r ../web/dist assets/www && rm -f assets/www/v1/manifest.json
 
 $BT/aapt2 compile --dir res -o build/res.zip
 $BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
