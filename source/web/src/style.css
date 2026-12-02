@@ -426,3 +426,5 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 .chip.moved { color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, transparent); }
 #live-chip.held { background: color-mix(in srgb, var(--carmine) 20%, var(--paper)); color: var(--carmine); }
 #live-chip.held .wave i { background: var(--carmine); }
+.pg-in { width: 6.5em; text-align: center; font: inherit; }
+#row-su[hidden], #row-pg[hidden] { display: none; }

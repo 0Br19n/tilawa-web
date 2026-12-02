@@ -1005,7 +1005,7 @@ function hifzSheet() {
 function hifzSetup(edit = false) {
   const cur = loadPlan();
   const base = edit && cur.enabled ? cur : { ...DEFAULT_PLAN, start: 1, dir: 1 as const };
-  let o = { start: base.start, dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, before: 0 };
+  let o: { start: number; startBy: "surah" | "page"; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; before: number } = { start: base.start, startBy: base.startBy ?? "surah", dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, before: 0 };
   // the surah the plan was started from: a page can hold the end of one surah and the start of the next,
   // so look for the surah that begins (or, backwards, ends) on the start page — saving unchanged must not move the plan
   const lastPage = (i: number) => pageOf(ayahId(i + 1, surahs[i].n));
@@ -1019,7 +1019,9 @@ function hifzSetup(edit = false) {
   })();
   const body = openSheet(edit ? "إعدادات الخطة" : "ورد الحفظ", `
     ${edit ? "" : `<p class="note">خطة يومية من ثلاثة أقسام: <b>الجديد</b> صفحة تحفظها وتكررها، و<b>الجوار</b> آخر ما حفظت، و<b>المراجعة</b> صفحات من محفوظك القديم بالتناوب. كل الأرقام تقدر تغيّرها، والصفر يوقف القسم.</p>`}
-    <div class="set"><span>تبدأ من سورة</span><select class="sel" id="su">${surahs.map((x, i) => `<option value="${i + 1}" ${i + 1 === startSurah ? "selected" : ""}>${arNum(i + 1)}. ${x.name}</option>`).join("")}</select></div>
+    <div class="set"><span>تبدأ من</span><div class="seg" id="sby"><button data-v="surah">أول سورة</button><button data-v="page">صفحة</button></div></div>
+    <div class="set" id="row-su"><span>السورة</span><select class="sel" id="su">${surahs.map((x, i) => `<option value="${i + 1}" ${i + 1 === startSurah ? "selected" : ""}>${arNum(i + 1)}. ${x.name}</option>`).join("")}</select></div>
+    <div class="set" id="row-pg"><span>الصفحة<small id="pg-su"></small></span><input class="sel pg-in" id="pg" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${o.start}" aria-label="رقم صفحة البداية"></div>
     <div class="set"><span>اتجاه الحفظ</span><div class="seg" data-k="dir"><button data-v="1">من الفاتحة</button><button data-v="-1">من الناس</button></div></div>
     <div class="set"><span>الجديد يومياً<small>نصف الصفحة يقف عند نهاية آية قريبة من المنتصف، أو عند علامة وقف</small></span><div class="seg" data-k="perDay"><button data-v="0.5">نصف صفحة</button><button data-v="1">صفحة</button><button data-v="2">صفحتان</button></div></div>
     <div class="set"><span>تكرار كل صفحة جديدة<small>صفر: مرة واحدة بلا تكرار</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>
@@ -1030,24 +1032,36 @@ function hifzSetup(edit = false) {
     ${edit ? `<button class="btn wide" id="hz-del" style="color:var(--carmine)">حذف الخطة والبدء من جديد</button>` : ""}</div>`, { tall: true, back: edit ? hifzSheet : hifzHub });
   const LIM: Record<string, [number, number]> = { reps: [0, 40], near: [0, 40], far: [0, 60], before: [0, 603] };
   const draw = () => {
-    body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => b.classList.toggle("on", String((o as Record<string, number>)[g.dataset.k!]) === b.dataset.v)));
+    body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => b.classList.toggle("on", String((o as unknown as Record<string, number>)[g.dataset.k!]) === b.dataset.v)));
     $("o-reps").textContent = o.reps ? arNum(o.reps) : "بلا";
     $("o-near").textContent = o.near ? arNum(o.near) : "موقوف";
     $("o-far").textContent = o.far ? arNum(o.far) : "موقوفة";
     const ob = document.getElementById("o-before"); if (ob) ob.textContent = arNum(o.before);
+    body.querySelectorAll<HTMLElement>("#sby button").forEach((b) => b.classList.toggle("on", b.dataset.v === o.startBy));
+    $("row-su").hidden = o.startBy !== "surah";
+    $("row-pg").hidden = o.startBy !== "page";
+    const pg = Number($<HTMLInputElement>("pg").value);
+    $("pg-su").textContent = pg >= 1 && pg <= TOTAL_PAGES ? surahName(surahOfPage(pg)) : "من ١ إلى ٦٠٤";
   };
-  body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => { (o as Record<string, number>)[g.dataset.k!] = Number(b.dataset.v); draw(); })));
+  body.querySelectorAll<HTMLElement>("#sby button").forEach((b) => (b.onclick = () => { o.startBy = b.dataset.v as "surah" | "page"; draw(); }));
+  $("pg").oninput = draw;
+  body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => { (o as unknown as Record<string, number>)[g.dataset.k!] = Number(b.dataset.v); draw(); })));
   let hold = 0;
   body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => {
-    const step = () => { const [k, dv] = b.dataset.st!.split(":"); const [lo, hi] = LIM[k]; (o as Record<string, number>)[k] = Math.max(lo, Math.min(hi, (o as Record<string, number>)[k] + Number(dv))); draw(); };
+    const step = () => { const [k, dv] = b.dataset.st!.split(":"); const [lo, hi] = LIM[k]; (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, (o as unknown as Record<string, number>)[k] + Number(dv))); draw(); };
     b.onclick = step;
     b.onpointerdown = () => { clearInterval(hold); hold = window.setTimeout(() => (hold = window.setInterval(step, 70)), 400); };
     b.onpointerup = b.onpointerleave = () => { clearTimeout(hold); clearInterval(hold); };
   });
   $("hz-save").onclick = () => {
-    const su = Number($<HTMLSelectElement>("su").value);
-    // backwards (from الناس) too, a surah is memorized from its first page to its last, then the surah before it
-    o.start = surahFirstPage(su);
+    if (o.startBy === "page") {
+      const pg = Math.round(Number($<HTMLInputElement>("pg").value));
+      if (!(pg >= 1 && pg <= TOTAL_PAGES)) { toast("اكتب رقم صفحة من ١ إلى ٦٠٤"); return; }
+      o.start = pg;
+    } else {
+      // backwards (from الناس) too, a surah is memorized from its first page to its last, then the surah before it
+      o.start = surahFirstPage(Number($<HTMLSelectElement>("su").value));
+    }
     const pl = setupPlan(o, edit && cur.enabled ? cur : undefined);
     syncSeg();
     syncReminder(pl);

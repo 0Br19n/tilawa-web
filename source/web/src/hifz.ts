@@ -14,6 +14,7 @@ export interface Day {
 export interface Plan {
   enabled: boolean;
   start: number;
+  startBy?: "surah" | "page"; // how the start was chosen (for the settings screen)
   dir: 1 | -1; // 1: from the start of the mushaf onwards, -1: from the end backwards (e.g. juz ʿAmma first)
   perDay: number; // pages of الحفظ per day (0.5 = half a page)
   reps: number; // repetitions for each new page (0 = once)
@@ -98,8 +99,18 @@ export function pagesBefore(dir: 1 | -1, start: number, n: number): number[] {
 function nextNew(p: Plan, n: number, at: number[] = []): number[] {
   const out: number[] = [];
   const have = new Set(p.memorized);
-  const seq = sequence(p.dir);
-  for (let i = fromIndex(p); i < seq.length && out.length < n; i++) {
+  const seq = sequence(p.dir), from = fromIndex(p);
+  let order: number[] = [];
+  const span = (a: number, b: number) => { for (let i = a; i < b; i++) order.push(i); };
+  if (p.dir === -1) {
+    // started from a page in the middle of a surah: after that surah's last page, its earlier pages, then the surah before it
+    const si = startIndex(p.dir, p.start), bs = backBlock[si];
+    let be = si; while (be + 1 < seq.length && backBlock[be + 1] === bs) be++;
+    if (from <= be) { span(from, be + 1); span(bs, si); span(be + 1, seq.length); }
+    else { span(bs, si); span(from, seq.length); }
+  } else span(from, seq.length);
+  for (const i of order) {
+    if (out.length >= n) break;
     if (have.has(seq[i]) || out.includes(seq[i])) continue;
     out.push(seq[i]); at.push(i);
   }
@@ -188,8 +199,8 @@ function halfDay(p: Plan, key: string, prev: Day | null): Plan {
 export const halfName = (h?: number) => (h === 1 ? "النصف الأول" : h === 2 ? "النصف الثاني" : "");
 
 /** Start (or restart) a plan; `before` pages just before the start count as already memorized. */
-export function setupPlan(o: { start: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; before: number }, keep?: Plan): Plan {
-  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far };
+export function setupPlan(o: { start: number; startBy?: "surah" | "page"; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; before: number }, keep?: Plan): Plan {
+  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far };
   if (!keep) {
     p.memorized = pagesBefore(o.dir, o.start, o.before);
     p.cursor = o.start;
