@@ -420,3 +420,9 @@ body.has-player #blind { bottom: calc(var(--dock-h) + 66px + var(--safe-b)); }
 .bl-empty[hidden] { display: none; }
 #veil[aria-pressed="true"] { position: relative; }
 body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inline-end: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--carmine); }
+
+/* انتقال لموضع آخر، وحالة التوقف حتى يرجع القارئ */
+.w.moved { color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
+.chip.moved { color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, transparent); }
+#live-chip.held { background: color-mix(in srgb, var(--carmine) 20%, var(--paper)); color: var(--carmine); }
+#live-chip.held .wave i { background: var(--carmine); }

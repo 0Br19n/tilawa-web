@@ -2,8 +2,8 @@
 // الصفحة نفسها: من الشبكة أولاً (لتصل التحديثات)، وإلا من النسخة المحفوظة.
 // الملفات ذات الأسماء الثابتة (assets بأسماء فيها بصمة، الخطوط، البيانات، مرجع Tilawa): من المحفوظ أولاً.
 // قائمة كل ملفات التطبيق ومحرك التلاوة، يملؤها precache.mjs بعد البناء، حتى يعمل التطبيق بلا إنترنت من أول فتحة
-const BUILD = "b1a70d4016";
-const PRECACHE = ["./assets/index-DTNJp780.css","./assets/index-tPCKwPlw.js","./assets/worker-CmggecoY.js","./emblem.svg","./fonts/amiri-quran.woff2","./fonts/ibm-plex-sans-arabic-400.ttf","./fonts/ibm-plex-sans-arabic-600.ttf","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","https://tilawa.dev/v2/reference/ref-v3.json","https://tilawa.dev/v2/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v2/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
+const BUILD = "95e8c8961a";
+const PRECACHE = ["./assets/index-BP7GFV-v.js","./assets/index-C4dMs-ot.css","./assets/worker-CmggecoY.js","./emblem.svg","./fonts/amiri-quran.woff2","./fonts/ibm-plex-sans-arabic-400.ttf","./fonts/ibm-plex-sans-arabic-600.ttf","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","https://tilawa.dev/v2/reference/ref-v3.json","https://tilawa.dev/v2/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v2/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
 const SHELL = "tilawa-shell-" + BUILD;
 const DATA = "tilawa-data-v1";
 self.addEventListener("install", (e) => {
