@@ -8,8 +8,9 @@ import { Mushaf, wkey } from "./mushaf";
 import { daysLeft, khatmDay, khatmPass, khatmToday, loadKhatm, saveKhatm, startKhatm } from "./khatm";
 import { Live, type Passage, activeTier, autoTier, loadEngine, rememberTooSlow } from "./engine";
 import { Player, RECITERS, cancelDownload, download, downloaded, job, onJob, reciterName, removeDownloads } from "./audio";
+import { pickQuiz } from "./quiz";
 import { addManualMistake, addSession, backupJson, clearAll, ensureScores, updateScores, forgetAllMistakes, forgetMistake, forgetTakeMistake, restoreJson, saveSettings, settings, state, stats, type Mistake } from "./store";
-import { DEFAULT_PLAN, dayProgress, ensureDay, halfName, loadPlan, markReviewed, nearPages, nextDaySummary, pagesBefore, pagesN, recordPass, savePlan, setupPlan, summaryLine, target, todayKey } from "./hifz";
+import { DEFAULT_PLAN, dayProgress, ensureDay, halfName, loadPlan, markReviewed, nearPages, nextDaySummary, pagesBefore, previewReview, pagesN, recordPass, savePlan, setupPlan, summaryLine, target, todayKey } from "./hifz";
 import { TAFSIRS, downloadTafsir, removeTafsir, tafsirDownloaded, tafsirOf } from "./tafsir";
 
 declare const __APP_VERSION__: string; // set when the app is built (vite.config.ts)
@@ -33,6 +34,8 @@ const ICON = {
   headph: I("M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z"),
   moon: I("M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"),
   x: I("M7 7l10 10M17 7L7 17"),
+  eye: I("M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"),
+  bell: I("M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"),
   mic: I("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"),
   grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
   sliders: I("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"),
@@ -124,18 +127,22 @@ async function boot() {
     try { const lay = await loadLayout(); setPageStarts(lay.pageStart); mushaf.setKind(settings.mushaf, lay); }
     catch { settings.mushaf = "app"; saveSettings(); }
   }
+  // a tap on the page (a word or not) only hides or brings back the bars; holding a word opens what is behind it:
+  // the ayah (tafsir, listening…) or the mistake marked on it, and while reciting it marks a mistake of one's own.
+  // The ayah number opens the ayah with a tap.
   mushaf.onWordTap = (s, a, w) => {
     if (!w) { if (!live) ayahSheet(ayahId(s, a)); return; } // the ayah-number ring
+    toggleBars();
+    if (live && !longHintShown) { longHintShown = true; toast("لتسجيل خطأ: اضغط مطوّلاً على الكلمة", "", 2200); }
+  };
+  mushaf.onWordLong = (s, a, w) => {
     const k = wkey(s, a, w);
     const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
-    if (live) {
-      if (mushaf.marks.has(k)) mistakeSheet(k);
-      else markOwnMistake(k);
-      return;
-    }
-    if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
+    if (live) { if (mushaf.marks.has(k)) mistakeSheet(k); else { markOwnMistake(k); toast("سُجّل خطأ", "", 1200); } }
+    else if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
     else ayahSheet(ayahId(s, a), w);
   };
+  mushaf.onBlankTap = toggleBars;
   mushaf.go(state.page, false);
   onPage(mushaf.page);
   syncVeil();
@@ -145,6 +152,9 @@ async function boot() {
   setTimeout(() => $("splash").remove(), 600);
   setTimeout(() => loadEngine().catch(() => {}), 1200); // warm up so the first tap is instant
   syncReminder(); // refresh the notification text with today's ورد
+  setTimeout(() => (window as unknown as { onOpenFrom: () => void }).onOpenFrom(), 400);
+  // the first time: how the app works
+  if (!localStorage.getItem("tasmee.tour")) setTimeout(() => { if ($("sheet").hidden && !live) tourSheet(); }, 900);
 }
 
 function onPage(p: number) {
@@ -221,6 +231,14 @@ function blindRender() {
   $("bl-where").textContent = lastPos ? surahName(ayahAt(lastPos.id).s) : live ? "يبحث عن موضعك…" : "تسميع بلا مصحف";
   $("bl-sub").textContent = lastPos ? `الآية ${arNum(ayahAt(lastPos.id).a)}` : "";
 }
+// (holding a word in the running text: the phone's long-press menu, taken as a long press)
+$("bl-text").addEventListener("contextmenu", (e) => {
+  const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
+  if (!w) return;
+  e.preventDefault();
+  const [s, a, n] = w.dataset.k!.split(":").map(Number);
+  mushaf.onWordLong(s, a, n);
+});
 $("bl-text").addEventListener("click", (e) => {
   const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
   if (!w) return;
@@ -287,6 +305,8 @@ let cancelStart = false;
 let lastPos: { id: number; w: number } | null = null;
 let confirmed = new Map<string, CheckerEvent>();
 const skipSpans = new Map<string, string[]>();
+/** omissions the engine says are still owed (read past, not yet confirmed): mistake id → word */
+const owed = new Map<string, string>();
 let jumps: { from: { id: number; w: number }; to: { id: number; w: number } }[] = [];
 let lagWarned = false;
 let advancedFrom = 0; // page we turned away from on our own at its last word
@@ -359,7 +379,7 @@ async function startLive(passage: Passage | null = null) {
   cancelStart = false;
   player.stop();
   mushaf.clearSession(); blindDirty();
-  confirmed = new Map(); skipSpans.clear(); extra.clear(); segPassed = ""; jumps = []; stops = []; held = null; heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; lagWarned = false; advancedFrom = 0; repeatPage = 0; quietUntil = 0; ignored.clear(); hintsUsed = 0; lastMoveAt = lastVoiceAt = lastAutoHintAt = 0; noiseFloor = NaN;
+  confirmed = new Map(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; held = null; heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; lagWarned = false; advancedFrom = 0; repeatPage = 0; quietUntil = 0; ignored.clear(); hintsUsed = 0; lastMoveAt = lastVoiceAt = lastAutoHintAt = 0; noiseFloor = NaN;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -384,6 +404,7 @@ async function startLive(passage: Passage | null = null) {
 }
 
 async function stopLive() {
+  setBars(true);
   const l = live;
   if (!l) return;
   live = null;
@@ -525,6 +546,75 @@ function onEvent(e: EngineEvent) {
   else if (e.type === "checker") onChecker(e);
 }
 
+// ---------- التعليمات: shown the first time, and from the settings ----------
+function tourSheet(back?: () => void) {
+  localStorage.setItem("tasmee.tour", "1");
+  if (back) closeSheet();
+  const cards: [string, string, string][] = [
+    [ICON.book, "أهلاً بك في تلاوة", "مصحف يسمعك وأنت تقرأ من حفظك، ويتابعك كلمة كلمة، وينبّهك إذا أخطأت. يعمل بلا إنترنت، وصوتك لا يخرج من جوالك."],
+    [ICON.mic, "اضغط المايك واقرأ", "من أي موضع، يعرف مكانك من أول كلمات. والكلمة الخاطئة أو الناقصة تتلوّن مكانها."],
+    [ICON.target, "إذا نسيت آية أو انتقلت", "يوقفك حتى ترجع وتكمل، والكلمة والكلمتان والثلاث ينبّهك عليها فقط. وإن قصدت الانتقال فاضغط «تابع من هنا»، أو أوقف المايك وابدأ من جديد."],
+    [ICON.grid, "ضغطة على الصفحة", "تخفي الأشرطة فوق وتحت لتأخذ الصفحة الشاشة كلها، وضغطة أخرى ترجعها."],
+    [ICON.check, "اضغط مطوّلاً على كلمة", "تفتح آيتها: التفسير والاستماع والنسخ. وأثناء التلاوة يسجّل الضغط المطوّل خطأً بنفسك. وضغطة على رقم الآية تفتحها كذلك."],
+    [ICON.eye, "زر العين", "يخفي الآيات فتظهر كلماتها مع قراءتك، وضغطة ثانية للتسميع بلا مصحف. وإن توقفت يفتح عليك كلمة أو آية."],
+    [ICON.repeat, "الأوراد والإعدادات", "في الأوراد: ورد الحفظ، وورد الختمة، واختبرني، وخريطة الحفظ، والتذكيرات. وفي الإعدادات: مصحف المدينة أو التجويد، والوضع الليلي، والقارئ، وهذه التعليمات متى أردتها."],
+  ];
+  document.getElementById("tour-ov")?.remove();
+  const ov = document.createElement("div");
+  ov.id = "tour-ov";
+  ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+  let i = 0;
+  const done = () => { ov.remove(); back?.(); };
+  const draw = (dir = 0) => {
+    const [icon, t, d] = cards[i], last = i === cards.length - 1;
+    ov.innerHTML = `<div class="tour-card${dir ? (dir > 0 ? " in-next" : " in-prev") : ""}">
+      <button class="tour-skip" id="tour-skip">${last ? "" : "تخطَّ"}</button>
+      <div class="ti">${icon}</div><h2>${t}</h2><p>${d}</p>
+      <div class="tour-dots">${cards.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("")}</div>
+      <div class="tour-nav"><button class="btn" id="tour-prev" ${i ? "" : "disabled"}>السابق</button><button class="btn primary" id="tour-next">${last ? "ابدأ" : "التالي"}</button></div></div>`;
+    $("tour-skip").onclick = done;
+    $("tour-prev").onclick = () => { if (i) { i--; draw(-1); } };
+    $("tour-next").onclick = () => { if (last) done(); else { i++; draw(1); } };
+    $("tour-next").focus();
+  };
+  // a swipe moves between the cards too (right to left script: swiping right goes on)
+  let sx = 0;
+  ov.addEventListener("pointerdown", (e) => (sx = e.clientX));
+  ov.addEventListener("pointerup", (e) => { const dx = e.clientX - sx; if (Math.abs(dx) < 50) return; if (dx > 0 && i < cards.length - 1) { i++; draw(1); } else if (dx < 0 && i) { i--; draw(-1); } });
+  document.body.appendChild(ov);
+  draw();
+}
+
+// (while a long press is still held: no selection menu of the phone's either)
+document.addEventListener("contextmenu", (e) => { if (document.body.classList.contains("nosel")) e.preventDefault(); }, true);
+document.addEventListener("selectstart", (e) => { if (document.body.classList.contains("nosel")) e.preventDefault(); }, true);
+
+// ---------- the bars above and below: a tap on the page hides them (the page takes the whole screen), another brings them back ----------
+let longHintShown = false;
+function setBars(shown: boolean) {
+  if (document.body.classList.contains("bare") === !shown) return;
+  // The page gets more (or less) room. It is laid out for it at once, then eased from where it was to where it is
+  // now, in one movement with the bars: no jump, and no second change after the bars have gone.
+  const box = () => document.querySelector<HTMLElement>(`#pager .slide[data-p="${mushaf.page}"] .qlines, #pager .slide[data-p="${mushaf.page}"] .txt`);
+  const el0 = box(), a = el0?.getBoundingClientRect();
+  document.body.classList.toggle("bare", !shown);
+  mushaf.refit();
+  const el = box(), b = el?.getBoundingClientRect();
+  if (!el || !a || !b || !a.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const printed = el.classList.contains("qlines");
+  // (the app's own font reflows its lines: it is only moved and faded)
+  const sc = printed ? `${a.width / b.width}, ${a.height / b.height}` : "1";
+  el.style.transition = "none";
+  el.style.transformOrigin = "0 0";
+  el.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${sc})`;
+  if (!printed) el.style.opacity = "0.35";
+  void el.offsetWidth;
+  el.style.transition = "transform .28s cubic-bezier(.2,.7,.2,1), opacity .28s ease";
+  el.style.transform = ""; el.style.opacity = "";
+  setTimeout(() => { el.style.transition = ""; el.style.transformOrigin = ""; }, 320);
+}
+function toggleBars() { setBars(document.body.classList.contains("bare")); }
+
 // ---------- jumps: forgetting an ayah, or moving to another place ----------
 type Pos = { id: number; w: number };
 /** `origin`: where the engine's evidence began when the stop was made (still the same there = the reciter never went back) */
@@ -533,6 +623,8 @@ let heldBy = "";
 /** the words (counted from the start of the mushaf) the reciter was stopped at in this take */
 let stops: number[] = [];
 let run = 0;
+/** words shown from a place the engine had not yet locked on (its guess on the open page), until its first lock; null after it */
+let unsure: string[] | null = [];
 /** where the engine's evidence for the last followed word began */
 let lastOrigin = "";
 // a word, two or three left out are only pointed out (the engine marks them); more than that stops the follow
@@ -622,12 +714,29 @@ $("go-here").onclick = goHere;
 const ST: Record<string, string> = { acquiring: "يبحث عن موضعك…", ambiguous: "يتحقق من الموضع…", lost: "فقد موضعك، تابع التلاوة…" };
 function onPosition(e: PositionEvent) {
   $("live-chip").classList.toggle("locked", e.state === "locked");
+  // the engine took back words it had shown (the reciter started at another ayah than the declared one)
+  if (e.withdrawn?.length) {
+    const gone = e.withdrawn.map((x) => wkey(x.surah, x.ayah, x.word));
+    mushaf.unsay(gone); blindDirty();
+    // the take's start moved, by the engine's own judgement and not by the reciter jumping: the place starts afresh
+    // from where the engine now says the reciter is
+    if (!held) { lastPos = null; lastOrigin = ""; cand = null; run = 0; }
+  }
   const w = e.observed[0]?.word;
   if (!w || e.state === "lost" || e.state === "acquiring") { $("live-txt").textContent = ST[e.state] ?? ""; return; }
   const id = ayahId(w.surah, w.ayah);
   if (e.state !== "locked") {
     const near = lastPos ? Math.abs(id - lastPos.id) <= 1 : pageOf(id) === mushaf.page;
     if (!near) { $("live-txt").textContent = ST[e.state] ?? ""; return; }
+  }
+  // the engine's first lock is somewhere else altogether than the guess shown before it: the guess was wrong, and
+  // its words were not read
+  if (e.state === "locked") {
+    if (unsure?.length && lastPos && pageOf(id) !== pageOf(lastPos.id) && Math.abs(ord({ id, w: w.word }) - ord(lastPos)) > 30) {
+      mushaf.unsay(unsure); blindDirty();
+      lastPos = null; lastOrigin = ""; cand = null; run = 0;
+    }
+    unsure = null;
   }
   // ---- stay where the reciter should be: a forgotten ayah or a move elsewhere stops the follow ----
   const here = { id, w: w.word };
@@ -698,6 +807,7 @@ function onPosition(e: PositionEvent) {
     if (ord(to) - ord(lastPos) > (anew ? 1 : caughtUp ? 99 : 2)) jumps.push({ from: lastPos, to });
   }
   mushaf.markSaid(fill);
+  if (unsure) unsure.push(...fill);
   // words of a skipped stretch that are read after all (the reciter went back for them) are no longer skipped
   for (const ks of skipSpans.values()) for (const k of fill) if (k !== ks[0] && mushaf.marks.get(k) === "skipped_passage" && ks.includes(k)) mushaf.setMark(k, null);
   blindDirty();
@@ -712,7 +822,7 @@ function onPosition(e: PositionEvent) {
   const echo = repeatPage === p && Date.now() < quietUntil;
   const seg = wirdSegment(p);
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
-  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.unsay(keys); keys.forEach((k) => mushaf.setMark(k, null)); lastPos = null; lastOrigin = ""; held = null; heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); quietUntil = Date.now() + 6000; blindDirty(); }, 900);
+  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.unsay(keys); keys.forEach((k) => mushaf.setMark(k, null)); lastPos = null; lastOrigin = ""; unsure = []; held = null; heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); quietUntil = Date.now() + 6000; blindDirty(); }, 900);
   // today's first half ends mid-page: count it there
   if (seg && !seg.pageEnd && !echo && id === seg.end.id && w.word === seg.end.w && segPassed !== `${p}`) {
     segPassed = `${p}`;
@@ -804,6 +914,13 @@ function onChecker(e: CheckerEvent) {
     if (lastPos && (held || run >= SETTLED) && (ord(at) > ord(lastPos) + 6 || halfOf(at) < halfOf(back(lastPos, 2)) - 1)) { ignored.add(e.id); return; }
   }
   const k = wkey(l.surah, l.ayah, l.word);
+  // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
+  if (e.state === "suspected") {
+    if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
+    return;
+  }
+  const ow = owed.get(e.id);
+  if (ow) { owed.delete(e.id); mushaf.setOwed(ow, false); }
   if (e.state === "confirmed") {
     confirmed.set(e.id, e);
     mushaf.setMark(k, e.errorClass);
@@ -886,6 +1003,8 @@ function summarySheet(recited: number[], ms: Mistake[], dur: number) {
   const prog = plan.enabled ? dayProgress(ensureDay(plan)) : null;
   const draw = () => {
     const list = pending?.mistakes ?? ms;
+    // the words mistaken today, this take's with them (it is saved when this sheet closes)
+    const todayN = new Set([...todayMistakes().map((m) => wkey(m.s, m.a, m.w)), ...(pending && !pending.saved ? list.map((m) => wkey(m.s, m.a, m.w)) : [])]).size;
     const head = !settings.showMistakes
       ? `<div class="result-head"><div class="big">${arNum(recited.length)}</div><div>آية تلوتها، تقبّل الله منك</div></div>`
       : `<div class="result-head ${list.length ? "bad" : ""}"><div class="big">${list.length ? arNum(list.length) : "✓"}</div>
@@ -893,13 +1012,16 @@ function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     const body = openSheet("نتيجة التلاوة", `
       ${head}${prog && prog.total ? `<p class="meta-line" style="margin-bottom:6px">ورد اليوم: ${arNum(prog.done)} من ${arNum(prog.total)}</p>` : ""}
       ${hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${hintsUsed === 1 ? "مرة واحدة" : hintsUsed === 2 ? "مرتين" : hintsUsed <= 10 ? `${arNum(hintsUsed)} مرات` : `${arNum(hintsUsed)} مرة`}</p>` : ""}
-      <p class="meta-line">${rangeText(recited)}<br>${arNum(recited.length)} آية · ${fmtDur(dur)}</p>
+      <p class="meta-line">${rangeText(recited)}<br>${pagesN(new Set(recited.map(pageOf)).size)} · ${plural(recited.length, "آية واحدة", "آيتان", "آيات", "آية")} · ${fmtDur(dur)}</p>
       ${list.length ? `<h3>الأخطاء</h3><p class="note">إذا كان التطبيق مخطئاً في أحدها فاحذفه بـ ✕ قبل الحفظ.</p>
         <ul class="list">${list.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? m.cls}</small></button><button class="dl-btn" data-dismiss="${wkey(m.s, m.a, m.w)}" aria-label="ليس خطأ، احذفه">${ICON.x}</button></div></li>`).join("")}</ul>` : ""}
       <div class="btns">
         <button class="btn primary" id="keep">${ICON.check} حفظ</button>
         <button class="btn" id="again">تلاوة جديدة</button>
+        ${todayN ? `<button class="btn wide" id="today-err">راجع أخطاء اليوم (${arNum(todayN)})</button>` : ""}
       </div>`, { onClose: commitPending });
+    const te = document.getElementById("today-err");
+    if (te) te.onclick = () => { closeSheet(); reviewView("today"); };
     wireGo(body);
     body.querySelectorAll<HTMLElement>("[data-dismiss]").forEach((b) => (b.onclick = () => { dismissMistake(b.dataset.dismiss!); sheetClose = null; draw(); toast("حُذف الخطأ"); }));
     $("again").onclick = () => { closeSheet(); startLive(); };
@@ -1011,56 +1133,94 @@ const wordsAfter = (sp: { id: number; w: number }) => {
   const rest = sp.w < ay.w.length ? ay.w.slice(sp.w) : ayahAt(sp.id + 1).w;
   return esc(rest.slice(0, 4).join(" "));
 };
-type Shell = { setReminder?(on: boolean, h: number, m: number, title: string, today: string, next: string, day: string, done: boolean, ask: boolean): void; saveBackup?(name: string, json: string): void; openBackup?(): void };
+type Shell = { setReminders?(json: string, ask: boolean): void; takeOpen?(): string; saveBackup?(name: string, json: string): void; openBackup?(): void };
 const shell = () => (window as unknown as { Shell?: Shell }).Shell;
 
+// ---------- التذكيرات: as many as wanted, each with its time, days and kind ----------
+type RemKind = "all" | "hifz" | "khatm" | "quiz";
+type Rem = { on: boolean; h: number; m: number; days: number[]; kind: RemKind };
+const REM_KINDS: [RemKind, string][] = [["all", "كل الأوراد"], ["hifz", "ورد الحفظ"], ["khatm", "ورد الختمة"], ["quiz", "اختبرني"]];
+// the week as it is read here: from Saturday (getDay(): Sunday = 0)
+const WEEK: [number, string][] = [[6, "سبت"], [0, "أحد"], [1, "اثنين"], [2, "ثلاثاء"], [3, "أربعاء"], [4, "خميس"], [5, "جمعة"]];
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+function loadRems(): Rem[] {
+  let v: unknown = null;
+  try { v = JSON.parse(localStorage.getItem("tasmee.reminders") ?? "null"); } catch {}
+  if (!Array.isArray(v)) {
+    // the single daily reminder of earlier versions
+    const r = loadPlan().reminder;
+    return r.on ? [{ on: true, h: r.h, m: r.m, days: [...ALL_DAYS], kind: "all" }] : [];
+  }
+  return v.filter((x) => x && typeof x === "object").slice(0, 20).map((x: Partial<Rem>) => ({
+    on: !!x.on, h: Math.min(23, Math.max(0, Math.round(Number(x.h)) || 0)), m: Math.min(59, Math.max(0, Math.round(Number(x.m)) || 0)),
+    days: Array.isArray(x.days) ? [...new Set(x.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] : [...ALL_DAYS],
+    kind: REM_KINDS.some(([k]) => k === x.kind) ? x.kind! : "all",
+  }));
+}
+const saveRems = (r: Rem[]) => localStorage.setItem("tasmee.reminders", JSON.stringify(r));
+
 /**
- * The daily reminder covers both wirds (الحفظ والختمة). It fires while the app is closed, so the phone is told three
- * things each time something changes: what is left of today's wird, what the wird will be on the days after (if the
- * app is not opened before then), and whether today's is already finished (then it stays silent).
+ * The reminders fire while the app is closed, so the phone is told, each time something changes, what is left of
+ * each wird today, what it will be on the days after (if the app is not opened before then), and whether today's
+ * is already finished (then the reminders for it stay silent).
  */
 function syncReminder(ask = false) {
   const sh = shell();
-  if (!sh?.setReminder) return;
+  if (!sh?.setReminders) return;
   const plan = ensureDay(loadPlan()), k = khatmToday(loadKhatm());
-  const r = plan.reminder, idle = "افتح المصحف وابدأ وردك";
-  const today: string[] = [], next: string[] = [];
-  let left = !plan.enabled && !k.enabled; // no wird set up: a plain daily reminder
+  const info: Record<string, { today: string; next: string; done: boolean }> = {};
   if (plan.enabled && plan.day) {
     const pr = dayProgress(plan);
-    if (pr.done < pr.total) { left = true; today.push(summaryLine(plan)); }
-    next.push(nextDaySummary(plan));
+    info.hifz = { today: summaryLine(plan), next: nextDaySummary(plan), done: pr.total > 0 && pr.done >= pr.total };
   }
   if (k.enabled) {
     const d = khatmDay(k);
-    if (!d.met) { left = true; today.push(`الختمة: ${pagesN(d.goal - d.read)} من صفحة ${arNum(k.pos)}`); }
-    next.push(`الختمة: ${pagesN(Math.min(k.perDay, TOTAL_PAGES - k.pos + 1))} من صفحة ${arNum(k.pos)}`);
+    info.khatm = { today: `الختمة: ${pagesN(Math.max(0, d.goal - d.read))} من صفحة ${arNum(k.pos)}`, next: `الختمة: ${pagesN(Math.min(k.perDay, TOTAL_PAGES - k.pos + 1))} من صفحة ${arNum(k.pos)}`, done: d.met };
   }
-  try { sh.setReminder(r.on, r.h, r.m, "حان وقت وردك", today.filter(Boolean).join(" · ") || idle, next.filter(Boolean).join(" · ") || idle, todayKey(), !left, ask); } catch {}
+  try { sh.setReminders(JSON.stringify({ items: loadRems(), day: todayKey(), info }), ask); } catch {}
 }
-/** the reminder's row (time and switch), for the awrad list; only where the phone can remind (the Android app) */
-function reminderRow() {
-  if (!shell()?.setReminder) return "";
-  const r = loadPlan().reminder;
-  return `<div class="set rem"><span>تذكير يومي بالورد<small>إشعار بما بقي من ورد الحفظ والختمة، ولا يصلك إن أتممتهما</small></span><span style="display:flex;gap:8px;align-items:center;flex-direction:row"><input type="time" id="rem-t" class="time" value="${String(r.h).padStart(2, "0")}:${String(r.m).padStart(2, "0")}" aria-label="وقت التذكير"><button class="sw ${r.on ? "on" : ""}" id="rem-sw" role="switch" aria-checked="${r.on}" aria-label="تذكير يومي"></button></span></div>`;
-}
-function wireReminder() {
-  const sw = document.getElementById("rem-sw"), tm = document.getElementById("rem-t") as HTMLInputElement | null;
-  if (!sw || !tm) return;
-  const save = () => {
-    const pl = loadPlan();
-    const [h, m] = (tm.value || "20:00").split(":").map(Number);
-    pl.reminder = { on: sw.classList.contains("on"), h: h || 0, m: m || 0 };
-    savePlan(pl); syncReminder(pl.reminder.on);
+const remSummary = () => {
+  const on = loadRems().filter((r) => r.on);
+  return on.length ? on.map((r) => `${String(r.h).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d])}:${String(r.m).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d])}`).join(" · ") : "لا تذكيرات";
+};
+function remindersSheet() {
+  const rems = loadRems();
+  openSheet("التذكيرات", `<div id="rem-list"></div>
+    <div class="btns"><button class="btn" id="rem-add">+ أضف تذكيراً</button></div>
+    <p class="note">لكل تذكير وقته وأيامه ونوعه. تذكير ورد الحفظ أو الختمة يخبرك بما بقي منه، ولا يصلك إن أتممته في يومه.</p>`, { back: hifzHub });
+  const save = (ask = false) => { saveRems(rems); syncReminder(ask); };
+  const draw = () => {
+    $("rem-list").innerHTML = rems.length ? rems.map((r, i) => `<div class="rem-card${r.on ? "" : " off"}" data-i="${i}">
+      <div class="rem-top"><input type="time" class="time" data-f="t" value="${String(r.h).padStart(2, "0")}:${String(r.m).padStart(2, "0")}" aria-label="الوقت">
+        <select class="sel" data-f="kind" aria-label="نوع التذكير">${REM_KINDS.map(([k, n]) => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button class="sw ${r.on ? "on" : ""}" data-f="on" role="switch" aria-checked="${r.on}" aria-label="تشغيل التذكير"></button></div>
+      <div class="rem-days">${WEEK.map(([d, n]) => `<button data-d="${d}" class="${r.days.includes(d) ? "on" : ""}" aria-pressed="${r.days.includes(d)}">${n}</button>`).join("")}</div>
+      <button class="linkbtn danger" data-f="del">حذف</button></div>`).join("") : `<p class="empty">لا تذكيرات بعد</p>`;
+    $("rem-list").querySelectorAll<HTMLElement>(".rem-card").forEach((card) => {
+      const r = rems[Number(card.dataset.i)];
+      card.querySelector<HTMLInputElement>('[data-f="t"]')!.onchange = (e) => { const [h, m] = ((e.target as HTMLInputElement).value || "20:00").split(":").map(Number); r.h = h || 0; r.m = m || 0; save(); };
+      card.querySelector<HTMLSelectElement>('[data-f="kind"]')!.onchange = (e) => { r.kind = (e.target as HTMLSelectElement).value as RemKind; save(); };
+      card.querySelector<HTMLElement>('[data-f="on"]')!.onclick = () => { r.on = !r.on; save(r.on); draw(); };
+      card.querySelector<HTMLElement>('[data-f="del"]')!.onclick = () => { rems.splice(Number(card.dataset.i), 1); save(); draw(); };
+      card.querySelectorAll<HTMLElement>("[data-d]").forEach((b) => (b.onclick = () => {
+        const d = Number(b.dataset.d);
+        if (r.days.includes(d)) { if (r.days.length === 1) return toast("اختر يوماً واحداً على الأقل"); r.days = r.days.filter((x) => x !== d); } else r.days.push(d);
+        save(); draw();
+      }));
+    });
   };
-  sw.onclick = () => {
-    const on = !sw.classList.contains("on");
-    sw.classList.toggle("on", on); sw.setAttribute("aria-checked", String(on));
-    save();
-    if (on) toast("سيصلك تذكير يومي بالورد");
+  $("rem-add").onclick = () => {
+    if (rems.length >= 20) return toast("يكفي عشرون تذكيراً");
+    rems.push({ on: true, h: 20, m: 0, days: [...ALL_DAYS], kind: "all" });
+    save(true); draw(); toast("أُضيف تذكير، عدّل وقته وأيامه ونوعه");
   };
-  tm.onchange = save;
+  draw();
 }
+/** a tapped reminder opens what it reminded of */
+(window as unknown as { onOpenFrom: () => void }).onOpenFrom = () => {
+  const o = shell()?.takeOpen?.() ?? "";
+  if (o === "quiz") quizMe(); else if (o === "hifz") hifzSheet(); else if (o === "khatm") khatmSheet(); else if (o === "all") hifzHub();
+};
 
 function startWird() {
   const plan = ensureDay(loadPlan());
@@ -1105,7 +1265,7 @@ function hifzSheet() {
     }).join("") : `<p class="note">أكملت الحفظ إلى آخر الخطة. عدّل نقطة البداية من إعدادات الخطة لتكمل.</p>`}
 
     ${plan.near ? `<h3>الجوار · ${plan.near === 1 ? "آخر صفحة حفظتها" : `آخر ${pagesN(plan.near)} حفظتها`}</h3>${near.length ? `<div class="pchips">${near.map((p) => chip(p, d.nearDone.includes(p), "near")).join("")}</div>` : `<p class="note">تظهر هنا آخر الصفحات التي تحفظها.</p>`}` : ""}
-    ${plan.far ? `<h3>المراجعة · ${pagesN(plan.far)} يومياً بالتناوب</h3>${d.farPages.length ? `<div class="pchips">${d.farPages.map((p) => chip(p, d.farDone.includes(p), "far")).join("")}</div>` : `<p class="note">تبدأ المراجعة عندما يزيد محفوظك عن صفحات الجوار.</p>`}` : ""}
+    ${plan.far || plan.farBy === "days" ? `<h3>المراجعة · ${plan.farBy === "days" ? `تختم محفوظك كل ${plural(plan.farDays ?? 7, "يوم", "يومين", "أيام", "يوماً")}` : `${pagesN(plan.far)} يومياً بالتناوب`}</h3>${d.farPages.length ? `<div class="pchips">${d.farPages.map((p) => chip(p, d.farDone.includes(p), "far")).join("")}</div>` : `<p class="note">تبدأ المراجعة عندما يزيد محفوظك عن صفحات الجوار.</p>`}` : ""}
 
     <p class="note" style="margin-top:12px">يُحسب التكرار تلقائياً عندما تتلو الصفحة كاملة بالمايك، وتبقى الصفحة أمامك حتى تكمل العدد. ويمكنك الزيادة والإنقاص يدوياً.</p>
     <div class="btns">
@@ -1136,7 +1296,7 @@ function hifzSheet() {
 function hifzSetup(edit = false) {
   const cur = loadPlan();
   const base = edit && cur.enabled ? cur : { ...DEFAULT_PLAN, start: 1, dir: 1 as const };
-  let o: { start: number; startBy: "surah" | "page"; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; before: number } = { start: base.start, startBy: base.startBy ?? "surah", dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, before: 0 };
+  let o: { start: number; startBy: "surah" | "page"; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy: "pages" | "days"; farDays: number; before: number } = { start: base.start, startBy: base.startBy ?? "surah", dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, farBy: base.farBy ?? "pages", farDays: base.farDays ?? 7, before: 0 };
   // the surah the plan was started from: a page can hold the end of one surah and the start of the next,
   // so look for the surah that begins (or, backwards, ends) on the start page — saving unchanged must not move the plan
   const lastPage = (i: number) => pageOf(ayahId(i + 1, surahs[i].n));
@@ -1150,26 +1310,44 @@ function hifzSetup(edit = false) {
     const ends = surahs.findIndex((_, i) => lastPage(i) === o.start) + 1;
     return (o.dir === -1 && ends) || surahOfPage(o.start);
   })();
-  const body = openSheet(edit ? "إعدادات الخطة" : "ورد الحفظ", `
-    ${edit ? "" : `<p class="note">خطة يومية من ثلاثة أقسام: <b>الجديد</b> صفحة تحفظها وتكررها، و<b>الجوار</b> آخر ما حفظت، و<b>المراجعة</b> صفحات من محفوظك القديم بالتناوب. كل الأرقام تقدر تغيّرها، والصفر يوقف القسم.</p>`}
-    <div class="set"><span>تبدأ من</span><div class="seg" id="sby"><button data-v="surah">أول سورة</button><button data-v="page">صفحة</button></div></div>
-    <div class="set" id="row-su"><span>السورة</span><select class="sel" id="su">${surahs.map((x, i) => `<option value="${i + 1}" ${i + 1 === startSurah ? "selected" : ""}>${arNum(i + 1)}. ${x.name}</option>`).join("")}</select></div>
-    <div class="set" id="row-pg"><span>الصفحة<small id="pg-su"></small></span><input class="sel pg-in" id="pg" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${o.start}" aria-label="رقم صفحة البداية"></div>
-    <div class="set"><span>اتجاه الحفظ</span><div class="seg" data-k="dir"><button data-v="1">من الفاتحة</button><button data-v="-1">من الناس</button></div></div>
-    <div class="set"><span>الجديد يومياً<small>نصف الصفحة يقف عند نهاية آية قريبة من المنتصف، أو عند علامة وقف</small></span><div class="seg" data-k="perDay"><button data-v="0.5">نصف صفحة</button><button data-v="1">صفحة</button><button data-v="2">صفحتان</button></div></div>
-    <div class="set"><span>تكرار كل صفحة جديدة<small>صفر: مرة واحدة بلا تكرار</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>
-    <div class="set"><span>الجوار<small>آخر كم صفحة حفظتها تراجعها كل يوم. صفر يوقفه</small></span><div class="stepper"><button data-st="near:-1" aria-label="أنقص الجوار">−</button><output id="o-near"></output><button data-st="near:1" aria-label="زد الجوار">+</button></div></div>
-    <div class="set"><span>المراجعة<small>كم صفحة من المحفوظ القديم كل يوم. صفر يوقفها</small></span><div class="stepper"><button data-st="far:-1" aria-label="أنقص المراجعة">−</button><output id="o-far"></output><button data-st="far:1" aria-label="زد المراجعة">+</button></div></div>
-    ${edit ? "" : `<div class="set"><span>محفوظك قبل البداية<small id="before-note">الصفحات التي قبل نقطة البداية في اتجاه حفظك، تدخل في المراجعة</small></span><div class="stepper"><button data-st="before:-1" aria-label="أنقص محفوظك قبل البداية">−</button><output id="o-before"></output><button data-st="before:1" aria-label="زد محفوظك قبل البداية">+</button></div></div>`}
-    <details class="scat" id="scat"><summary><span><b>${edit ? "أضف محفوظاً متفرقاً" : "محفوظ متفرق"}</b><small id="scat-sum">سور أو صفحات تحفظها من مواضع مختلفة، تدخل في المراجعة ويتجاوزها الجديد</small></span><span class="chev">‹</span></summary>
-      <div class="scat-range"><span>من صفحة</span><input class="sel pg-in" id="sc-a" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" aria-label="من صفحة"><span>إلى</span><input class="sel pg-in" id="sc-b" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" aria-label="إلى صفحة"><button class="btn" id="sc-add">أضف</button></div>
-      <div class="scat-chips" id="sc-ranges"></div>
-      <p class="note">أو اختر سوراً كاملة:</p>
-      <div class="scat-list">${surahs.map((x, i) => `<label><input type="checkbox" data-su="${i + 1}"><span>${arNum(i + 1)}. ${x.name}</span></label>`).join("")}</div>
-    </details>
-    <div class="btns"><button class="btn primary wide" id="hz-save">${edit ? "حفظ التعديل" : "ابدأ الخطة"}</button>
-    ${edit ? `<button class="btn wide" id="hz-del" style="color:var(--carmine)">حذف الخطة والبدء من جديد</button>` : ""}</div>`, { tall: true, back: edit ? hifzSheet : hifzHub });
-  const LIM: Record<string, [number, number]> = { reps: [0, 40], near: [0, 40], far: [0, 60], before: [0, 603] };
+  // Four groups, each one question. A new plan answers them a step at a time; editing shows them all, as cards.
+  // (a new plan asks about what is already memorized second, so that the review step can say what it comes to)
+  const grp = (n: number, t: string, d: string, inner: string) => `<section class="grp" data-g="${[1, 3, 4, 2][n - 1]}"><h3>${t}</h3><p class="gd">${d}</p>${inner}</section>`;
+  const body = openSheet(edit ? "إعدادات الخطة" : "خطة حفظ جديدة", `
+    <div class="${edit ? "" : "wz"}">
+    ${edit ? "" : `<div class="wz-top"><div class="wz-dots" id="wz-dots"></div><span id="wz-n"></span></div>`}
+    ${grp(1, "من أين تبدأ؟", "اتجاه حفظك، والسورة أو الصفحة التي تبدأ منها.", `
+      <div class="pick2" data-k="dir"><button data-v="1"><b>من الفاتحة</b><small>نحو الناس</small></button><button data-v="-1"><b>من الناس</b><small>نحو الفاتحة، سورةً سورة</small></button></div>
+      <div class="set"><span>تبدأ من</span><div class="seg" id="sby"><button data-v="surah">أول سورة</button><button data-v="page">صفحة</button></div></div>
+      <div class="set" id="row-su"><span>السورة</span><select class="sel" id="su">${surahs.map((x, i) => `<option value="${i + 1}" ${i + 1 === startSurah ? "selected" : ""}>${arNum(i + 1)}. ${x.name}</option>`).join("")}</select></div>
+      <div class="set" id="row-pg"><span>الصفحة<small id="pg-su"></small></span><input class="sel pg-in" id="pg" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${o.start}" aria-label="رقم صفحة البداية"></div>`)}
+    ${grp(2, "كم تحفظ كل يوم؟", "الجديد: ما تحفظه اليوم وتكرره حتى يثبت.", `
+      <div class="pick3" data-k="perDay"><button data-v="0.5"><b>نصف صفحة</b></button><button data-v="1"><b>صفحة</b></button><button data-v="2"><b>صفحتان</b></button></div>
+      <div class="set"><span>تكرار الجديد<small>كم مرة تتلوه غيباً ليُحسب محفوظاً</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>`)}
+    ${grp(3, "كيف تراجع؟", "الجوار: آخر ما حفظته، كل يوم. والمراجعة: محفوظك الأقدم بالتناوب.", `
+      <div class="set"><span>الجوار<small>آخر كم صفحة حفظتها · الصفر يوقفه</small></span><div class="stepper"><button data-st="near:-1" aria-label="أنقص الجوار">−</button><output id="o-near"></output><button data-st="near:1" aria-label="زد الجوار">+</button></div></div>
+      <div class="set"><span>المراجعة</span><div class="seg" id="farby"><button data-v="pages">بالصفحات</button><button data-v="days">بالأيام</button></div></div>
+      <div class="set"><span id="far-lbl">صفحات كل يوم</span><div class="stepper"><button data-st="far:-1" aria-label="أنقص">−</button><output id="o-far"></output><button data-st="far:1" aria-label="زد">+</button></div></div>
+      <p class="note calc" id="far-note"></p>`)}
+    ${grp(4, edit ? "أضف محفوظاً سابقاً" : "هل عندك محفوظ سابق؟", edit ? "صفحات أو سور تحفظها من قبل: تدخل في المراجعة ويتجاوزها الجديد." : "يدخل في المراجعة ويتجاوزه الجديد. إن لم يكن عندك محفوظ فتجاوز هذه الخطوة.", `
+      ${edit ? "" : `<p class="gq">ما قبل نقطة البداية<small id="before-note"></small></p>
+      <div class="pick3" id="bmode"><button data-v="none"><b>لا شيء</b></button><button data-v="all"><b>كله</b><small id="bm-all"></small></button><button data-v="some"><b>بعضه</b></button></div>
+      <div class="set" id="row-before"><span>كم صفحة منه<small>الأقرب إلى البداية</small></span><div class="stepper"><button data-st="before:-1" aria-label="أنقص محفوظك قبل البداية">−</button><input class="sel pg-in" id="o-before" type="number" inputmode="numeric" min="0" aria-label="عدد الصفحات"><button data-st="before:1" aria-label="زد محفوظك قبل البداية">+</button></div></div>`}
+      <details class="scat" id="scat"><summary><span><b>من مواضع متفرقة</b><small id="scat-sum"></small></span><span class="chev">‹</span></summary>
+        <div class="scat-range"><span>من صفحة</span><input class="sel pg-in" id="sc-a" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" aria-label="من صفحة"><span>إلى</span><input class="sel pg-in" id="sc-b" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" aria-label="إلى صفحة"><button class="btn" id="sc-add">أضف</button></div>
+        <div class="scat-chips" id="sc-ranges"></div>
+        <p class="note">أو اختر سوراً كاملة:</p>
+        <div class="scat-list">${surahs.map((x, i) => `<label><input type="checkbox" data-su="${i + 1}"><span>${arNum(i + 1)}. ${x.name}</span></label>`).join("")}</div>
+      </details>`)}
+    ${edit ? "" : `<div class="wz-sum" id="wz-sum"></div>`}
+    <div class="btns${edit ? "" : " wz-nav"}">
+      ${edit ? "" : `<button class="btn" id="wz-prev">السابق</button><button class="btn primary" id="wz-next">التالي</button>`}
+      <button class="btn primary wide" id="hz-save">${edit ? "حفظ التعديل" : "ابدأ الخطة"}</button>
+      ${edit ? `<button class="btn wide" id="hz-del" style="color:var(--carmine)">حذف الخطة والبدء من جديد</button>` : ""}</div></div>`, { tall: true, back: edit ? hifzSheet : hifzHub });
+  let step = 1;
+  const STEPS = 4;
+  let bMode: "none" | "all" | "some" = "none";
+  const LIM: Record<string, [number, number]> = { reps: [0, 40], near: [0, 40], far: [0, 60], farDays: [1, 120], before: [0, 603] };
   // ---- scattered memorized pages: whole surahs, or page ranges ----
   const scSurahs = new Set<number>();
   const scRanges: [number, number][] = [];
@@ -1190,14 +1368,39 @@ function hifzSetup(edit = false) {
     body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => b.classList.toggle("on", String((o as unknown as Record<string, number>)[g.dataset.k!]) === b.dataset.v)));
     $("o-reps").textContent = o.reps ? arNum(o.reps) : "بلا";
     $("o-near").textContent = o.near ? arNum(o.near) : "موقوف";
-    $("o-far").textContent = o.far ? arNum(o.far) : "موقوفة";
+    // المراجعة: pages a day, or a full pass over the older memorized pages every so many days
+    const byDays = o.farBy === "days";
+    body.querySelectorAll<HTMLElement>("#farby button").forEach((b) => b.classList.toggle("on", b.dataset.v === o.farBy));
+    body.querySelectorAll<HTMLElement>('[data-st^="far"]').forEach((b) => (b.dataset.st = `${byDays ? "farDays" : "far"}:${b.dataset.st!.split(":")[1]}`));
+    $("far-lbl").textContent = byDays ? "تختم محفوظك كل" : "صفحات كل يوم";
+    $("o-far").textContent = byDays ? plural(o.farDays, "يوم", "يومين", "أيام", "يوماً") : o.far ? arNum(o.far) : "موقوفة";
+    // what the choice comes to: by days → the pages a day it works out to; by pages → the days a full pass takes
+    const st0 = startNow();
+    const pv = previewReview({ start: st0 || o.start, dir: o.dir, near: o.near, before: Math.min(o.before, st0 ? pagesBefore(o.dir, st0, TOTAL_PAGES).length : 0), extra: scPages() }, edit && cur.enabled ? cur : undefined);
+    const split = pv.mem ? `محفوظك ${pagesN(pv.mem)}${pv.near ? `، منها ${arNum(pv.near)} في الجوار` : ""}` : "لا محفوظ قديم بعد";
+    const daysN = (n: number) => plural(n, "يوم واحد", "يومين", "أيام", "يوماً");
+    $("far-note").textContent = byDays
+      ? (pv.pool ? `= ${pagesN(Math.ceil(pv.pool / o.farDays))} كل يوم الآن (المراجعة على ${pagesN(pv.pool)}: ${split})، وتزيد كلما زاد حفظك`
+                 : `= لا صفحات الآن (${split})، وتبدأ وتزيد كلما زاد حفظك`)
+      : !o.far ? "المراجعة موقوفة"
+      : (pv.pool ? `= تختم المراجعة كل ${daysN(Math.ceil(pv.pool / o.far))} الآن (المراجعة على ${pagesN(pv.pool)}: ${split})، وتطول المدة كلما زاد حفظك`
+                 : `= لا شيء للمراجعة الآن (${split})`);
     const mb = maxBefore();
     LIM.before = [0, mb];
     if (o.before > mb) o.before = mb;
-    const ob = document.getElementById("o-before"); if (ob) ob.textContent = arNum(o.before);
-    const bn = document.getElementById("before-note"); if (bn) bn.textContent = mb ? `تدخل في المراجعة · أقصاه ${pagesN(mb)}، وهي ما قبل البداية في اتجاه حفظك` : "لا صفحات قبل نقطة البداية في هذا الاتجاه";
+    if (!edit) {
+      // none, all of it, or some: the number is typed or stepped only for "some"
+      if (bMode === "all") o.before = mb;
+      if (bMode === "none") o.before = 0;
+      const ob = $<HTMLInputElement>("o-before"); if (document.activeElement !== ob) ob.value = String(o.before);
+      ob.max = String(mb);
+      $("bm-all").textContent = mb ? pagesN(mb) : "";
+      body.querySelectorAll<HTMLElement>("#bmode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === bMode); (b as HTMLButtonElement).disabled = !mb && b.dataset.v !== "none"; });
+      $("row-before").hidden = bMode !== "some" || !mb;
+      $("before-note").textContent = mb ? "" : " · لا صفحات قبل البداية في هذا الاتجاه";
+    }
     const sc = scPages();
-    $("scat-sum").textContent = sc.length ? `${pagesN(sc.length)} تدخل في المراجعة ويتجاوزها الجديد` : "سور أو صفحات تحفظها من مواضع مختلفة، تدخل في المراجعة ويتجاوزها الجديد";
+    $("scat-sum").textContent = sc.length ? `اخترت ${pagesN(sc.length)}` : "سور كاملة أو صفحات من أي مكان";
     $("sc-ranges").innerHTML = scRanges.map(([a, b], i) => `<button class="pill" data-rm="${i}">${a === b ? `صفحة ${arNum(a)}` : `${arNum(a)}–${arNum(b)}`} ✕</button>`).join("");
     $("sc-ranges").querySelectorAll<HTMLElement>("[data-rm]").forEach((x) => (x.onclick = () => { scRanges.splice(Number(x.dataset.rm), 1); draw(); }));
     body.querySelectorAll<HTMLElement>("#sby button").forEach((b) => b.classList.toggle("on", b.dataset.v === o.startBy));
@@ -1205,8 +1408,40 @@ function hifzSetup(edit = false) {
     $("row-pg").hidden = o.startBy !== "page";
     const pg = Number($<HTMLInputElement>("pg").value);
     $("pg-su").textContent = pg >= 1 && pg <= TOTAL_PAGES ? surahName(surahOfPage(pg)) : "من ١ إلى ٦٠٤";
+    if (edit) return;
+    // a new plan: one step shown, and on the last one what was chosen, in a line each
+    body.querySelectorAll<HTMLElement>(".grp").forEach((g) => (g.hidden = Number(g.dataset.g) !== step));
+    $("wz-dots").innerHTML = Array.from({ length: STEPS }, (_, k) => `<i class="${k + 1 === step ? "on" : k + 1 < step ? "past" : ""}"></i>`).join("");
+    $("wz-n").textContent = `${arNum(step)} من ${arNum(STEPS)}`;
+    const lastStep = step === STEPS;
+    $("wz-prev").hidden = step === 1;
+    $("wz-next").hidden = lastStep;
+    $("hz-save").hidden = !lastStep;
+    $("wz-sum").hidden = !lastStep;
+    if (lastStep) {
+      const from = o.startBy === "page" ? `صفحة ${arNum(st0 || o.start)}` : `سورة ${surahName(Number($<HTMLSelectElement>("su").value))}`;
+      const rev = byDays ? `تختمها كل ${daysN(o.farDays)}` : o.far ? `${pagesN(o.far)} يومياً` : "موقوفة";
+      $("wz-sum").innerHTML = `<b>خطتك</b><ul>
+        <li><span>البداية</span><span>${from} · ${o.dir === 1 ? "نحو الناس" : "نحو الفاتحة"}</span></li>
+        <li><span>الجديد</span><span>${o.perDay === 0.5 ? "نصف صفحة" : pagesN(o.perDay)} يومياً${o.reps ? ` · تكرار ${arNum(o.reps)}` : ""}</span></li>
+        <li><span>الجوار</span><span>${o.near ? `آخر ${pagesN(o.near)}` : "موقوف"}</span></li>
+        <li><span>المراجعة</span><span>${rev}</span></li>
+        <li><span>محفوظك السابق</span><span>${pv.mem ? pagesN(pv.mem) : "لا شيء"}</span></li></ul>`;
+    }
   };
+  if (!edit) {
+    $("wz-next").onclick = () => {
+      if (step === 1 && !startNow()) return toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
+      step = Math.min(STEPS, step + 1); draw(); body.scrollTop = 0;
+    };
+    $("wz-prev").onclick = () => { step = Math.max(1, step - 1); draw(); body.scrollTop = 0; };
+  }
   body.querySelectorAll<HTMLElement>("#sby button").forEach((b) => (b.onclick = () => { o.startBy = b.dataset.v as "surah" | "page"; draw(); }));
+  if (!edit) {
+    body.querySelectorAll<HTMLElement>("#bmode button").forEach((b) => (b.onclick = () => { bMode = b.dataset.v as typeof bMode; if (bMode === "some" && (o.before === 0 || o.before === maxBefore())) o.before = Math.min(20, maxBefore()); draw(); }));
+    $<HTMLInputElement>("o-before").oninput = (e) => { const v = Math.round(Number((e.target as HTMLInputElement).value)); if (v >= 0) { o.before = Math.min(v, maxBefore()); draw(); } };
+  }
+  body.querySelectorAll<HTMLElement>("#farby button").forEach((b) => (b.onclick = () => { o.farBy = b.dataset.v as "pages" | "days"; draw(); }));
   $("pg").oninput = draw;
   $("su").onchange = draw;
   body.querySelectorAll<HTMLInputElement>("[data-su]").forEach((c) => (c.onchange = () => { const su = Number(c.dataset.su); if (c.checked) scSurahs.add(su); else scSurahs.delete(su); draw(); }));
@@ -1216,7 +1451,16 @@ function hifzSetup(edit = false) {
     if (!(a >= 1 && b <= TOTAL_PAGES)) return toast("اكتب أرقام صفحات من ١ إلى ٦٠٤");
     scRanges.push([a, b]); $<HTMLInputElement>("sc-a").value = ""; $<HTMLInputElement>("sc-b").value = ""; draw();
   };
-  body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => { (o as unknown as Record<string, number>)[g.dataset.k!] = Number(b.dataset.v); draw(); })));
+  body.querySelectorAll<HTMLElement>("[data-k]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
+    const v = Number(b.dataset.v);
+    if (g.dataset.k === "dir" && v !== o.dir) {
+      // the other direction starts at the other end: الفاتحة ↔ الناس (unless another surah or page was picked)
+      const su = $<HTMLSelectElement>("su"), pg = $<HTMLInputElement>("pg");
+      if (su.value === (v === -1 ? "1" : "114")) su.value = v === -1 ? "114" : "1";
+      if (pg.value === (v === -1 ? "1" : String(TOTAL_PAGES)) || !pg.value) pg.value = v === -1 ? String(TOTAL_PAGES) : "1";
+    }
+    (o as unknown as Record<string, number>)[g.dataset.k!] = v; draw();
+  })));
   // keeping a − or + pressed keeps counting
   let wait = 0, tick = 0;
   const release = () => { clearTimeout(wait); clearInterval(tick); };
@@ -1500,27 +1744,35 @@ function khatmSetup(edit = false) {
   draw();
 }
 
+/** الأوراد: today's two wirds as cards (what is left, and one button to start), then the tools as small tiles */
 function hifzHub() {
   const st = stats();
   const plan = ensureDay(loadPlan());
   const hp = dayProgress(plan);
-  const row = (f: string, icon: string, t: string, sub: string) =>
-    `<li><button class="frow" data-f="${f}"><span class="ti">${icon}</span><span class="main"><b>${t}</b><small>${sub}</small></span><span class="chev">‹</span></button></li>`;
   const k = khatmToday(loadKhatm()), kd = khatmDay(k);
   const last = lastRecited();
-  const body = openSheet("الأوراد", `<ul class="flist">
-    ${row("hifz", ICON.book, "ورد الحفظ", plan.enabled ? (hp.total && hp.done >= hp.total ? "أتممت ورد اليوم ✓" : `${arNum(hp.done)} من ${arNum(hp.total)} اليوم${plan.memorized.length ? ` · محفوظك ${arNum(plan.memorized.length)} صفحة` : ""}`) : "الجديد والجوار والمراجعة")}
-    ${row("khatm", ICON.repeat, "ورد الختمة", k.enabled ? (kd.met ? "أتممت ورد اليوم ✓" : `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة اليوم · التالية ${arNum(k.pos)}`) : "اختم القرآن بورد يومي تحدده")}
-    ${row("resume", ICON.play, "أكمل من آخر تلاوة", last ? `${surahName(ayahAt(last).s)} · آية ${arNum(ayahAt(last).a)}` : "لا تلاوة سابقة بعد")}
-    ${row("quiz", ICON.target, "اختبرني", "آية عشوائية من محفوظك والصفحة مخفية، وتكمل منها")}
-    ${row("map", ICON.grid, "خريطة الحفظ", "المصحف كله صفحة صفحة حسب إتقانك")}
-    ${row("progress", ICON.chart, "تقدّمي", st.streak ? `${st.streak === 1 ? "بدأت سلسلتك اليوم" : `${plural(st.streak, "", "يومان", "أيام", "يوماً")} متتالية`} · ${arNum(Math.round(st.todayMin))} دقيقة اليوم` : "ابدأ أول جلسة اليوم")}
-    ${row("review", ICON.target, "مراجعة أخطائي", st.weak.length ? `${plural(st.weak.length, "موضع واحد", "موضعان", "مواضع", "موضعاً")} للمراجعة` : "لا مواضع بعد")}
-  </ul>${reminderRow()}`);
+  const bar = (done: number, total: number) => `<div class="wbar"><i style="width:${total ? Math.min(100, Math.round((done / total) * 100)) : 0}%"></i></div>`;
+  const card = (f: string, icon: string, t: string, on: boolean, done: boolean, line: string, d: number, tot: number, idle: string) =>
+    `<button class="wcard${done ? " done" : ""}" data-f="${f}"><span class="ti">${done ? ICON.check : icon}</span>
+      <span class="main"><b>${t}</b><small>${on ? line : idle}</small>${on ? bar(d, tot) : ""}</span>
+      <span class="go">${on ? (done ? "تم" : "افتح") : "ابدأ"}</span></button>`;
+  const tile = (f: string, icon: string, t: string, sub = "") => `<button class="wtile" data-f="${f}"><span class="ti">${icon}</span><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</button>`;
+  const hDone = hp.total > 0 && hp.done >= hp.total;
+  const body = openSheet("الأوراد", `
+    <h3 class="wh">ورد اليوم</h3>
+    ${card("hifz", ICON.book, "ورد الحفظ", plan.enabled, hDone, hDone ? "أتممت ورد اليوم" : `${arNum(hp.done)} من ${arNum(hp.total)} اليوم`, hp.done, hp.total, "الجديد والجوار والمراجعة")}
+    ${card("khatm", ICON.repeat, "ورد الختمة", k.enabled, kd.met, kd.met ? "أتممت ورد اليوم" : `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة · التالية ${arNum(k.pos)}`, kd.read, kd.goal, "اختم القرآن بورد يومي تحدده")}
+    <h3 class="wh">أدوات</h3>
+    <div class="wgrid">
+      ${tile("resume", ICON.play, "أكمل تلاوتي", last ? `${surahName(ayahAt(last).s)} ${arNum(ayahAt(last).a)}` : "")}
+      ${tile("quiz", ICON.target, "اختبرني")}
+      ${tile("map", ICON.grid, "خريطة الحفظ", plan.memorized.length ? pagesN(plan.memorized.length) : "")}
+      ${tile("progress", ICON.chart, "تقدّمي", st.streak > 1 ? `${plural(st.streak, "", "يومان", "أيام", "يوماً")} متتالية` : "")}
+      ${tile("review", ICON.x, "أخطائي", st.weak.length ? plural(st.weak.length, "موضع", "موضعان", "مواضع", "موضعاً") : "")}
+      ${shell()?.setReminders ? tile("rem", ICON.bell, "التذكيرات", loadRems().some((r) => r.on) ? remSummary() : "") : ""}
+    </div>`);
   wireFeatureRows(body);
-  wireReminder();
 }
-
 function featuresSheet() {
   const row = (f: string, icon: string, t: string, sub: string) =>
     `<li><button class="frow" data-f="${f}"><span class="ti">${icon}</span><span class="main"><b>${t}</b><small>${sub}</small></span><span class="chev">‹</span></button></li>`;
@@ -1544,6 +1796,7 @@ function wireFeatureRows(body: HTMLElement) {
     else if (f === "khatm") khatmSheet();
     else if (f === "map") mapView();
     else if (f === "quiz") quizMe();
+    else if (f === "rem") remindersSheet();
     else if (f === "progress") progressView();
     else if (f === "review") reviewView();
     else if (f === "downloads") downloadsView(featuresSheet);
@@ -1560,21 +1813,41 @@ function wireFeatureRows(body: HTMLElement) {
  * اختبرني: a random ayah from what is memorized (or, with no plan, from what was recited before). The page is hidden,
  * its first words are shown, and the microphone starts: the reciter carries on from there.
  */
+const quizAsked: number[] = [];
+/** what اختبرني asks now, and a word on why (see quiz.ts) */
+function quizPick(pages: number[]): { id: number; why: string } {
+  const weak = new Map<number, number[]>(); // page → the ayahs with a weak word
+  for (const k of Object.keys(state.wscore ?? {})) {
+    const [su, a] = k.split(":").map(Number), id = ayahId(su, a);
+    if (!ayahAt(id)) continue;
+    const pg = pageOf(id);
+    if (!weak.has(pg)) weak.set(pg, []);
+    if (!weak.get(pg)!.includes(id)) weak.get(pg)!.push(id);
+  }
+  // when each page was last recited to the microphone, or ticked as reviewed in the wird
+  const last = new Map<number, number>();
+  const seen = (pg: number, t: number) => { if ((last.get(pg) ?? 0) < t) last.set(pg, t); };
+  for (const se of state.sessions) for (const a of se.ayahs) seen(pageOf(a), se.start);
+  for (const [pg, t] of Object.entries(loadPlan().lastRev)) seen(Number(pg), Number(t) || 0);
+  const q = pickQuiz({ pages, weak, last, range: pageRange, asked: quizAsked, now: Date.now() });
+  quizAsked.push(q.id); if (quizAsked.length > 12) quizAsked.shift();
+  const why = q.why === "ayah" ? "آية أخطأت فيها من قبل" : q.why === "page" ? "صفحة فيها خطأ سابق" : q.why === "old" ? `لم تتلُ هذه الصفحة منذ ${plural(q.days, "يوم", "يومين", "أيام", "يوماً")}` : "";
+  return { id: q.id, why };
+}
 function quizMe() {
   if (live || starting) return toast("أوقف التلاوة أولاً");
   const plan = loadPlan();
   let pages = plan.memorized;
   if (!pages.length) pages = [...new Set(state.covered.map(pageOf))];
   if (!pages.length) return toast("احفظ أو اتلُ شيئاً أولاً، ثم أختبرك فيه");
-  const pg = pages[Math.floor(Math.random() * pages.length)];
-  const [from, to] = pageRange(pg);
-  const id = from + Math.floor(Math.random() * (to - from + 1));
+  const { id, why } = quizPick(pages);
+  const pg = pageOf(id);
   const ay = ayahAt(id);
   const shown = ay.w.slice(0, Math.min(3, ay.w.length)).map((_, i) => wkey(ay.s, ay.a, i + 1));
   closeSheet();
   if (!settings.veil) { settings.veil = true; saveSettings(); syncVeil(); }
   mushaf.go(pg);
-  toast(`<b>اختبار</b> · ${surahName(ay.s)} آية ${arNum(ay.a)}<br>ابدأ من: «${esc(ay.w.slice(0, 3).join(" "))}» وأكمل`, "", 6000);
+  toast(`<b>اختبار</b> · ${surahName(ay.s)} آية ${arNum(ay.a)}<br>ابدأ من: «${esc(ay.w.slice(0, 3).join(" "))}» وأكمل${why ? `<br><small>${why}</small>` : ""}`, "", 6000);
   startLive(passageFrom(id)).then(() => { if (live) { mushaf.markHint(shown); blindDirty(); } });
 }
 
@@ -1612,20 +1885,35 @@ function progressView() {
   wireGo(body);
 }
 
-function reviewView() {
+/** every word mistaken today (in the takes already saved), once each, in the mushaf's order */
+function todayMistakes(): Mistake[] {
+  const key = todayKey(), by = new Map<string, Mistake>();
+  for (const se of state.sessions) if (todayKey(se.start) === key) for (const m of se.mistakes) by.set(wkey(m.s, m.a, m.w), m);
+  return [...by.values()].sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
+}
+function reviewView(tab: "weak" | "today" = "weak") {
   const st = stats();
-  const body = openSheet("مراجعة أخطائي", st.weak.length
+  const today = todayMistakes();
+  const seg = `<div class="seg wide" id="rv-tab"><button data-v="weak" class="${tab === "weak" ? "on" : ""}">الأكثر تكراراً</button><button data-v="today" class="${tab === "today" ? "on" : ""}">اليوم${today.length ? ` (${arNum(today.length)})` : ""}</button></div>`;
+  const rows = tab === "today"
+    ? (today.length
+      ? `<p class="note">ما أخطأت فيه اليوم. اضغط على الموضع لتذهب إليه وتعيد تلاوته.</p>
+         <ul class="list">${today.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""}</small></button></div></li>`).join("")}</ul>`
+      : `<p class="empty">لا أخطاء اليوم.</p>`)
+    : st.weak.length
     ? `<p class="note">الكلمات التي أخطأت فيها أكثر من غيرها. اضغط على الموضع لتذهب إليه، وامسحه إذا أتقنته.</p>
        <ul class="list">${st.weak.map(({ m, n }) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""} · ${timesN(n)}</small></button><button class="dl-btn" data-forget="${m.s}:${m.a}:${m.w}" aria-label="مسح هذا الخطأ">${ICON.x}</button></div></li>`).join("")}</ul>
        <div class="btns"><button class="btn wide" id="forget-all" style="color:var(--carmine)">مسح كل الأخطاء</button></div>`
-    : `<p class="empty">لا أخطاء للمراجعة. تظهر هنا الكلمات التي تتكرر أخطاؤك فيها بعد جلسات التلاوة.</p>`, { back: hifzHub });
+    : `<p class="empty">لا أخطاء للمراجعة. تظهر هنا الكلمات التي تتكرر أخطاؤك فيها بعد جلسات التلاوة.</p>`;
+  const body = openSheet("مراجعة أخطائي", seg + rows, { back: hifzHub });
+  body.querySelectorAll<HTMLElement>("#rv-tab button").forEach((b) => (b.onclick = () => reviewView(b.dataset.v as "weak" | "today")));
   wireGo(body);
   body.querySelectorAll<HTMLElement>("[data-forget]").forEach((b) => (b.onclick = () => {
     const [s0, a, w] = b.dataset.forget!.split(":").map(Number);
     dismissMistake(wkey(s0, a, w), "all");
     b.closest("li")?.remove();
     toast("مُسح الخطأ");
-    if (!body.querySelector("[data-forget]")) reviewView();
+    if (!body.querySelector("[data-forget]")) reviewView(tab);
   }));
   const all = document.getElementById("forget-all");
   if (all) all.onclick = () => {
@@ -1835,6 +2123,7 @@ function settingsSheet() {
     <div class="set"><span>القارئ</span><select class="sel" id="rec">${RECITERS.map(([v, l]) => `<option value="${v}" ${v === settings.reciter ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="set"><span>تكرار كل آية</span>${seg("repeat", [["1", "١"], ["3", "٣"], ["5", "٥"], ["10", "١٠"]], String(settings.repeat))}</div>
 
+    <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات: كيف تستعمل التطبيق</button></div>
     <h3>البيانات</h3>
     <div class="btns" style="margin-top:4px">
       <button class="btn" id="bk-save">${ICON.down} حفظ نسخة احتياطية</button>
@@ -1877,6 +2166,7 @@ function settingsSheet() {
     settingsSheet();
   };
   $("bk-save").onclick = () => saveBackup();
+  $("tour").onclick = () => tourSheet(settingsSheet);
   $("bk-load").onclick = () => openBackup();
   $("wipe").onclick = () => {
     const b = $("wipe");

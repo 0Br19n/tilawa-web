@@ -21,6 +21,8 @@ export interface Plan {
   reps: number; // repetitions for each new page (0 = once)
   near: number; // الجوار: how many of the latest memorized pages (0 = off)
   far: number; // المراجعة: pages per day from the older memorized ones (0 = off)
+  farBy?: "pages" | "days"; // المراجعة by a number of pages a day, or by how many days a full pass over the memorized takes
+  farDays?: number; // "days": go through all of the older memorized pages once every so many days
   memorized: number[]; // in the order they were memorized
   cursor: number; // next page to memorize
   pos?: number; // backwards plans: the cursor's place in the order (a page shared by two surahs appears twice)
@@ -48,6 +50,8 @@ function clean(raw: Partial<Plan> & Record<string, unknown>): Plan {
   p.reps = int(p.reps, 0, 200, 20);
   p.near = int(p.near, 0, 60, 5);
   p.far = int(p.far, 0, 60, 10);
+  p.farBy = p.farBy === "days" ? "days" : "pages";
+  p.farDays = int(p.farDays, 1, 365, 7);
   p.cursor = int(p.cursor, 0, TOTAL_PAGES, p.start);
   p.memorized = pages(p.memorized);
   p.lastRev = p.lastRev && typeof p.lastRev === "object" ? { ...p.lastRev } : {};
@@ -165,17 +169,45 @@ export function nearPages(p: Plan): number[] {
   return p.memorized.filter((x) => !today.has(x)).slice(-p.near).reverse();
 }
 
-function farWindow(p: Plan): number[] {
-  if (!p.far) return [];
+/** the older memorized pages, the ones المراجعة goes round */
+function farPool(p: Plan) {
   const near = new Set(nearPages(p));
   const today = new Set(p.day?.newPages ?? []);
-  const pool = p.memorized.filter((x) => !near.has(x) && !today.has(x));
+  return p.memorized.filter((x) => !near.has(x) && !today.has(x));
+}
+/** how many pages المراجعة gives a day: as set, or what it takes to go through them all in the chosen number of days
+ *  (so it grows as more is memorized) */
+export function farCount(p: Plan): number {
+  if (p.farBy !== "days") return p.far;
+  const n = farPool(p).length;
+  return n ? Math.ceil(n / Math.max(1, p.farDays ?? 7)) : 0;
+}
+/**
+ * For the settings screen, before anything is saved: how many pages would be memorized with these choices, how many
+ * of them الجوار takes, and how many are left for المراجعة to go round. Counted the way setupPlan builds the list.
+ */
+export function previewReview(o: { start: number; dir: 1 | -1; near: number; before: number; extra?: number[] }, keep?: Plan): { mem: number; near: number; pool: number } {
+  const set = new Set<number>(o.extra ?? []);
+  if (keep) keep.memorized.forEach((x) => set.add(x));
+  else {
+    pagesBefore(o.dir, o.start, o.before).forEach((x) => set.add(x));
+    const prior = loadPlan(); // pages marked on the map before there was a plan
+    if (!prior.enabled) prior.memorized.forEach((x) => set.add(x));
+  }
+  for (const x of keep?.day?.newPages ?? []) if (!keep!.memorized.includes(x)) set.delete(x); // today's new page is not memorized yet
+  const mem = set.size, near = Math.min(Math.max(0, o.near), mem);
+  return { mem, near, pool: mem - near };
+}
+function farWindow(p: Plan): number[] {
+  const count = farCount(p);
+  if (!count) return [];
+  const pool = farPool(p);
   // the pages that have waited longest come first; never-reviewed pages in the order they were memorized
   const order = new Map(p.memorized.map((x, i) => [x, i]));
   const rev = p.lastRev ?? {};
   return pool
     .sort((a, b) => (rev[a] ?? 0) - (rev[b] ?? 0) || order.get(a)! - order.get(b)!)
-    .slice(0, p.far)
+    .slice(0, count)
     .sort((a, b) => a - b);
 }
 
@@ -239,8 +271,8 @@ function halfDay(p: Plan, key: string, prev: Day | null, save = true): Plan {
 export const halfName = (h?: number) => (h === 1 ? "النصف الأول" : h === 2 ? "النصف الثاني" : "");
 
 /** Start (or restart) a plan; `before` pages just before the start count as already memorized. */
-export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startSurah?: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; before: number; extra?: number[] }, keep?: Plan): Plan {
-  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", startSurah: o.startSurah, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far };
+export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startSurah?: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy?: "pages" | "days"; farDays?: number; before: number; extra?: number[] }, keep?: Plan): Plan {
+  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", startSurah: o.startSurah, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far, farBy: o.farBy ?? "pages", farDays: o.farDays ?? 7 };
   p.memorized = [...p.memorized]; p.lastRev = { ...p.lastRev };
   const old = keep?.day ?? null; // today as it was: what was already reviewed stays ticked whatever is rebuilt
   // pages marked memorized on the map before there was a plan: memorized from elsewhere too
@@ -281,7 +313,7 @@ export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startS
     p.day.nearDone = old.nearDone.filter((x) => near.includes(x));
     const done = old.farDone.filter((x) => p.memorized.includes(x) && !near.includes(x) && !p.day!.newPages.includes(x));
     p.day.farDone = done;
-    p.day.farPages = [...done, ...farWindow(p).filter((x) => !done.includes(x))].slice(0, Math.max(p.far, done.length)).sort((a, b) => a - b);
+    p.day.farPages = [...done, ...farWindow(p).filter((x) => !done.includes(x))].slice(0, Math.max(farCount(p), done.length)).sort((a, b) => a - b);
     savePlan(p);
   }
   return p;

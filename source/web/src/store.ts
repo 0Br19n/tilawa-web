@@ -189,7 +189,7 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "wscore"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "wscore", "reminders"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
   // (a value that cannot be read is left out: the rest of the backup is still worth having)
@@ -200,7 +200,7 @@ export function restoreJson(text: string): boolean {
   const o = JSON.parse(text);
   if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return false;
   const d = o.data;
-  const arr = ["bookmarks", "sessions", "covered", "recent"], obj = ["settings", "hifz", "khatm", "wscore"];
+  const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "wscore"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
   for (const k of BACKUP_KEYS) {
     if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));

@@ -29,11 +29,13 @@ public class MainActivity extends Activity {
     private static final int OPEN_REQ = 22;
     private String pendingBackup;
     private WebView web;
+    private volatile String pendingOpen = "";
     private PermissionRequest pending;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        pendingOpen = getIntent() != null && getIntent().getStringExtra("open") != null ? getIntent().getStringExtra("open") : "";
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         setContentView(web);
@@ -110,14 +112,20 @@ public class MainActivity extends Activity {
                 }});
             }
             @android.webkit.JavascriptInterface
-            public void setReminder(boolean on, int h, int m, String title, String today, String next, String day, boolean done, boolean ask) {
+            public void setReminders(String json, boolean ask) {
+                boolean on = json.contains("\"on\":true");
                 if (on && ask && android.os.Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
                     runOnUiThread(new Runnable() { public void run() {
                         requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIF_REQ);
                     }});
                 }
-                Reminder.save(MainActivity.this, on, h, m, title, today, next, day, done);
+                Reminder.save(MainActivity.this, json);
+            }
+            /** what a tapped reminder asked to open ("quiz", "hifz", "khatm", "all"), once */
+            @android.webkit.JavascriptInterface
+            public String takeOpen() {
+                String o = pendingOpen; pendingOpen = ""; return o == null ? "" : o;
             }
             @android.webkit.JavascriptInterface
             public void saveBackup(final String name, final String json) {
@@ -186,6 +194,13 @@ public class MainActivity extends Activity {
     }
 
     // the phone switched between day and night while the app is open
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String o = i.getStringExtra("open");
+        if (o != null && web != null) { pendingOpen = o; web.evaluateJavascript("window.onOpenFrom && window.onOpenFrom()", null); }
+    }
+
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         if (web != null) web.evaluateJavascript("window.onSystemTheme && window.onSystemTheme()", null);

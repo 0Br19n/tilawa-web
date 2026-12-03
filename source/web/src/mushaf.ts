@@ -20,12 +20,17 @@ export class Mushaf {
   readonly marks = new Map<string, string>(); // key → mistake class
   readonly said = new Set<string>();
   readonly hints = new Set<string>(); // words revealed by الفتح
+  readonly owed = new Set<string>(); // words the engine says were read past (not yet a confirmed mistake)
   heat: Record<string, number> = {}; // past mistakes per word, 1..5
   private curWord: string | null = null;
   private playingAyah: number | null = null;
   private flashAyah: number | null = null;
   private segEnd: string | null = null; // last word of today's half page (ورد الحفظ)
   onWordTap: (s: number, a: number, w: number) => void = () => {};
+  /** a word held down (about half a second) */
+  onWordLong: (s: number, a: number, w: number) => void = () => {};
+  /** a tap on the page that is not on a word */
+  onBlankTap: () => void = () => {};
   /** which mushaf is drawn: our resizable one, or a printed one (fixed layout from its page fonts) */
   kind: MushafKind = "app";
   private layout: Layout | null = null;
@@ -48,9 +53,39 @@ export class Mushaf {
       cancelAnimationFrame(t);
       t = requestAnimationFrame(() => this.sync());
     }, { passive: true });
-    host.addEventListener("click", (e) => {
-      const w = (e.target as HTMLElement).closest<HTMLElement>(".w, .am, .qe");
+    // a long press on a word: its own action, and the click that follows it is not a tap
+    let lp = 0, longDone = false, sx = 0, sy = 0;
+    const cancel = () => clearTimeout(lp);
+    host.addEventListener("pointerdown", (e) => {
+      longDone = false; cancel();
+      const w = (e.target as HTMLElement).closest<HTMLElement>(".w");
       if (!w) return;
+      sx = e.clientX; sy = e.clientY;
+      lp = window.setTimeout(() => {
+        longDone = true;
+        const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
+        navigator.vibrate?.(30);
+        // the finger is still down, and what opens under it (the ayah's sheet) has text: the phone would start
+        // selecting it. Nothing can be selected until the finger is lifted
+        document.body.classList.add("nosel");
+        const free = () => {
+          window.removeEventListener("pointerup", free, true); window.removeEventListener("pointercancel", free, true); window.removeEventListener("touchend", free, true);
+          setTimeout(() => { document.body.classList.remove("nosel"); getSelection()?.removeAllRanges(); }, 350);
+        };
+        window.addEventListener("pointerup", free, true); window.addEventListener("pointercancel", free, true); window.addEventListener("touchend", free, true);
+        setTimeout(free, 4000); // (should the lift never be reported)
+        this.onWordLong(s, a, i);
+      }, 500);
+    });
+    host.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) cancel(); });
+    host.addEventListener("pointerup", cancel);
+    host.addEventListener("pointercancel", cancel);
+    host.addEventListener("scroll", cancel, { passive: true });
+    host.addEventListener("contextmenu", (e) => e.preventDefault()); // (the phone's own menu on a long press)
+    host.addEventListener("click", (e) => {
+      if (longDone) { longDone = false; return; }
+      const w = (e.target as HTMLElement).closest<HTMLElement>(".w, .am, .qe");
+      if (!w) return this.onBlankTap();
       const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
       this.onWordTap(s, a, i || 0); // 0: the ayah-number ring
     });
@@ -71,6 +106,8 @@ export class Mushaf {
   }
 
   onPage(f: Listener) { this.listeners.push(f); }
+  /** the pages' room changed (bars hidden or shown): lay them out again */
+  refit() { this.rendered.forEach((p) => this.fit(p)); this.go(this.cur, false); }
   get page() { return this.cur; }
 
   private width() { return this.el.clientWidth || window.innerWidth; }
@@ -127,6 +164,7 @@ export class Mushaf {
     let c = "w";
     if (this.said.has(k) || (k2 && this.said.has(k2))) c += " said";
     if (this.hints.has(k) || (k2 && this.hints.has(k2))) c += " hint";
+    if (this.owed.has(k) || (k2 && this.owed.has(k2))) c += " due";
     const h = Math.max(this.heat[k] ?? 0, k2 ? this.heat[k2] ?? 0 : 0);
     if (h) c += " h" + h;
     const m = this.marks.get(k) ?? (k2 ? this.marks.get(k2) : undefined);
@@ -192,6 +230,12 @@ export class Mushaf {
     const body = page?.querySelector<HTMLElement>(".pg-body");
     const box = body?.querySelector<HTMLElement>(".qlines");
     if (!page || !body || !box) return;
+    // a wide screen (the phone turned): the page keeps its lines but fills the width, and scrolls down like a
+    // printed page held close; recitation keeps the current word in view
+    // (the pager's size, not the page's: a page laid out wide is wider than the screen until it is laid out again)
+    // Only where the height is a phone's: on a tablet or a computer the whole page fits as it is.
+    const wide = this.el.clientWidth > this.el.clientHeight * 1.15 && this.el.clientHeight < 560;
+    page.classList.toggle("wide", wide);
     const H = body.clientHeight, W = body.clientWidth;
     if (!H) return requestAnimationFrame(() => this.fitPrinted(p));
     const rows = [...box.querySelectorAll<HTMLElement>(".ql")];
@@ -203,8 +247,11 @@ export class Mushaf {
     const maxW = Math.max(1, ...nat);
     box.classList.remove("measure");
     const n = opening ? 15 : rows.length;
-    const fs = Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
-    const lh = opening ? fs * 1.9 : H / n;
+    const byW = (W * 0.97 * 100) / maxW;
+    const fs = wide ? (opening ? Math.min(byW, H / 4) : byW) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
+    const lh = opening ? fs * 1.9 : wide ? fs * 1.75 : H / n;
+    body.classList.toggle("scroll", wide);
+    if (!wide) body.scrollTop = 0;
     box.style.fontSize = fs + "px";
     box.style.setProperty("--lh", lh + "px");
     const boxW = (maxW * fs) / 100;
@@ -302,6 +349,11 @@ export class Mushaf {
     if (k) el(k)?.classList.add("seg-end");
   }
 
+  /** a word read past and still owed: shown quietly until the engine confirms it or takes it back */
+  setOwed(k: string, on: boolean) {
+    if (on) this.owed.add(k); else this.owed.delete(k);
+    this.q(k)?.classList.toggle("due", on);
+  }
   setMark(k: string, cls: string | null) {
     const el = this.q(k);
     const old = this.marks.get(k);
@@ -313,9 +365,10 @@ export class Mushaf {
   clearSession() {
     this.said.clear();
     this.hints.clear();
+    this.owed.clear();
     this.marks.clear();
     this.curWord = null;
-    this.el.querySelectorAll(".said, .m, .cur, .hint").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
+    this.el.querySelectorAll(".said, .m, .cur, .hint, .due").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "due", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
   }
 
   setPlaying(id: number | null) {
