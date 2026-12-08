@@ -56,6 +56,9 @@ p { margin: 0 0 14px; max-width: 62ch; }
 .feat p { color: var(--soft); font-size: 16px; margin: 0; }
 /* gallery */
 /* every screen whole, side by side: no strip that cuts the last one at the edge */
+.widget { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 36px; align-items: center; }
+.widget img { width: 100%; height: auto; display: block; filter: drop-shadow(0 24px 50px rgba(0,0,0,.5)); }
+.widget p { color: var(--soft); margin: 12px 0 0; }
 .gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
 .gallery figure { margin: 0; }
 .gallery img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--hair); display: block; aspect-ratio: 585 / 1266; }
@@ -83,6 +86,7 @@ footer p { max-width: 90ch; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .lead { max-width: none; }
   .flow, .feat, .ways { grid-template-columns: minmax(0, 1fr); }
+  .widget { grid-template-columns: 1fr; gap: 22px; } .widget img { max-width: 300px; margin: 0 auto; }
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
   .flow div { border-inline-start: 0; border-top: 1px solid var(--hair); }
   .flow div:first-child { border-top: 0; }
@@ -142,6 +146,16 @@ footer p { max-width: 90ch; }
       <div><h3>تفسير واستماع</h3><p>الميسر والسعدي وابن كثير والطبري، وثمانية قرّاء تحمّل تلاوتهم لتسمعها بلا إنترنت.</p></div>
       <div><h3>بياناتك عندك</h3><p>لا حساب ولا خادم. صوتك وسجلّك يبقيان في جهازك، وتنقلهما بنسخة احتياطية.</p></div>
     </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap widget">
+    <div>
+      <h2>وردك على الشاشة الرئيسية</h2>
+      <p>ودجت يعرض أوراد يومك وما أتممت منها. ضغطة تبدأ التسميع أو الاختبار أو تكمل الختمة من حيث وقفت، وضغطة تقول «أتممت». يكبر ويصغر كما تريد، ويتبع لون التطبيق، وتغيّر لونه وشفافيته من الإعدادات.</p>
+    </div>
+    <img src="shots/widget.webp" alt="ودجت ورد اليوم على الشاشة الرئيسية: المراجعة والختمة والجديد والجوار والتثبيت، وأمام كل ورد زر يبدؤه وزر «أتممت»" loading="lazy" width="939" height="1119" />
   </div>
 </section>
 
