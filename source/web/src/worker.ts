@@ -14,7 +14,10 @@ const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 // waits for the first, so two models are never in memory together; a request that was overtaken is not loaded at all.
 let loads: Promise<void> = Promise.resolve();
 let wanted = 0;
-async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number }) {
+/** In the Android app the models and the reference are the app's own files (served from the phone itself): they are
+ *  read from there each time, never copied into the browser's cache as well (that would hold every model twice). */
+const noStore = { get: async () => null, put: async () => {}, delete: async () => {}, keys: async () => [] as string[] };
+async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number; local?: boolean }) {
   if (m.sid !== wanted) return post({ t: "loaderr", sid: m.sid, msg: "superseded" });
   try {
     session?.dispose();
@@ -29,6 +32,7 @@ async function load(m: { sid: number; base: string; tier: "full" | "lite"; threa
       tier: m.tier,
       providers: ["wasm"],
       threads: m.threads,
+      ...(m.local ? { storage: noStore } : {}),
       onProgress: (p) => {
         done[p.stage] = p.fraction;
         post({ t: "progress", sid: m.sid, f: Object.keys(W).reduce((n, k) => n + done[k] * W[k], 0) });

@@ -21,7 +21,7 @@ import org.json.JSONObject;
  * today ("today", for the day "day"), what it is on the days after ("next"), and whether today's is finished
  * ("done": then that reminder stays silent).
  *
- * Saved JSON: {"items":[{"on":true,"h":20,"m":30,"days":[0..6 (Sunday = 0)],"kind":"all|hifz|khatm|quiz"}],
+ * Saved JSON: {"items":[{"on":true,"h":20,"m":30,"days":[0..6 (Sunday = 0)],"kind":"all|hifz|khatm|thabit|quiz"}],
  *              "day":"2026-12-3", "info":{"hifz":{"today":..,"next":..,"done":..}, "khatm":{...}}}
  */
 public class Reminder extends BroadcastReceiver {
@@ -32,6 +32,7 @@ public class Reminder extends BroadcastReceiver {
     static void save(Context c, String json) {
         c.getSharedPreferences(PREFS, 0).edit().putString("json", json).putBoolean("on", false).apply();
         schedule(c);
+        Wird.refresh(c); // the home-screen widget shows the same day's wirds
     }
 
     static PendingIntent alarmIntent(Context c, int i) {
@@ -82,7 +83,8 @@ public class Reminder extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         if ("app.tilawa.hifz.REMIND".equals(intent.getAction())) notify(c, intent.getIntExtra("i", 0));
-        schedule(c); // the next ones, or after boot / app update
+        schedule(c); // the next ones, or after boot / app update / the clock or the time zone changed
+        Wird.refresh(c); // (the widget follows the day too)
     }
 
     static void notify(Context c, int i) {
@@ -91,7 +93,7 @@ public class Reminder extends BroadcastReceiver {
         JSONObject it = items == null ? null : items.optJSONObject(i);
         if (it == null || !it.optBoolean("on", false)) return;
         // the same day key the app uses (year-month-day, in the phone's own time)
-        Calendar now = Calendar.getInstance();
+        Calendar now = new java.util.GregorianCalendar(); // (the app's day key is Gregorian, whatever the phone's calendar)
         String key = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DAY_OF_MONTH);
         boolean same = key.equals(d.optString("day", ""));
         JSONObject info = d.optJSONObject("info");
@@ -104,7 +106,7 @@ public class Reminder extends BroadcastReceiver {
         } else {
             StringBuilder sb = new StringBuilder();
             boolean left = false, any = false;
-            for (String w : "all".equals(kind) ? new String[]{"hifz", "khatm"} : new String[]{kind}) {
+            for (String w : "all".equals(kind) ? new String[]{"hifz", "thabit", "khatm"} : new String[]{kind}) {
                 JSONObject x = info.optJSONObject(w);
                 if (x == null) continue;
                 any = true;
@@ -115,7 +117,7 @@ public class Reminder extends BroadcastReceiver {
                 if (t.length() > 0) { if (sb.length() > 0) sb.append(" · "); sb.append(t); }
             }
             if (any && !left) return; // the wird is finished today
-            title = "hifz".equals(kind) ? "ورد الحفظ" : "khatm".equals(kind) ? "ورد الختمة" : "حان وقت وردك";
+            title = "hifz".equals(kind) ? "ورد الحفظ" : "khatm".equals(kind) ? "ورد الختمة" : "thabit".equals(kind) ? "ورد التثبيت" : "حان وقت وردك";
             body = sb.length() > 0 ? sb.toString() : "افتح المصحف وابدأ وردك";
         }
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);

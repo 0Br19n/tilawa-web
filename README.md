@@ -6,7 +6,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 6.27** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.0** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
@@ -15,7 +15,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 | ![](shots/awrad.webp) | ![](shots/hifz.webp) | ![](shots/plan.webp) | ![](shots/khatm.webp) |
 | الأوراد (daily plans) | Today's memorization wird | New plan in four steps | Khatm wird |
 | ![](shots/map.webp) | ![](shots/quiz.webp) | ![](shots/reminders.webp) | ![](shots/tajweed.webp) |
-| Memorization map | اختبرني (quiz) | Reminders | Tajweed mushaf |
+| Memorization map | Quiz without the mushaf | Reminders | Tajweed mushaf |
 
 ## What this app adds on top of the engine
 
@@ -25,13 +25,16 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 - Mistakes: dismiss false positives, mark your own with a long press, a result sheet after each take (pages, ayahs, duration, mistakes) with a «راجع أخطاء اليوم» list of the day's mistakes, weak-spot heat that darkens with repeated mistakes and fades when read correctly. An omission the engine reports as still owed (`due`, Tilawa 2.1) is shown at once and taken down if it resolves.
 - Reading: a tap on the page hides the bars so the page fills the screen; a long press on a word (or a tap on the ayah number) opens its ayah; in landscape the printed mushaf fills the width and scrolls. First-run instruction cards.
 - Memorization plan (الجديد، الجوار، المراجعة): whole or half pages (half pages stop at an ayah end near the middle, a surah end or a quarter start, or a pause mark); from Al-Baqara forwards or from An-Nas backwards surah by surah (each surah from its first page); start from any surah or page; pages memorized before (none, all before the start, or some, in order or scattered) are skipped and reviewed; the far review is set as pages a day or as "a full pass every N days" (the daily count then grows with what is memorized); a new plan is set up in a four-step wizard; repetition counting by recitation, near and rotating review. When the wird is a single surah, the engine is told the passage (`startMemorization`) so checking starts from the first word.
-- Khatm wird (ورد الختمة): pages per day or a target number of days, counted by recitation.
+- Khatm wird (ورد الختمة): pages per day or a target number of days (30 days = 20 pages a day, 21 on the last four), counted by recitation. A consolidation wird (ورد التثبيت): pages of what is memorized, repeated a set number of times a day.
+- Home-screen widget (Android): today's wirds as rows at any size, a tap starts the recitation or reading, «أتممت» marks one done after a confirmation; it follows the app's theme and its colour, opacity, corners and buttons can be changed.
+- Tests (الاختبار): the opening of an ayah is given without the surah or the end point (a repeated ayah gets the context that tells it apart), recited with the mushaf hidden until «حسبك»; finished questions are kept if the test is left and resumed.
 - Memorization map (every page coloured by how well it is held, editable by tap), a quiz from what is memorized (اختبرني) that asks more often from pages with past mistakes or left for long and says why it picked the ayah, progress and streaks, a review list of weak spots.
 - Reminders (Android): any number of them, each with its time, weekdays and kind (memorization, khatm, quiz, or all), silent when that wird is done; an in-app notice when a new version is published.
 - Tafsir (الميسر offline; السعدي، ابن كثير، الطبري on demand), 8 reciters with offline downloads, search across ayah/surah/page/juz, bookmarks, backup and restore.
 
 ## Changes
 
+- **7.0** — home-screen widget rebuilt (one self-fitting layout, start/«أتممت» actions, theming); tests no longer name the surah or the end and hide the mushaf, and resume where they were left; consolidation wird; one-tap finish of a wird with confirmation and undo; khatma by days (30/60); link method reads a new part 5 times by default; a colour key for the tajweed mushaf and night colours for it; first-run cards rewritten; the APK is about 30 MB instead of 84 (the Madina mushaf fonts and the full listener model are downloaded in the app on demand; in the app the models are read from app files instead of being copied into Cache Storage); many fixes from a full review.
 - **6.27** — Tilawa 2.1.0 (about half the CPU by the engine's own measurements, fewer false jumps, `withdrawn` words and `due` omissions handled); redesigned الأوراد hub and a four-step plan wizard; review by days or by pages with the other figure computed; multiple reminders; weighted quiz; pages and today's mistakes in the result sheet; bars hidden on a tap, long press for the ayah sheet, landscape layout for the printed mushafs, first-run cards; a wrong first guess on the open page is taken back when the first lock is elsewhere; fixes in backup restore, reminders and the review count.
 - **6.18** — smoother follow after a stop (continues from the stopped word), 1–3 left-out words flagged without stopping, «تابع من هنا», a follow-anywhere setting, khatm wird, quiz, editable map, reminder for both wirds, update notice; a full audit: offline web app survives updates, plan fixes (half pages, changing the start, review ticks kept), engine worker recovers after a crash, light model by default on phones (as the engine recommends), download list, search and memory fixes, dead code removed.
 - **6.14** — start the plan from a page. **6.13** — stop on a forgotten ayah or a move; backwards plans surah by surah. **5.x** — printed mushafs, blind recitation, new icon, offline web app.

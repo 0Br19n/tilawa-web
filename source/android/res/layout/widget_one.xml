@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="9dp" android:paddingEnd="9dp"
+    android:paddingTop="6dp" android:paddingBottom="7dp" android:background="@drawable/widget_bg" android:layoutDirection="rtl">
+  <LinearLayout android:id="@+id/head" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+      android:gravity="center_vertical" android:paddingStart="5dp" android:paddingEnd="4dp" android:paddingBottom="4dp">
+    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:id="@+id/title" android:text="ورد اليوم" android:textColor="#D6B36A"
+        android:textSize="12.5sp" android:fontFamily="serif" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:textDirection="rtl" android:textAlignment="viewStart" />
+    <TextView android:id="@+id/pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#93A09B" android:textSize="11sp" android:maxLines="1" />
+  </LinearLayout>
+  <include layout="@layout/widget_row" />
+</LinearLayout>

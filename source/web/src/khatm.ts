@@ -5,6 +5,9 @@ import { todayKey } from "./hifz";
 export interface Khatm {
   enabled: boolean;
   perDay: number; // pages a day
+  /** the khatma is meant to take this many days: the pages are shared out evenly, the last days one page more
+   *  (604 in 30 days: 20 a day, and 21 on the last four) */
+  days?: number;
   pos: number; // next page to read
   dayKey: string;
   dayStart: number; // where today's reading started
@@ -25,6 +28,7 @@ export function loadKhatm(): Khatm {
     v.dayStart = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.dayStart)) || v.pos));
     v.done = Math.max(0, Math.round(Number(v.done)) || 0);
     v.enabled = !!v.enabled;
+    if (v.days !== undefined) { const n = Math.round(Number(v.days)); if (n >= 1 && n <= TOTAL_PAGES) v.days = n; else delete v.days; }
     if (typeof v.dayKey !== "string") v.dayKey = "";
     return v;
   } catch { return { ...DEFAULT_KHATM }; }
@@ -41,16 +45,22 @@ export function khatmToday(k: Khatm): Khatm {
   return k;
 }
 
+/** the pages of a day that starts on this page */
+export function khatmGoal(k: Pick<Khatm, "perDay" | "days">, start: number): number {
+  if (!k.days) return k.perDay;
+  const base = Math.max(1, Math.floor(TOTAL_PAGES / k.days)), extra = TOTAL_PAGES - base * k.days;
+  return extra > 0 && TOTAL_PAGES - start + 1 <= extra * (base + 1) ? base + 1 : base;
+}
 /** Today's portion: pages read so far and the page it ends on (the end of the mushaf at most). */
 export function khatmDay(k: Khatm) {
   const read = k.pos >= k.dayStart ? k.pos - k.dayStart : TOTAL_PAGES - k.dayStart + k.pos; // across a finished khatma
-  const end = Math.min(TOTAL_PAGES, k.dayStart + k.perDay - 1);
+  const end = Math.min(TOTAL_PAGES, k.dayStart + khatmGoal(k, k.dayStart) - 1);
   const goal = end - k.dayStart + 1;
   return { read: Math.min(read, goal), goal, from: k.dayStart, to: end, met: read >= goal };
 }
 
 /** Days left at this pace, counting today's portion if it is not done yet. */
-export const daysLeft = (k: Khatm) => Math.ceil((TOTAL_PAGES - k.pos + 1) / k.perDay);
+export const daysLeft = (k: Pick<Khatm, "perDay" | "days" | "pos">) => { let n = 0; for (let p = k.pos; p <= TOTAL_PAGES; p += khatmGoal(k, p)) n++; return n; };
 
 /** Page p has been read. Returns "khatm" when this finished the mushaf, "page" when it advanced, null otherwise. */
 export function khatmPass(k: Khatm, p: number): "khatm" | "page" | null {
@@ -66,9 +76,9 @@ export function khatmPass(k: Khatm, p: number): "khatm" | "page" | null {
   return "page";
 }
 
-export function startKhatm(perDay: number, from: number): Khatm {
+export function startKhatm(perDay: number, from: number, days?: number): Khatm {
   const prev = loadKhatm();
-  const k: Khatm = { ...prev, enabled: true, perDay, pos: from, dayKey: todayKey(), dayStart: from, startedAt: Date.now() };
+  const k: Khatm = { ...prev, enabled: true, perDay, days: days || undefined, pos: from, dayKey: todayKey(), dayStart: from, startedAt: Date.now() };
   saveKhatm(k);
   return k;
 }

@@ -9,11 +9,16 @@ export const MUSHAFS: { id: Exclude<MushafKind, "app">; name: string; sub: strin
     url: (p) => `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${p}.woff2`,
   },
   {
-    id: "tajweed", name: "مصحف التجويد", sub: "مصحف المدينة نفسه بألوان أحكام التجويد", size: "قرابة ٥١ ميجا",
+    id: "tajweed", name: "مصحف التجويد", sub: "مصحف المدينة بألوان أحكام التجويد المعتمدة في «مصحف التجويد»", size: "قرابة ٥١ ميجا",
     url: (p) => `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/woff2/p${p}.woff2`,
   },
 ];
 export const mushafInfo = (k: MushafKind) => MUSHAFS.find((m) => m.id === k);
+/** (Earlier versions of the Android app carried the Madina pages inside it. Now they are downloaded, as on the site,
+ * which keeps the app small; the app asks for the download the first time it opens.) */
+export const BUNDLED = false;
+export const isBundled = (k: MushafKind) => BUNDLED && k === "madina";
+const localUrl = (p: number) => `/qpc/madina/p${p}.woff2`;
 
 /** each page: lines of word glyphs, or "h<surah>" (surah title line) / "b" (basmala line) */
 export type Layout = { pageStart: number[]; pages: (string | string[])[][] };
@@ -53,7 +58,8 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
     const info = mushafInfo(k)!;
     const url = info.url(p);
     const cache = await caches.open(cacheName(k));
-    let res = await cache.match(url);
+    let res = isBundled(k) ? await fetch(localUrl(p)).then((r) => (r.ok ? r : undefined)).catch(() => undefined) : undefined;
+    res ??= await cache.match(url);
     if (!res) {
       const net = await fetch(url, { mode: "cors" });
       if (!net.ok) throw new Error(String(net.status));
@@ -75,6 +81,24 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
 
 // The tajweed pages carry their colours in the font (COLR). Its base colour is black, so the night theme
 // switches to the font's own dark palette, and a mistake paints the letters red while keeping nothing else.
+/**
+ * The colours are those of مصحف التجويد (the colour coding of Dar al-Maʿrifa, which these fonts carry): reds for the
+ * madd by its length, green for the ghunna, dark blue for tafkhim, light blue for qalqala, grey for what is written
+ * and not pronounced. By day they are the font's own. The font's night palette departs from them (the natural madd
+ * turns pink), so by night the same eight colours are set here, lightened to read on a dark page.
+ * `i`: the font's palette entries that carry the rule.
+ */
+export const TAJWEED: { i: number[]; light: string; dark: string; name: string; rule: string; note: string }[] = [
+  { i: [3], light: "#B50000", dark: "#E0444B", name: "أحمر غامق", rule: "مدّ لازم", note: "٦ حركات، مثل: ٱلضَّآلِّينَ" },
+  { i: [9], light: "#F40000", dark: "#FF6B6B", name: "أحمر", rule: "مدّ واجب", note: "٤ أو ٥ حركات، مثل: ٱلسَّمَآءِ" },
+  { i: [4], light: "#FF7B00", dark: "#FF9F45", name: "برتقالي", rule: "مدّ جائز", note: "٢ أو ٤ أو ٦ حركات: المنفصل والعارض للسكون" },
+  { i: [5], light: "#CE9E00", dark: "#E3BC4A", name: "كمّوني", rule: "مدّ طبيعي", note: "حركتان، مثل: قَالَ" },
+  { i: [6], light: "#09B000", dark: "#45C96F", name: "أخضر", rule: "غنّة وإخفاء", note: "حركتان: النون والميم المشددتان، والإخفاء، والإدغام بغنة، والإقلاب" },
+  { i: [7], light: "#3F48E6", dark: "#7B93FF", name: "أزرق غامق", rule: "تفخيم", note: "الراء المفخّمة" },
+  { i: [8], light: "#2FADFF", dark: "#55C8FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
+  { i: [1, 2, 15], light: "#A5A5A5", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، وهمزة الوصل، والحرف المدغم" },
+];
+const TJ_DARK = TAJWEED.flatMap((t) => t.i.map((i) => `${i} ${t.dark}`)).join(", ");
 const colourFamilies = new Set<string>();
 let paletteTimer = 0;
 function paletteCss() {
@@ -85,13 +109,14 @@ function paletteCss() {
     const fams = [...colourFamilies].map((f) => `"${f}"`).join(", ");
     el.textContent = `
 @font-palette-values --tj-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #1A2220, 13 #1A2220, 14 #1A2220; }
-@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3; }
+@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3, ${TJ_DARK}; }
 @font-palette-values --tj-err-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #C0392B, 13 #C0392B, 14 #C0392B; }
-@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C; }`;
+@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C, ${TJ_DARK}; }`;
   }, 30);
 }
 
 export async function downloadedPages(k: MushafKind): Promise<number> {
+  if (isBundled(k)) return 604;
   try { return (await (await caches.open(cacheName(k))).keys()).length; } catch { return 0; }
 }
 

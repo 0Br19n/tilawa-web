@@ -1,4 +1,5 @@
 import { prepareMicrophone, startMicrophone } from "@tilawa/core/web";
+import { Recorder } from "./rec";
 import type { Microphone } from "@tilawa/core/web";
 import type { CheckerEvent, EngineEvent, TilawaSession } from "@tilawa/core";
 import { ENGINE_BASE } from "./data";
@@ -58,13 +59,24 @@ export function autoTier(): "full" | "lite" {
   return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
 }
 export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }
-const wantedTier = () => (settings.tier === "auto" ? autoTier() : settings.tier);
+/** In the Android app the full model is not shipped: it is used once downloaded (the lite one until then). */
+export const fullShell = () => (window as unknown as { Shell?: { fullState?(): string; fullDownload?(): void; fullRemove?(): void } }).Shell?.fullState ? (window as unknown as { Shell: { fullState(): string; fullDownload(): void; fullRemove(): void } }).Shell : null;
+/** the Android app: its pages and the engine's files are served from the phone itself */
+export const inApp = () => !!(window as unknown as { Shell?: unknown }).Shell;
+/** what older versions of the app kept of the models in the browser's cache (a second copy of each): freed once */
+export function freeModelCache() {
+  if (!inApp() || typeof caches === "undefined") return;
+  try { if (localStorage.getItem("tasmee.modelCacheFreed")) return; } catch { return; }
+  caches.delete("tilawa-models").then(() => { try { localStorage.setItem("tasmee.modelCacheFreed", "1"); } catch {} }).catch(() => {});
+}
+export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullState() === "ready"; };
+const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
 
 let loadSeq = 0;
 function loadTier(tier: string, threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp() });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
@@ -81,7 +93,7 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
       // the choice changed while this was loading: whoever was waiting gets the model that was chosen last
       if (gen !== loadGen && loadP) return loadP;
       // "تلقائي" could not get the light model (never downloaded, and no connection now): the full one may be on the device
-      if ((e as { crash?: boolean }).crash || settings.tier !== "auto" || tier !== "lite") throw e;
+      if ((e as { crash?: boolean }).crash || settings.tier !== "auto" || tier !== "lite" || !fullReady()) throw e;
       got = await loadTier("full", threads);
     }
     if (gen !== loadGen && loadP) return loadP;
@@ -99,6 +111,10 @@ export type Passage = { surah: number; fromAyah: number; toAyah: number };
 export class Live {
   mic: Microphone | null = null;
   started = Date.now();
+  /** while the reciter's audio plays (تلقين): the engine hears silence, not the loudspeaker */
+  muted = false;
+  /** the take's recording, when recordings are kept */
+  rec: Recorder | null = null;
   maxLag = 0;
   private off: ((m: Msg) => void) | null = null;
   readonly sid = nextSid++;
@@ -120,10 +136,13 @@ export class Live {
       };
       listeners.add(this.off);
       // Capture stays on the UI thread (it needs the AudioContext); the PCM goes straight to the worker.
+      const self = this;
       const bridge = {
         state: "active",
-        pushAudio(pcm: Float32Array) {
+        pushAudio(pcm: Float32Array, rate?: number) {
+          self.rec?.push(pcm, rate);
           const copy = pcm.slice();
+          if (self.muted) copy.fill(0);
           worker.postMessage({ t: "audio", pcm: copy }, [copy.buffer]);
           return Promise.resolve([]);
         },

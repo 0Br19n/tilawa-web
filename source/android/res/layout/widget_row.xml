@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="46dp"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="8dp"
+    android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wrow_bg" android:layoutDirection="rtl">
+  <FrameLayout android:id="@+id/f" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="9dp" android:background="@drawable/wicon_bg" android:visibility="gone">
+    <ImageView android:id="@+id/i" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/wi_new" />
+  </FrameLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/t" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ECE5D3" android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" android:textDirection="rtl" android:textAlignment="viewStart" />
+    <TextView android:id="@+id/s" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#93A09B" android:textSize="11.5sp"
+        android:maxLines="1" android:ellipsize="end" android:textDirection="rtl" android:textAlignment="viewStart" />
+  </LinearLayout>
+  <TextView android:id="@+id/n" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+      android:textColor="#93A09B" android:textSize="12sp" android:maxLines="1" android:visibility="gone" />
+  <TextView android:id="@+id/x" android:layout_width="wrap_content" android:layout_height="30dp" android:gravity="center" android:layout_marginStart="8dp"
+      android:paddingStart="10dp" android:paddingEnd="10dp" android:background="@drawable/wpill_done" android:text="أتممت" android:textColor="#D6B36A"
+      android:textSize="12sp" android:maxLines="1" android:visibility="gone" />
+  <FrameLayout android:id="@+id/xb" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="6dp" android:background="@drawable/wcircle_line" android:visibility="gone">
+    <ImageView android:id="@+id/xi" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/wa_mark" />
+  </FrameLayout>
+  <TextView android:id="@+id/a" android:layout_width="wrap_content" android:layout_height="30dp" android:minWidth="56dp" android:gravity="center" android:layout_marginStart="6dp"
+      android:paddingStart="13dp" android:paddingEnd="13dp" android:background="@drawable/wpill" android:textColor="#14110A" android:textSize="12.5sp"
+      android:fontFamily="sans-serif-medium" android:maxLines="1" android:visibility="gone" />
+  <FrameLayout android:id="@+id/ab" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="6dp" android:background="@drawable/wcircle_gold" android:visibility="gone">
+    <ImageView android:id="@+id/ai" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center" android:src="@drawable/wa_play" />
+  </FrameLayout>
+  <FrameLayout android:id="@+id/c" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="6dp" android:background="@drawable/wcircle_gold" android:visibility="gone">
+    <ImageView android:id="@+id/ci" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center" android:src="@drawable/wa_check_dark" />
+  </FrameLayout>
+</LinearLayout>

@@ -20,7 +20,6 @@
   </button><button data-open="index" class="icon" aria-label="الفهرس"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button></span>
   <button id="where" class="where" aria-label="فتح الفهرس">
     <span id="w-surah">الفاتحة</span>
-    <small id="w-meta">صفحة ١</small>
   </button>
   <span class="tops">
     <button id="heat" class="icon" aria-pressed="false" aria-label="إظهار مواضع أخطائي"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6.5 16.5l9.8-9.8a2 2 0 0 1 2.8 2.8l-9.8 9.8-3.8 1z"/></svg></button>
@@ -33,6 +32,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <main id="pager" aria-label="المصحف"></main>
 
+<div id="cue" hidden></div>
 <div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span><button id="go-here" type="button">تابع من هنا</button></div>
 
 <section id="blind" hidden aria-live="polite">

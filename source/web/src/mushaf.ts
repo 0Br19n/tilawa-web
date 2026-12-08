@@ -1,4 +1,4 @@
-import { TOTAL_PAGES, arNum, ayahAt, isRubStart, isSajda, pageRange, surahs } from "./data";
+import { TOTAL_PAGES, arNum, ayahAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahs } from "./data";
 import { settings } from "./store";
 import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 
@@ -10,6 +10,17 @@ export const wkey = (s: number, a: number, w: number) => `${s}:${a}:${w}`;
 type Listener = (p: number) => void;
 
 /** Horizontal, RTL, scroll-snapped pager over the 604 pages; pages render lazily near the viewport. */
+/** the page's corners: its juz and hizb on one side, its number on the other; each opens a strip to move by it */
+export const RUB_AR = ["", "¼", "½", "¾"];
+function pageFoot(p: number) {
+  const [from] = pageRange(p), r = rubOf(from), q = (r - 1) % 4;
+  return `<footer class="pg-foot"><span class="pf-side"><button data-scrub="juz">الجزء ${arNum(juzOf(from))}</button><button data-scrub="rub">${q ? `${RUB_AR[q]} ` : ""}الحزب ${arNum(Math.ceil(r / 4))}</button></span><button class="pf-num" data-scrub="page">${arNum(p)}</button></footer>`;
+}
+const BASMALA = ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَـٰنِ", "ٱلرَّحِيمِ"].map(madinaText).join(" ");
+/** a surah's heading: its name in a plain framed band, where it was revealed and its ayahs either side */
+const surahBand = (sm: { name: string; mk: boolean; n: number }, cls: string) =>
+  `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${arNum(sm.n)} آية</span></div>`;
+
 export class Mushaf {
   readonly el: HTMLElement;
   private slides: HTMLElement[] = [];
@@ -25,6 +36,7 @@ export class Mushaf {
   private curWord: string | null = null;
   private playingAyah: number | null = null;
   private flashAyah: number | null = null;
+  private part = new Set<string>(); // the words to recite now, coloured
   private segEnd: string | null = null; // last word of today's half page (ورد الحفظ)
   onWordTap: (s: number, a: number, w: number) => void = () => {};
   /** a word held down (about half a second) */
@@ -36,6 +48,8 @@ export class Mushaf {
   private layout: Layout | null = null;
   private alias = new Map<string, string>(); // second word of a merged glyph → the glyph's key
   onMissingFont: (p: number) => void = () => {};
+  /** a corner of the page was tapped: move by pages, juz or quarters */
+  onScrub: (by: "page" | "juz" | "rub") => void = () => {};
 
   constructor(host: HTMLElement) {
     this.el = host;
@@ -84,6 +98,8 @@ export class Mushaf {
     host.addEventListener("contextmenu", (e) => e.preventDefault()); // (the phone's own menu on a long press)
     host.addEventListener("click", (e) => {
       if (longDone) { longDone = false; return; }
+      const sc = (e.target as HTMLElement).closest<HTMLElement>("[data-scrub]");
+      if (sc) return this.onScrub(sc.dataset.scrub as "page" | "juz" | "rub");
       const w = (e.target as HTMLElement).closest<HTMLElement>(".w, .am, .qe");
       if (!w) return this.onBlankTap();
       const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
@@ -152,7 +168,7 @@ export class Mushaf {
   /** switch between our mushaf and a printed one */
   setKind(kind: MushafKind, layout: Layout | null) {
     this.kind = kind;
-    this.layout = kind === "app" ? null : layout;
+    this.layout = layout; // (our own mushaf draws its words with the printed pages' glyphs too)
     document.body.classList.toggle("printed", kind !== "app");
     document.body.dataset.mushaf = kind;
     this.rerenderAll();
@@ -171,6 +187,7 @@ export class Mushaf {
     if (m) c += " m " + m;
     if (k === this.curWord || (k2 && k2 === this.curWord)) c += " cur";
     if (k === this.segEnd || (k2 && k2 === this.segEnd)) c += " seg-end";
+    if (this.part.has(k) || (k2 && this.part.has(k2))) c += " in-part";
     return c;
   }
 
@@ -185,8 +202,8 @@ export class Mushaf {
     for (const line of lines) {
       if (typeof line === "string") {
         out.push(line === "b"
-          ? `<div class="ql qb">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</div>`
-          : `<div class="ql qh"><span>سورة ${surahs[Number(line.slice(1)) - 1].name}</span></div>`);
+          ? `<div class="ql qb">${BASMALA}</div>`
+          : surahBand(surahs[Number(line.slice(1)) - 1], "ql qh"));
         continue;
       }
       out.push(`<div class="ql">`);
@@ -209,7 +226,7 @@ export class Mushaf {
       out.push(`</div>`);
     }
     if (id !== to + 1) console.warn("mushaf layout out of step on page", p, id, to);
-    out.push(`</div><div class="qpc-msg">جارٍ تحميل الصفحة…</div></div><footer class="pg-foot">${arNum(p)}</footer></div>`);
+    out.push(`</div><div class="qpc-msg">جارٍ تحميل الصفحة…</div></div>${pageFoot(p)}</div>`);
     slide.innerHTML = out.join("");
     this.rendered.add(p);
     const kind = this.kind;
@@ -264,30 +281,77 @@ export class Mushaf {
     const slide = this.slides[p - 1];
     const [from, to] = pageRange(p);
     const out: string[] = [];
-    out.push(`<div class="page${p <= 2 ? " opening" : ""}"><div class="pg-body"><div class="txt">`);
+    // the words as the Madina mushaf writes them (its own page font), when that page's font is on the phone or
+    // can be fetched; else the same words in the Complex's plain Hafs font
+    const g = this.layout && !this.plainPages.has(p) ? this.pageGlyphs(p) : null;
+    const txt = g ? `<div class="txt" style="font-family:'${family("madina", p)}'">` : `<div class="txt">`;
+    out.push(`<div class="page${p <= 2 ? " opening" : ""}${g ? " gl" : ""}"><div class="pg-body">${txt}`);
     for (let id = from; id <= to; id++) {
       const ay = ayahAt(id);
       if (ay.a === 1) {
         const sm = surahs[ay.s - 1];
-        out.push(`</div><div class="sh"><span class="sh-name">سورة ${sm.name}</span><span class="sh-meta">${sm.mk ? "مكية" : "مدنية"} · ${arNum(sm.n)} آية</span></div>`);
-        if (ay.s !== 1 && ay.s !== 9) out.push(`<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</div>`);
-        out.push(`<div class="txt">`);
+        out.push(`</div>${surahBand(sm, "sh")}`);
+        if (ay.s !== 1 && ay.s !== 9) out.push(`<div class="basmala">${BASMALA}</div>`);
+        out.push(txt);
       }
       if (isRubStart(id) && ay.a !== 1) out.push(`<span class="rub" title="ربع حزب">۞</span> `);
       const cls = ["ay"];
       if (id === this.playingAyah) cls.push("playing");
       if (id === this.flashAyah) cls.push("flash");
       out.push(`<span class="${cls.join(" ")}" data-id="${id}">`);
+      const m = g ? MERGED[`${ay.s}:${ay.a}`] : 0;
       ay.w.forEach((w, i) => {
         const k = wkey(ay.s, ay.a, i + 1);
-        out.push(`<span class="${this.wordClass(k)}" data-k="${k}">${w}</span> `);
+        if (!g) { this.alias.delete(k); out.push(`<span class="${this.wordClass(k)}" data-k="${k}">${w}</span> `); return; }
+        if (m && i + 1 === m + 1) return; // written with the word before it, as one glyph
+        const k2 = m && i + 1 === m ? wkey(ay.s, ay.a, m + 1) : undefined;
+        if (k2) this.alias.set(k2, k);
+        out.push(`<span class="${this.wordClass(k, k2)}" data-k="${k}">${g.words.get(k) ?? w}</span> `);
       });
-      out.push(`<span class="am${`${ay.s}:${ay.a}:0` === this.segEnd ? " seg-end" : ""}" data-k="${ay.s}:${ay.a}:0"><span>${arNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
+      const end = g?.ends.get(id);
+      const seg = `${ay.s}:${ay.a}:0` === this.segEnd ? " seg-end" : "";
+      out.push(end
+        ? `<span class="qe${seg}" data-k="${ay.s}:${ay.a}:0">${end}</span></span> `
+        : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${arNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
     }
-    out.push(`</div></div><footer class="pg-foot">${arNum(p)}</footer></div>`);
-    slide.innerHTML = out.join("").replace(/<div class="txt"><\/div>/g, "");
+    out.push(`</div></div>${pageFoot(p)}</div>`);
+    slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
     this.rendered.add(p);
     this.fit(p);
+    if (!g) return;
+    // shown once the page's font is there; if it cannot be had (never downloaded, no internet), in the plain font
+    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.rendered.delete(p); this.render(p); } };
+    const late = setTimeout(plain, 4000);
+    pageFont("madina", p).then(() => {
+      clearTimeout(late);
+      if (this.kind !== "app" || !this.rendered.has(p)) return;
+      if (this.plainPages.delete(p)) { this.rendered.delete(p); return this.render(p); } // it came after all
+      slide.querySelector(".page")?.classList.add("ready");
+      this.fit(p);
+    }).catch(() => { clearTimeout(late); plain(); });
+  }
+
+  /** pages drawn in the plain font because their Madina font could not be had */
+  private plainPages = new Set<number>();
+  /** the printed page's glyph for each word of page p, and for each ayah's end */
+  private pageGlyphs(p: number): { words: Map<string, string>; ends: Map<number, string> } | null {
+    const lines = this.layout!.pages[p - 1];
+    const [from, to] = pageRange(p);
+    const words = new Map<string, string>(), ends = new Map<number, string>();
+    let id = from, pos = 1;
+    const count = (x: number) => { const a = ayahAt(x); return a.w.length - (MERGED[`${a.s}:${a.a}`] ? 1 : 0); };
+    for (const line of lines) {
+      if (typeof line === "string") continue;
+      for (const code of line) {
+        if (id > to) return null;
+        const ay = ayahAt(id);
+        if (pos > count(id)) { ends.set(id, code); id++; pos = 1; continue; }
+        const m = MERGED[`${ay.s}:${ay.a}`];
+        words.set(wkey(ay.s, ay.a, m && pos > m ? pos + 1 : pos), code);
+        pos++;
+      }
+    }
+    return id === to + 1 ? { words, ends } : null; // (out of step: the plain font)
   }
 
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
@@ -311,7 +375,7 @@ export class Mushaf {
   }
 
   private q(k: string) {
-    if (this.kind !== "app") k = this.alias.get(k) ?? k;
+    k = this.alias.get(k) ?? k;
     return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
   }
 
@@ -341,9 +405,19 @@ export class Mushaf {
     for (const k of keys) { this.said.delete(k); this.hints.delete(k); this.q(k)?.classList.remove("said", "hint"); }
   }
 
+  /** the part of the page to recite now (a half page, or a part being learnt): its words are coloured, the rest dimmed */
+  setPart(keys: string[] | null) {
+    const next = new Set(keys ?? []);
+    if (next.size === this.part.size && [...next].every((k) => this.part.has(k))) return;
+    this.part = next;
+    const shown = new Set([...next].map((k) => this.alias.get(k) || k));
+    document.body.classList.toggle("has-part", next.size > 0);
+    this.el.querySelectorAll<HTMLElement>(".w[data-k]").forEach((e) => e.classList.toggle("in-part", shown.has(e.dataset.k!)));
+  }
+
   setSegEnd(k: string | null) {
     if (k === this.segEnd) return;
-    const el = (x: string) => this.el.querySelector<HTMLElement>(`[data-k="${(this.kind !== "app" && this.alias.get(x)) || x}"]`);
+    const el = (x: string) => this.el.querySelector<HTMLElement>(`[data-k="${this.alias.get(x) || x}"]`);
     if (this.segEnd) el(this.segEnd)?.classList.remove("seg-end");
     this.segEnd = k;
     if (k) el(k)?.classList.add("seg-end");
@@ -363,6 +437,8 @@ export class Mushaf {
   }
 
   clearSession() {
+    const kinds = new Set(this.marks.values()); // (whatever kind of mistake was marked, its colour goes too)
+    this.el.querySelectorAll(".m").forEach((e) => kinds.forEach((c) => e.classList.remove(c)));
     this.said.clear();
     this.hints.clear();
     this.owed.clear();

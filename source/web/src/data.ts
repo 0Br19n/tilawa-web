@@ -31,7 +31,24 @@ export async function loadData(): Promise<Ref> {
   if (ref) return ref;
   const r = await fetch(ENGINE_BASE + "reference/ref-v3.json"); // same words as the engine's reference
   ref = await r.json();
+  // shown in the King Fahd Complex's Hafs font (the Madina mushaf's): its marks are encoded as that font expects
+  for (const a of ref.ayahs) a.w = a.w.map(madinaText);
   return ref;
+}
+
+/**
+ * The engine's text (Tanzil's encoding) in the King Fahd Complex's: there the plain sukun is the head of khah
+ * (U+06E1) and the round one marks a letter not read (U+0652, Tanzil's U+06DF); the dagger alef sits on the letter
+ * itself, with no tatweel; and the two rare marks Tanzil has are those the Complex's own text uses.
+ * Only what is shown changes: words are matched by their place, never by their letters.
+ */
+export function madinaText(w: string): string {
+  return w
+    .replace(/\u0652/g, "\u06E1")
+    .replace(/\u06DF/g, "\u0652")
+    .replace(/\u0640(?=[\u064B-\u0652\u06E1]*\u0670)/g, "")
+    .replace(/\u06EB/g, "\u06EC")
+    .replace(/\u06E3/g, "\u06DC");
 }
 
 /** 1-based ayah id from (surah, ayah) */
@@ -52,6 +69,9 @@ export const rubOf = (id: number) => bsearch(rubStart, id);
 export const isSajda = (id: number) => sajda.has(id);
 export const isRubStart = (id: number) => rubStart.includes(id);
 export const juzFirstPage = (j: number) => pageOf(juzStart[j - 1]);
+export const rubFirstPage = (r: number) => pageOf(rubStart[r - 1]);
+/** the ayah a quarter of a hizb begins with */
+export const rubFirstAyah = (r: number) => rubStart[r - 1];
 export const surahFirstPage = (s: number) => pageOf(surahs[s - 1].first);
 
 export function pageRange(p: number): [number, number] {

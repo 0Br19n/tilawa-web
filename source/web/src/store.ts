@@ -13,14 +13,21 @@ export interface Settings {
   goal: number; // minutes per day
   follow: boolean; // turn pages automatically
   jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
-  showMistakes: boolean; // off: follow quietly (e.g. qiyam al-layl)
+  showMistakes: boolean; // (older versions: off = follow quietly; now `plain`)
+  autoBackup: boolean; // a backup file written once a week (Android)
+  recordTakes: boolean; // each take's audio kept on the device, to share
+  plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
   tafsir: string; // last tafsir tab
   hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
   autoHint: number; // seconds of silence before prompting on its own (0 = off)
   heat: boolean; // show past mistakes on the pages, darker the more often
   showSummary: boolean; // show the result sheet after each recitation
   mushaf: "app" | "madina" | "tajweed"; // which mushaf is drawn
+  /** the home-screen widget's look (Android) */
+  widget: WidgetLook;
 }
+export interface WidgetLook { theme: "app" | "dark" | "light"; accent: "g" | "e" | "b" | "r" | "s"; alpha: 100 | 70 | 40; round: boolean; btn: "auto" | "icons" | "words"; done: boolean }
+export const WIDGET_DEFAULT: WidgetLook = { theme: "app", accent: "g", alpha: 100, round: true, btn: "auto", done: true };
 export interface Mistake { cls: string; s: number; a: number; w: number; text: string }
 export interface SessionRec {
   id: string;
@@ -29,12 +36,24 @@ export interface SessionRec {
   mode: "free";
   ayahs: number[]; // ayah ids recited
   mistakes: Mistake[];
+  /** what the take was (absent in records from before it was kept) */
+  kind?: TakeKind;
+  /** times «افتح عليّ» was used */
+  hints?: number;
+  /** pages read to their end for a wird (repetitions and review) */
+  passes?: number;
+}
+export type TakeKind = "tasmee" | "read" | "hifz" | "thabit" | "quiz";
+/** a record taken out of the history (its mistakes stay in the colours of the words) */
+export function deleteSession(id: string) {
+  // (its recording, if any, stays until the oldest are cleared: «تراجع» can bring the take back with it)
+  state.sessions = state.sessions.filter((s) => s.id !== id);
 }
 
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
-  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true,
-};
+  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
+ recordTakes: false, widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -62,13 +81,24 @@ function cleanSettings(v: unknown): Settings {
   s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
-  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  // «إظهار الأخطاء» turned off in an older version was the quiet reading: it is «قراءة فقط» now
+  if (!s.showMistakes) { s.plain = true; s.showMistakes = true; }
+  {
+    const w = (s.widget && typeof s.widget === "object" ? s.widget : {}) as Partial<WidgetLook>;
+    s.widget = { theme: one(w.theme, ["app", "dark", "light"] as const, "app"), accent: one(w.accent, ["g", "e", "b", "r", "s"] as const, "g"), alpha: one(w.alpha, [100, 70, 40] as const, 100),
+      round: w.round !== false, btn: one(w.btn, ["auto", "icons", "words"] as const, "auto"), done: w.done !== false };
+  }
   if (typeof s.reciter !== "string" || !s.reciter) s.reciter = DEFAULTS.reciter;
   if (typeof s.tafsir !== "string" || !s.tafsir) s.tafsir = DEFAULTS.tafsir;
   return s;
 }
 export const settings: Settings = cleanSettings(saved);
-export const saveSettings = () => put("settings", settings);
+/** The view a recital from memory forces while it lasts (the mushaf hidden) is never what gets saved: whatever
+ *  saves the settings meanwhile writes the reciter's own choice. */
+let held: Pick<Settings, "veil" | "blind"> | null = null;
+export const holdVeil = (v: Pick<Settings, "veil" | "blind"> | null) => { held = v; };
+export const saveSettings = () => put("settings", held ? { ...settings, ...held } : settings);
 // v4 (ليل) opens dark once, even for people who had the old default saved
 if (!get<boolean>("v4", false)) { settings.theme = "dark"; saveSettings(); put("v4", true); }
 
@@ -189,18 +219,27 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "wscore", "reminders"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
   // (a value that cannot be read is left out: the rest of the backup is still worth having)
   for (const k of BACKUP_KEYS) { const v = localStorage.getItem("tasmee." + k); if (v != null) try { data[k] = JSON.parse(v); } catch {} }
   return JSON.stringify({ app: "tasmee", v: 1, at: new Date().toISOString(), data });
 }
+/** a backup file looked at before it is restored: when it was made and what is in it (null: not one of ours) */
+export function backupInfo(text: string): { at: string; pages: number; takes: number } | null {
+  try {
+    const o = JSON.parse(text);
+    if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return null;
+    const h = o.data.hifz, ss = o.data.sessions;
+    return { at: typeof o.at === "string" ? o.at : "", pages: isObj(h) && Array.isArray(h.memorized) ? h.memorized.length : 0, takes: Array.isArray(ss) ? ss.length : 0 };
+  } catch { return null; }
+}
 export function restoreJson(text: string): boolean {
   const o = JSON.parse(text);
   if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return false;
   const d = o.data;
-  const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "wscore"];
+  const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "thabit", "wscore", "similar"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
   for (const k of BACKUP_KEYS) {
     if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
