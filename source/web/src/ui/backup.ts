@@ -1,0 +1,73 @@
+// Backups: weekly automatic, saving and opening a file.
+import { shell } from "./widget";
+import { settings, backupJson, backupInfo, restoreJson } from "../store";
+import { fmtWhen } from "./history";
+import { toast, ask, $ } from "./common";
+import { pagesN } from "../hifz";
+import { plural } from "./shared";
+import { indexSheet, searchSheet } from "./index";
+import { hifzHub } from "./hub";
+import { settingsSheet } from "./settings";
+
+// ---------- backup ----------
+/** the weekly backup (Android): written quietly, once a week, over the last one */
+export const AB_KEY = "tasmee.autobk";
+export function autoBackup(force = false) {
+  const sh = shell();
+  if (!settings.autoBackup || !sh?.autoBackup) return;
+  let last: { t: number; where: string } | null = null;
+  try { last = JSON.parse(localStorage.getItem(AB_KEY) ?? "null"); } catch {}
+  if (!force && last && Date.now() - last.t < 7 * 86400000) return;
+  const where = sh.autoBackup(backupJson());
+  if (where) localStorage.setItem(AB_KEY, JSON.stringify({ t: Date.now(), where }));
+}
+export function autoBackupNote() {
+  if (!shell()?.autoBackup) return "في تطبيق أندرويد";
+  let last: { t: number; where: string } | null = null;
+  try { last = JSON.parse(localStorage.getItem(AB_KEY) ?? "null"); } catch {}
+  if (!settings.autoBackup) return "موقوفة";
+  return last ? `آخر نسخة ${fmtWhen(last.t, { day: "numeric", month: "long" })}، في مجلد التنزيلات «Tilawa»` : "تُحفظ في مجلد التنزيلات «Tilawa»";
+}
+export function saveBackup() {
+  const d = new Date();
+  const name = `tilawa-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`;
+  const json = backupJson();
+  const sh = shell();
+  if (sh?.saveBackup) return sh.saveBackup(name, json);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+export function openBackup() {
+  const sh = shell();
+  if (sh?.openBackup) return sh.openBackup();
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "application/json,.json";
+  inp.onchange = async () => { const f = inp.files?.[0]; if (f) onBackupFile(await f.text()); };
+  inp.click();
+}
+export async function onBackupFile(text: string) {
+  const info = backupInfo(text);
+  if (!info) return toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
+  const when = info.at && !Number.isNaN(Date.parse(info.at)) ? fmtWhen(Date.parse(info.at), { day: "numeric", month: "long", year: "numeric" }) : "";
+  if (!(await ask("استرجاع النسخة", `${when ? `نسخة بتاريخ <strong>${when}</strong>: ` : "في النسخة: "}${info.pages ? `محفوظ ${pagesN(info.pages)}` : "بلا محفوظ"}، ${info.takes ? `وسجل فيه ${plural(info.takes, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}` : "وبلا سجل تلاوات"}. <strong>يُستبدل بها كل ما في التطبيق الآن</strong> (الأوراد والمحفوظ والسجل والإعدادات)، ولا يمكن التراجع.`, "استرجع النسخة", { danger: true }))) return;
+  try {
+    if (!restoreJson(text)) return toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
+  } catch { return toast("تعذّرت قراءة الملف", "err", 3500); }
+  toast("استُرجعت النسخة، يُعاد فتح التطبيق…");
+  setTimeout(() => location.reload(), 900);
+}
+export const w0 = window as unknown as { onBackupFile: (t: string) => void; onBackupSaved: (ok: boolean) => void };
+
+/** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
+export function init() {
+  w0.onBackupFile = onBackupFile;
+  w0.onBackupSaved = (ok) => toast(ok ? "حُفظت النسخة الاحتياطية" : "لم تُحفظ النسخة", ok ? "" : "err");
+  document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.open;
+    if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "hifzhub") hifzHub(); else settingsSheet();
+  }));
+  $("where").onclick = () => indexSheet();
+  $("search-top").onclick = () => searchSheet();
+}
