@@ -96,7 +96,7 @@ export function settingsSheet() {
     <div class="set"><span>زر «أتممت» في الودجت<small>يحسب القسم منتهياً بلا قراءة، بعد تأكيد</small></span><div class="seg" data-wl="done">${[["1", "يظهر"], ["0", "مخفي"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div></details>` : ""}
 
     <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات الكاملة</button></div>
-    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ برواية حفص، ولا يحكم على أحكام التجويد. محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
+    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ برواية حفص، وأخطاء النطق والتجويد إن فعّلت فحصها. محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
     <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {

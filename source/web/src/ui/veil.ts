@@ -1,6 +1,6 @@
 // Hiding the page (إخفاء / بلا مصحف), the heat of mistakes on it, and الفتح (revealing the next word or ayah).
 import { settings, state, saveSettings } from "../store";
-import { $, esc, S, toast } from "./common";
+import { $, ask, esc, S, toast } from "./common";
 import { mushaf } from "./app";
 import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf, itemAt } from "../data";
 import { hidePlace } from "./exam";
@@ -53,10 +53,12 @@ export function blindRender() {
 }
 export function syncHeat() {
   document.body.classList.toggle("show-heat", settings.heat);
-  $("heat").setAttribute("aria-pressed", String(settings.heat));
-  // (the button's label is «الأخطاء السابقة»: «الأخطاء» alone read as counting mistakes, not showing the old ones)
-  $("heat").setAttribute("aria-label", settings.heat ? "إخفاء الأخطاء السابقة" : "إظهار الأخطاء السابقة");
   mushaf.setHeat(settings.heat ? state.wscore ?? {} : {});
+}
+/** زر «التجويد» in the bar below: فحص النطق والتجويد on or off (the engine is told at the start of each take) */
+export function syncPron() {
+  $("pron").setAttribute("aria-pressed", String(settings.pron));
+  $("pron").setAttribute("aria-label", settings.pron ? "إيقاف كشف أخطاء التجويد" : "كشف أخطاء التجويد");
 }
 export function syncHint() {
   const h = document.getElementById("hint");
@@ -108,10 +110,15 @@ export function init() {
     const [s, a, n] = unkey(w.dataset.k!);
     mushaf.onWordTap(s, a, n);
   });
-  $("heat").onclick = () => {
-    settings.heat = !settings.heat; saveSettings(); syncHeat();
-    const n = Object.keys(state.wscore ?? {}).length;
-    if (settings.heat && !n) toast("لا أخطاء سابقة لتظهر بعد", "", 2400); // (otherwise the page itself shows it)
+  syncPron();
+  $("pron").onclick = async () => {
+    // the first time: what it checks, and that it is still being tuned
+    if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
+      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "مع أخطاء الحفظ، يكشف أخطاء مخارج الحروف والحركات والشدّة والغنّة والقلقلة والتفخيم. لا يفحص المدّ بعد، وقد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
+      localStorage.setItem("tasmee.pronAsked", "1");
+    }
+    settings.pron = !settings.pron; saveSettings(); syncPron();
+    if (live) toast(settings.pron ? "يبدأ فحص التجويد من التلاوة التالية" : "يتوقف فحص التجويد من التلاوة التالية", "", 2400);
   };
   $("hint").onclick = () => giveHint();
   // automatic الفتح after a stretch of silence

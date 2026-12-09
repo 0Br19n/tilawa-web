@@ -9,11 +9,11 @@ rm -rf /home/claude/app/web2 /home/claude/app/android
 cp -r "$REPO/source/web" /home/claude/app/web2
 cp -r "$REPO/source/android" /home/claude/app/android
 sed -i 's#\.\./web/dist#../web2/dist#g' /home/claude/app/android/build.sh
-# 2) ملفات المحرك (نماذج Tilawa v2) غير محفوظة في المستودع: تُنزَّل من tilawa.dev كما يسمّيها manifest
-V2=/home/claude/app/web2/public/v2; mkdir -p "$V2"
-curl -sfL -o "$V2/manifest.json" https://tilawa.dev/v2/manifest.json
-for f in $(python3 -c "import json;print(' '.join(x['path'] for x in json.load(open('$V2/manifest.json'))['files']))"); do
-  mkdir -p "$V2/$(dirname "$f")"; [ -s "$V2/$f" ] || curl -sfL -o "$V2/$f" "https://tilawa.dev/v2/$f"; done
+# 2) ملفات المحرك (نماذج Tilawa v3) غير محفوظة في المستودع: تُنزَّل من tilawa.dev كما يسمّيها manifest
+V3=/home/claude/app/web2/public/v3; mkdir -p "$V3"
+curl -sfL -o "$V3/manifest.json" https://tilawa.dev/v3/manifest.json
+for f in $(python3 -c "import json;print(' '.join(x['path'] for x in json.load(open('$V3/manifest.json'))['files']))"); do
+  mkdir -p "$V3/$(dirname "$f")"; [ -s "$V3/$f" ] || curl -sfL -o "$V3/$f" "https://tilawa.dev/v3/$f"; done
 # 3) الاعتماديات والبناء
 (cd /home/claude/app/web2 && npm install --no-audit --no-fund && npm run build)
 # 4) أدوات أندرويد (بلا Gradle)

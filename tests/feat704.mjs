@@ -5,10 +5,11 @@ const p = await (await b.newContext({ viewport: { width: 360, height: 780 }, dev
 const errs = []; p.on("pageerror", (e) => errs.push(e.message));
 await p.addInitScript(() => { window.Shell = { night: () => true, theme() {}, setReminders() {}, takeOpen: () => "", takeDone: () => "" }; if (sessionStorage.x) return; sessionStorage.x = 1; localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.askedMadina", "1"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.page", "3"); localStorage.setItem("tasmee.wscore", JSON.stringify({ "2:7:3": 2 })); });
 await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2600);
-ok(!(await p.$('[data-open="features"]')) && (await p.$$("#dock .dk")).length === 4 && /الأخطاء/.test(await p.textContent("#dock #heat")), "the dock: الأوراد · إخفاء · [mic] · الأخطاء · الإعدادات");
-await p.click("#heat"); await p.waitForTimeout(400);
-ok(await p.evaluate(() => document.body.classList.contains("show-heat") && document.getElementById("heat").getAttribute("aria-pressed") === "true"), "«الأخطاء» in the dock shows the places of past mistakes");
-await p.screenshot({ path: "/tmp/f1.png" }); await p.click("#heat");
+ok(!(await p.$('[data-open="features"]')) && (await p.$$("#dock .dk")).length === 4 && /التجويد/.test(await p.textContent("#dock #pron")), "the dock: الأوراد · إخفاء · [mic] · التجويد · الإعدادات (7.10)");
+ok(!(await p.evaluate(() => document.body.classList.contains("show-heat"))), "past mistakes are not shown at first (7.10)");
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="review"]'); await p.waitForTimeout(800); await p.click("#rv-heat"); await p.waitForTimeout(400);
+ok(await p.evaluate(() => document.body.classList.contains("show-heat") && document.getElementById("rv-heat").getAttribute("aria-checked") === "true"), "the switch in أخطائي shows the places of past mistakes");
+await p.screenshot({ path: "/tmp/f1.png" }); await p.click("#rv-heat"); await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(300);
 await p.click('[data-open="settings"]'); await p.waitForTimeout(400);
 ok(!(await p.$("#sheet-body #rec")) && !/الاستماع للقارئ/.test(await p.textContent("#sheet-body")), "settings: no listening group any more");
 await p.screenshot({ path: "/tmp/f2.png" });

@@ -134,9 +134,7 @@ body.live #w-meta { visibility: hidden; }
   border-radius: 26px; z-index: 7; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.22); }
 .dk { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; color: var(--soft); border-radius: 20px; }
 .dk span { font-size: 12px; line-height: 1; white-space: nowrap; }
-/* «الأخطاء السابقة» is two words on two lines: the icons stay level because every button starts from the top */
 #dock .dk { justify-content: flex-start; padding-top: 13px; }
-#heat span { white-space: normal; width: min-content; text-align: center; line-height: 1.15; }
 .dk svg { width: 23px; height: 23px; }
 .dk:active { color: var(--gilt); }
 .mic { width: 86px; height: 86px; margin-top: -34px; justify-self: center; border-radius: 29px; background: var(--gilt-fill); color: var(--mic-ink); position: relative;
@@ -343,7 +341,7 @@ input.time, button.time { font: inherit; font-size: 14px; padding: 6px 8px; bord
 #hint:active { transform: scale(.96); }
 
 /* مواضع الأخطاء السابقة: the more often a word was missed, the deeper the red; it fades as it is read correctly */
-#heat[aria-pressed="true"] { color: var(--carmine); background: color-mix(in srgb, var(--carmine) 14%, transparent); }
+#pron[aria-pressed="true"] { color: var(--gilt); background: color-mix(in srgb, var(--gilt) 14%, transparent); }
 body.show-heat .w.h1 { --hc: color-mix(in srgb, #E2483C 14%, transparent); background: linear-gradient(transparent 14%, var(--hc) 14%, var(--hc) 90%, transparent 90%); }
 body.show-heat .w.h2 { --hc: color-mix(in srgb, #D63A2F 26%, transparent); background: linear-gradient(transparent 14%, var(--hc) 14%, var(--hc) 90%, transparent 90%); }
 body.show-heat .w.h3 { --hc: color-mix(in srgb, #C02A20 40%, transparent); background: linear-gradient(transparent 14%, var(--hc) 14%, var(--hc) 90%, transparent 90%); }

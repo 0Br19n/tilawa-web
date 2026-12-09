@@ -17,6 +17,7 @@ export interface Settings {
   autoBackup: boolean; // a backup file written once a week (Android)
   digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
+  pron: boolean; // فحص النطق والتجويد: the engine also judges makharij, harakat, shadda, madd and tajweed
   plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
   tafsir: string; // last tafsir tab
   hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
@@ -54,7 +55,7 @@ export function deleteSession(id: string) {
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
   tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
+ recordTakes: false, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -99,7 +100,7 @@ function cleanSettings(v: unknown): Settings {
   s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
-  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
   // «إظهار الأخطاء» turned off in an older version was the quiet reading: it is «قراءة فقط» now
   if (!s.showMistakes) { s.plain = true; s.showMistakes = true; }
   {

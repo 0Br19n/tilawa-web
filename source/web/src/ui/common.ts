@@ -74,6 +74,7 @@ export const CLASS_AR: Record<string, string> = {
   short_vowel: "خطأ في الحركة", missing_shadda: "ترك الشدّة", madd_natural: "خطأ في المدّ",
   consonant_h_ha: "الهاء والحاء", consonant_ain_hamza: "العين والهمزة", consonant_sad_sin: "الصاد والسين", consonant_dad_dal: "الضاد والدال",
   consonant_ta_ta: "الطاء والتاء", consonant_qaf_kaf: "القاف والكاف", consonant_dhal_zay: "الذال والزاي", consonant_tha_sin: "الثاء والسين",
+  tafkheem: "التفخيم", ghunna: "الغنّة", qalqalah: "القلقلة",
 };
 export const I = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 export const ICON = {

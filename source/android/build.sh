@@ -6,7 +6,7 @@ BT=$SDK/android-15
 JAR=$SDK/android-35/android.jar
 rm -rf build && mkdir -p build/classes build/dex assets
 # the Madina mushaf's fonts and the full listening model are downloaded in the app when wanted, not shipped in it
-rm -rf assets/www && cp -r ../web/dist assets/www && rm -f assets/www/v1/manifest.json && rm -rf assets/www/v2/models/tilawa-v2-full-c16-l128-int8
+rm -rf assets/www && cp -r ../web/dist assets/www && rm -f assets/www/v1/manifest.json && rm -rf assets/www/v3/models/tilawa-v3-full-c16-l256-int8
 
 $BT/aapt2 compile --dir res -o build/res.zip
 $BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \

@@ -1,6 +1,6 @@
 // السجل والأخطاء: past takes, the weekly report, sharing a take, and the mistakes to review.
 import { pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
-import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec } from "../store";
+import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, saveSettings } from "../store";
 import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
 import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask } from "./common";
@@ -10,6 +10,7 @@ import { shell } from "./widget";
 import { wkey, unkey } from "../mushaf";
 import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
 import { mushaf } from "./app";
+import { syncHeat } from "./veil";
 export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني" };
 /** السجل: every take, newest first, by day: what was read, for how long, and its mistakes */
 export function historyView(shown = 40, open: string | null = null): HTMLElement {
@@ -153,7 +154,13 @@ export function reviewView(tab: "weak" | "today" | "similar" = "weak") {
        <ul class="list">${st.weak.map(({ m, n }) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""} · ${timesN(n)}</small></button><button class="dl-btn" data-forget="${m.s}:${m.a}:${m.w}" aria-label="مسح هذا الخطأ">${ICON.x}</button></div></li>`).join("")}</ul>
        <div class="btns"><button class="btn wide" id="forget-all" style="color:var(--carmine)">مسح كل الأخطاء</button></div>`
     : `<p class="empty">لا أخطاء للمراجعة. تظهر هنا الكلمات التي تتكرر أخطاؤك فيها بعد جلسات التلاوة.</p>`;
-  const body = openSheet("أخطائي", seg + rows, { back: hifzHub });
+  // the past mistakes coloured on the pages: off unless turned on here
+  const heatRow = `<div class="set"><span>إظهار الأخطاء السابقة على المصحف<small>تتلوّن الكلمات التي أخطأت فيها، وتغمق كلما تكرر الخطأ</small></span><button class="sw ${settings.heat ? "on" : ""}" id="rv-heat" role="switch" aria-checked="${settings.heat}"></button></div>`;
+  const body = openSheet("أخطائي", heatRow + seg + rows, { back: hifzHub });
+  $("rv-heat").onclick = () => {
+    settings.heat = !settings.heat; saveSettings(); syncHeat();
+    $("rv-heat").classList.toggle("on", settings.heat); $("rv-heat").setAttribute("aria-checked", String(settings.heat));
+  };
   body.querySelectorAll<HTMLElement>("#rv-tab button").forEach((b) => (b.onclick = () => reviewView(b.dataset.v as "weak" | "today" | "similar")));
   body.querySelectorAll<HTMLElement>("[data-unsim]").forEach((b) => (b.onclick = () => {
     const all = loadSimilar(), k = b.dataset.unsim!, was = all[k];

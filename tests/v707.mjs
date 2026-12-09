@@ -13,13 +13,13 @@ await p.addInitScript((scheme) => {
 }, scheme);
 await p.goto("http://127.0.0.1:8766/", { waitUntil: "load" }); await p.waitForTimeout(3000);
 // dock label
-ok((await p.textContent("#heat span")) === "الأخطاء السابقة", scheme + " dock says الأخطاء السابقة");
+ok((await p.textContent("#pron span")) === "التجويد", scheme + " dock says التجويد (7.10: «الأخطاء السابقة» moved into أخطائي)");
 const fits = await p.evaluate(() => [...document.querySelectorAll("#dock .dk, nav .dk")].every((d) => d.querySelector("span").scrollWidth <= d.clientWidth + 1));
 ok(fits, "dock labels fit their buttons");
 await p.screenshot({ path: `/tmp/dock-${scheme}.png`, clip: { x: 0, y: 690, width: 360, height: 90 } });
-await p.click("#heat"); ok((await p.getAttribute("#heat", "aria-label")) === "إخفاء الأخطاء السابقة" && (await p.getAttribute("#heat", "aria-pressed")) === "true", "after a tap: pressed, and read out as hiding"); await p.waitForTimeout(2600);
+await p.evaluate(() => localStorage.setItem("tasmee.pronAsked", "1")); await p.click("#pron"); ok((await p.getAttribute("#pron", "aria-label")) === "إيقاف كشف أخطاء التجويد" && (await p.getAttribute("#pron", "aria-pressed")) === "true", "after a tap: pressed, and read out as turning off"); await p.waitForTimeout(2600);
 await p.screenshot({ path: `/tmp/dock2-${scheme}.png`, clip: { x: 0, y: 690, width: 360, height: 90 } });
-await p.click("#heat");
+await p.click("#pron");
 // map
 await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="map"]'); await p.waitForTimeout(400);
 ok(await p.isVisible("#map"), "map open");

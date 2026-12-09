@@ -3,7 +3,7 @@ globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "h
 const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
 import fs from "fs";
-globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v2/reference/ref-v3.json", "utf8")) });
+globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
 const { hifz: H, thabit: T, data: D } = await import("./bundle.mjs");
 await D.loadData();
 let now = new Date(2026, 0, 1, 10).getTime(); Date.now = () => now; const RealDate = Date;

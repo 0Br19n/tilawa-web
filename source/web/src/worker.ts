@@ -31,6 +31,7 @@ async function load(m: { sid: number; base: string; tier: "full" | "lite"; threa
       assetBase: m.base,
       tier: m.tier,
       providers: ["wasm"],
+      telemetry: false, // nothing about the reader is sent anywhere
       threads: m.threads,
       ...(m.local ? { storage: noStore } : {}),
       onProgress: (p) => {

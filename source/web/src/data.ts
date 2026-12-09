@@ -6,10 +6,10 @@ export type Ref = { ayahs: RefAyah[] };
 export type SurahMeta = { first: number; n: number; mk: boolean; order: number; name: string };
 
 export const ASSET_BASE = new URL("v1/", document.baseURI).href; // the app's own data (mushaf layout, tafsir)
-/** a mirror of tilawa.dev/v2/: the Tilawa 2.0 models, the reference and the ONNX runtime */
-// The web build sets VITE_ENGINE_BASE=https://tilawa.dev/v2/ (the engine author's CDN), so the site itself stays small;
+/** a mirror of tilawa.dev/v3/: the Tilawa v3 models, the reference and the ONNX runtime */
+// The web build sets VITE_ENGINE_BASE=https://tilawa.dev/v3/ (the engine author's CDN), so the site itself stays small;
 // the Android app bundles its own copy and works offline from the first run.
-export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE as string | undefined) || new URL("v2/", document.baseURI).href;
+export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE as string | undefined) || new URL("v3/", document.baseURI).href;
 export const TOTAL_PAGES = 604;
 export const surahs: SurahMeta[] = meta.surahs as SurahMeta[];
 let pageStart: number[] = meta.pageStart; // ayahId where each page starts (index = page-1)

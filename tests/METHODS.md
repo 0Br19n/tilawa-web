@@ -118,7 +118,7 @@ window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", 
 
 ## 9. الموقع والنسخة غير المتصلة
 
-- الموقع يُبنى بـ `VITE_ENGINE_BASE=https://tilawa.dev/v2/` ثم `precache.mjs` يملأ قائمة الـService Worker و`version.json`.
+- الموقع يُبنى بـ `VITE_ENGINE_BASE=https://tilawa.dev/v3/` ثم `precache.mjs` يملأ قائمة الـService Worker و`version.json`.
 - اختبر عدم الاتصال: `ctx.setOffline(true)` بعد أن يكتمل التخزين (`tasmee.offlineReady`)، ثم أعد التحميل وتأكد أن الصفحة والمحرك يعملان (`archive/offline3.mjs`).
 - بعد النشر تحقق مباشرة من الموقع الحي ومن `version.json` ومن رابط الـAPK (لا تفترض أن GitHub Pages حدّث فوراً؛ انتظر وأعد الطلب).
 
