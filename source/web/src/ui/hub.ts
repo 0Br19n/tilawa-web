@@ -1,4 +1,5 @@
 // الأوراد: the list of today's wirds.
+import { downloadsView, historyView, mapView, reviewView } from "./lazy";
 import { stats, state } from "../store";
 import { ensureDay, loadPlan, dayProgress, pagesN } from "../hifz";
 import { khatmToday, loadKhatm, khatmDay } from "../khatm";
@@ -10,13 +11,11 @@ import { plural } from "./shared";
 import { shell, loadRems, remSummary, remindersSheet } from "./widget";
 import { hifzSheet } from "./wird";
 import { khatmSheet } from "./khatm";
-import { mapView } from "./memmap";
 import { quizMe } from "./exam";
-import { historyView, reviewView } from "./history";
-import { downloadsView, bookmarksView } from "./downloads";
 import { settingsSheet } from "./settings";
 import { live, starting } from "./live";
 import { mushaf, player } from "./app";
+import { bookmarksView } from "./listen";
 
 /** الأوراد: today's two wirds as cards (what is left, and one button to start), then the tools as small tiles */
 export function hifzHub() {

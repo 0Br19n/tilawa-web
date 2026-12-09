@@ -2,7 +2,7 @@
 import { surahOfPage, surahs, surahFirstPage, arNum, juzFirstPage, ayahAt, pageRange, surahName, skeleton, normalize, ayahId, pageOf, TOTAL_PAGES, searchAyahs } from "../data";
 import { mushaf } from "./app";
 import { openSheet, $, esc } from "./common";
-import { bookmarksHtml } from "./downloads";
+import { bookmarksHtml } from "./listen";
 import { wireGo } from "./shared";
 
 // ---------- index ----------

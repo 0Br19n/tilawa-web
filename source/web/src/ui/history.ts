@@ -1,8 +1,8 @@
 // السجل والأخطاء: past takes, the weekly report, sharing a take, and the mistakes to review.
-import { usesLatinDigits, pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
-import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, type Mistake } from "../store";
+import { pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
+import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec } from "../store";
 import { todayKey, pagesN } from "../hifz";
-import { rangeText, fmtDur, plural, timesN, wireGo } from "./shared";
+import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
 import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask } from "./common";
 import { hifzHub } from "./hub";
 import { getRec } from "../rec";
@@ -10,15 +10,6 @@ import { shell } from "./widget";
 import { wkey, unkey } from "../mushaf";
 import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
 import { mushaf } from "./app";
-
-/** a date or time in Arabic. The formatters are kept: making one for every line was what made «السجل» slow to open */
-export const whenFmt = new Map<string, Intl.DateTimeFormat>();
-export function fmtWhen(t: number, o: Intl.DateTimeFormatOptions): string {
-  const k = (usesLatinDigits() ? "l" : "a") + JSON.stringify(o);
-  let f = whenFmt.get(k);
-  if (!f) whenFmt.set(k, (f = new Intl.DateTimeFormat(usesLatinDigits() ? "ar-AE-u-nu-latn" : "ar-AE-u-nu-arab", o)));
-  return f.format(t);
-}
 export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني" };
 /** السجل: every take, newest first, by day: what was read, for how long, and its mistakes */
 export function historyView(shown = 40, open: string | null = null): HTMLElement {
@@ -140,12 +131,6 @@ export async function shareTake(s: SessionRec) {
   if (navigator.share) { navigator.share({ text }).catch(() => {}); return; }
   navigator.clipboard?.writeText(text).then(() => toast("نُسخ الملخص، الصقه حيث تريد")).catch(() => {});
 }
-/** every word mistaken today (in the takes already saved), once each, in the mushaf's order */
-export function todayMistakes(): Mistake[] {
-  const key = todayKey(), by = new Map<string, Mistake>();
-  for (const se of state.sessions) if (todayKey(se.start) === key) for (const m of se.mistakes) by.set(wkey(m.s, m.a, m.w), m);
-  return [...by.values()].sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
-}
 export function reviewView(tab: "weak" | "today" | "similar" = "weak") {
   const st = stats();
   const today = todayMistakes();
@@ -191,10 +176,3 @@ export function reviewView(tab: "weak" | "today" | "similar" = "weak") {
   };
 }
 
-/** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
-export function init() {
-  // the first formatter of each kind is the slow one (the Arabic date tables are loaded): made while the app is idle, not when «السجل» opens
-  (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => {
-    for (const o of [{ weekday: "long", day: "numeric", month: "long" }, { hour: "numeric", minute: "2-digit" }, { weekday: "short" }] as Intl.DateTimeFormatOptions[]) fmtWhen(0, o);
-  });
-}

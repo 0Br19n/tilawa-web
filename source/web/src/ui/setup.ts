@@ -4,20 +4,11 @@ import { loadPlan, DEFAULT_PLAN, pagesN, previewReview, firstFree, setupPlan, sa
 import { foldsOpen, hifzSheet, memPicker } from "./wird";
 import { openSheet, ICON, $, toast, S, ask } from "./common";
 import { hifzHub } from "./hub";
-import { timesN, plural } from "./shared";
+import { timesN, plural, memRanges } from "./shared";
 import { qlenName } from "./exam";
 import { thabitSync, loadThabit } from "../thabit";
 import { syncSeg } from "./live";
 import { syncReminder } from "./widget";
-
-/** pages as short ranges: «الصفحات ٥٨٢–٦٠٤، ٥٦٢–٥٨١» */
-export function memRanges(pgs: number[]): string {
-  const a = [...new Set(pgs)].sort((x, y) => x - y), out: string[] = [];
-  const runs: [number, number][] = [];
-  for (const x of a) { const r = runs[runs.length - 1]; if (r && x === r[1] + 1) r[1] = x; else runs.push([x, x]); }
-  for (const [f, t] of runs) out.push(f === t ? arNum(f) : `${arNum(f)}–${arNum(t)}`);
-  return `${runs.length === 1 && !out.join("").includes("–") ? "الصفحة" : "الصفحات"} ${out.slice(0, 6).join("، ")}${out.length > 6 ? "، وغيرها" : ""}`;
-}
 export function hifzSetup(edit = false) {
   const cur = loadPlan();
   const base = edit && cur.enabled ? cur : { ...DEFAULT_PLAN, start: 1, dir: 1 as const };

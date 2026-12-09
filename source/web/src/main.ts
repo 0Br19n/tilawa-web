@@ -6,10 +6,11 @@ import { init as init_live } from "./ui/live";
 import { init as init_widget } from "./ui/widget";
 import { init as init_thabit } from "./ui/thabit";
 import { init as init_exam } from "./ui/exam";
-import { init as init_history } from "./ui/history";
+import { init as init_shared } from "./ui/shared";
 import { init as init_web } from "./ui/web";
 import { init as init_backup } from "./ui/backup";
 import { init as init_player } from "./ui/player";
+import { init as init_lazy } from "./ui/lazy";
 import { S, $, sheetBack, closeSheet, esc } from "./ui/common";
 import { live, stopLive, starting, micUI } from "./ui/live";
 import { player, boot } from "./ui/app";
@@ -21,10 +22,11 @@ init_live();
 init_widget();
 init_thabit();
 init_exam();
-init_history();
+init_shared();
 init_web();
 init_backup();
 init_player();
+init_lazy();
 
 // ---------- Android back ----------
 (window as unknown as { onBack: () => boolean }).onBack = () => {

@@ -1,10 +1,10 @@
 // The app itself: the mushaf and the player, booting, and the bars above and below the page.
+import { downloadsView, tourSheet } from "./lazy";
 import { Mushaf, wkey } from "../mushaf";
 import { Player } from "../audio";
 import { loadData, setPageStarts, ayahId, ayahAt } from "../data";
 import { $, toast, opens, ask } from "./common";
 import { onPage, scrubOpen } from "./scrub";
-import { downloadsView } from "./downloads";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
 import { live, markOwnMistake, syncPlain } from "./live";
@@ -13,7 +13,6 @@ import { syncVeil, syncHeat } from "./veil";
 import { loadEngine } from "../engine";
 import { syncReminder, shell } from "./widget";
 import { autoBackup } from "./backup";
-import { tourSheet } from "./tour";
 
 export let bootMs = 0;
 export let engineMs = 0;

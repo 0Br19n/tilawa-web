@@ -1,10 +1,9 @@
 // Backups: weekly automatic, saving and opening a file.
 import { shell } from "./widget";
 import { settings, backupJson, backupInfo, restoreJson } from "../store";
-import { fmtWhen } from "./history";
 import { toast, ask, $ } from "./common";
 import { pagesN } from "../hifz";
-import { plural } from "./shared";
+import { fmtWhen, plural } from "./shared";
 import { indexSheet, searchSheet } from "./index";
 import { hifzHub } from "./hub";
 import { settingsSheet } from "./settings";

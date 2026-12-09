@@ -1,16 +1,16 @@
 // Small helpers of several sheets, the result sheet of a take, a mistake's sheet and the ayah sheet.
-import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf, ayahOr, itemAt } from "../data";
+import { downloadsView, reciterDownloads, reviewView } from "./lazy";
+import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits } from "../data";
 import { closeSheet, openSheet, $, S, esc, CLASS_AR, ICON, snapshot, undoToast, toast } from "./common";
 import { mushaf, player } from "./app";
 import { settings, state, addManualMistake, saveSettings, type Mistake } from "../store";
 import { startLive, commitPending, dismissMistake, mistakeOf, live } from "./live";
-import { loadPlan, dayProgress, ensureDay, pagesN } from "../hifz";
-import { todayMistakes, reviewView } from "./history";
+import { loadPlan, dayProgress, ensureDay, pagesN, todayKey } from "../hifz";
 import { wkey, unkey } from "../mushaf";
 import { blindDirty } from "./veil";
 import { TAFSIRS, tafsirOf } from "../tafsir";
-import { downloadsView, reciterDownloads, listenSheet } from "./downloads";
 import { onPage } from "./scrub";
+import { listenSheet } from "./listen";
 
 // ---------- shared bits ----------
 export function rangeText(ids: number[]) {
@@ -169,4 +169,34 @@ export function ayahSheet(id: number, word = 0) {
     toast("نُسخت الآية");
     closeSheet();
   };
+}
+/** pages as short ranges: «الصفحات ٥٨٢–٦٠٤، ٥٦٢–٥٨١» */
+export function memRanges(pgs: number[]): string {
+  const a = [...new Set(pgs)].sort((x, y) => x - y), out: string[] = [];
+  const runs: [number, number][] = [];
+  for (const x of a) { const r = runs[runs.length - 1]; if (r && x === r[1] + 1) r[1] = x; else runs.push([x, x]); }
+  for (const [f, t] of runs) out.push(f === t ? arNum(f) : `${arNum(f)}–${arNum(t)}`);
+  return `${runs.length === 1 && !out.join("").includes("–") ? "الصفحة" : "الصفحات"} ${out.slice(0, 6).join("، ")}${out.length > 6 ? "، وغيرها" : ""}`;
+}
+/** a date or time in Arabic. The formatters are kept: making one for every line was what made «السجل» slow to open */
+export const whenFmt = new Map<string, Intl.DateTimeFormat>();
+export function fmtWhen(t: number, o: Intl.DateTimeFormatOptions): string {
+  const k = (usesLatinDigits() ? "l" : "a") + JSON.stringify(o);
+  let f = whenFmt.get(k);
+  if (!f) whenFmt.set(k, (f = new Intl.DateTimeFormat(usesLatinDigits() ? "ar-AE-u-nu-latn" : "ar-AE-u-nu-arab", o)));
+  return f.format(t);
+}
+/** every word mistaken today (in the takes already saved), once each, in the mushaf's order */
+export function todayMistakes(): Mistake[] {
+  const key = todayKey(), by = new Map<string, Mistake>();
+  for (const se of state.sessions) if (todayKey(se.start) === key) for (const m of se.mistakes) by.set(wkey(m.s, m.a, m.w), m);
+  return [...by.values()].sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
+}
+
+/** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order; this was «السجل»'s, and stays here so that screen can be loaded only when opened) */
+export function init() {
+  // the first formatter of each kind is the slow one (the Arabic date tables are loaded): made while the app is idle, not when «السجل» opens
+  (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => {
+    for (const o of [{ weekday: "long", day: "numeric", month: "long" }, { hour: "numeric", minute: "2-digit" }, { weekday: "short" }] as Intl.DateTimeFormatOptions[]) fmtWhen(0, o);
+  });
 }

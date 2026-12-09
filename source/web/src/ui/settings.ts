@@ -1,4 +1,5 @@
 // الإعدادات, and choosing a mushaf.
+import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
 import { fullShell, loadEngine, autoTier } from "../engine";
 import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errList, S, closeSheet } from "./common";
@@ -10,8 +11,6 @@ import { shell, syncReminder } from "./widget";
 import { autoBackupNote, autoBackup, saveBackup, openBackup } from "./backup";
 import { bootMs, engineMs, mushaf } from "./app";
 import { repLabel } from "./player";
-import { downloadsView, drawMushafList } from "./downloads";
-import { tourSheet } from "./tour";
 import { onPage } from "./scrub";
 import { syncHeat } from "./veil";
 

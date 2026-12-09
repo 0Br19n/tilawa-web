@@ -5,13 +5,12 @@ import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, 
 import { syncSeg, live, starting } from "./live";
 import { khatmToday, loadKhatm, khatmDay, khatmGoal, khatmPass } from "../khatm";
 import { ensureThabit, loadThabit, thabitProgress, thabitOwes, thabitQuizOwed, saveThabit, thabitTested, thabitQuizPassed, type Thabit } from "../thabit";
-import { timesN } from "./shared";
+import { memRanges, timesN } from "./shared";
 import { settings } from "../store";
 import { hifzHub } from "./hub";
 import { thabitSheet } from "./thabit";
 import { khatmSheet } from "./khatm";
 import { hifzSheet } from "./wird";
-import { memRanges } from "./setup";
 import { booted } from "./app";
 
 // ---------- ورد الحفظ ----------

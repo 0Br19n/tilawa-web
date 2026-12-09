@@ -1,4 +1,5 @@
 // ورد الحفظ: starting it, its sheet, and choosing what is already memorized.
+import { hifzSetup, mapView } from "./lazy";
 import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld } from "../hifz";
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
 import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
@@ -7,12 +8,10 @@ import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, 
 import { startLive, pagePassage, live, syncSeg, wirdSegment } from "./live";
 import { drillOf, drillCue } from "./learn";
 import { syncReminder, pageLabel, pageFirstWords, widgetRows, wordsAfter, confirmDone } from "./widget";
-import { hifzSetup, memRanges } from "./setup";
-import { plural, wireGo } from "./shared";
+import { memRanges, plural, wireGo } from "./shared";
 import { ensureThabit, loadThabit } from "../thabit";
 import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
-import { mapView } from "./memmap";
 
 export function startWird(only?: "new" | "near" | "far") {
   const plan = ensureDay(loadPlan());

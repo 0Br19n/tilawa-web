@@ -1,4 +1,5 @@
 // ورد التثبيت: its sheet, its setup, and starting its readings and quizzes.
+import { mapView } from "./lazy";
 import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, type Thabit } from "../thabit";
 import { arNum, TOTAL_PAGES } from "../data";
 import { pagesN, loadPlan, todayKey, ensureDay } from "../hifz";
@@ -11,7 +12,6 @@ import { examRun, partOf, quizParts, quizMe } from "./exam";
 import { sheetAt, startWird, hifzSheet } from "./wird";
 import { timesN, plural, wireGo } from "./shared";
 import { hifzHub } from "./hub";
-import { mapView } from "./memmap";
 import { khatmToday, loadKhatm } from "../khatm";
 import { khatmGo, khatmSheet } from "./khatm";
 
