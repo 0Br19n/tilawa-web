@@ -26,7 +26,7 @@ import org.json.JSONObject;
  */
 public class Wird extends AppWidgetProvider {
     /** shorter than this: one row only */
-    static final int ONE_BELOW_DP = 100;
+    static final int ONE_BELOW_DP = 140; // (launchers report a cell with its margins: a one-cell widget of 77dp says about 100)
     /** at least this wide: section icons, counts, and words on the buttons */
     static final int WIDE_DP = 290;
 
@@ -120,6 +120,41 @@ public class Wird extends AppWidgetProvider {
     }
 
     static Intent openIntent(Context c) { return new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); }
+    /** «أتممت» and the rows of the list go through Done: it asks on the home screen, or passes the tap on to the app */
+    static Intent doneIntent(Context c) { return new Intent(c, Done.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); }
+    /**
+     * The reading of a part counted from the home screen, without opening the app: its row becomes what the app said
+     * it would be once read ("r"), the day's bar moves by what the app said ("dd"), and the part is kept for the app
+     * to count in its own records the next time it runs (Shell.takeDone). False when there is nothing to count.
+     */
+    static boolean markRead(Context c, String g, String day) {
+        try {
+            JSONObject d = Reminder.data(c);
+            if (!sameDay(d) || !today().equals(day)) return false;
+            JSONArray a = d.optJSONArray("rows");
+            if (a == null) return false;
+            for (int k = 0; k < a.length(); k++) {
+                JSONObject r = a.optJSONObject(k), after = r == null ? null : r.optJSONObject("r");
+                if (r == null || after == null || !r.optString("go", "").equals("go:" + g) || !r.optBoolean("x", false)) continue;
+                String kind = r.optString("k", ""); int dd = r.optInt("dd", 0);
+                for (java.util.Iterator<String> it = after.keys(); it.hasNext();) { String key = it.next(); r.put(key, after.get(key)); }
+                r.put("x", false); r.remove("r"); r.remove("dd");
+                JSONObject info = d.optJSONObject("info"), x = info == null ? null : info.optJSONObject(kind);
+                if (x != null) {
+                    x.put("d", Math.min(x.optInt("t", 0), x.optInt("d", 0) + dd));
+                    boolean all = true;
+                    for (int j = 0; j < a.length(); j++) { JSONObject o = a.optJSONObject(j); if (o != null && o.optString("k", "").equals(kind) && !o.optBoolean("done", false)) all = false; }
+                    x.put("done", all);
+                }
+                android.content.SharedPreferences sp = c.getSharedPreferences(Reminder.PREFS, 0);
+                String old = sp.getString("done", "");
+                sp.edit().putString("done", (old.length() > 0 ? old + "," : "") + g + "@" + day).commit();
+                Reminder.save(c, d.toString());
+                return true;
+            }
+        } catch (Exception e) { }
+        return false;
+    }
     static PendingIntent open(Context c, int code, String what) {
         return PendingIntent.getActivity(c, code, openIntent(c).putExtra("open", what), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -152,7 +187,7 @@ public class Wird extends AppWidgetProvider {
         v.setRemoteAdapter(id(c, "list"), svc);
         v.setEmptyView(id(c, "list"), id(c, "empty"));
         int mutable = android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        v.setPendingIntentTemplate(id(c, "list"), PendingIntent.getActivity(c, 400, openIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | mutable));
+        v.setPendingIntentTemplate(id(c, "list"), PendingIntent.getActivity(c, 401, doneIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | mutable));
         v.setOnClickPendingIntent(id(c, "head"), open(c, 299, "all"));
         v.setOnClickPendingIntent(id(c, "empty"), open(c, 298, "all"));
         return v;
@@ -164,6 +199,7 @@ public class Wird extends AppWidgetProvider {
         JSONObject d = Reminder.data(c);
         St st = St.of(d);
         frame(c, v, st, false);
+        v.setViewVisibility(id(c, "head"), View.GONE); // (one cell is not tall enough for a header and a whole row)
         ArrayList<JSONObject> rows = rows(d);
         int n = rows.size(), left = left(d, rows);
         v.setOnClickPendingIntent(id(c, "head"), open(c, 299, "all"));
@@ -183,7 +219,7 @@ public class Wird extends AppWidgetProvider {
 
     /**
      * A row drawn: its name and pages, and its buttons, in words when wide and as round icons otherwise
-     * (▶ read, a microphone: recite from memory, ?: quiz, ✓✓: «أتممت», a filled ✓: done).
+     * (▶ read, a microphone: recite from memory, ?: quiz, ✓✓: «أتممت» for the reading alone, while it is still owed, a filled ✓: done).
      * `inList`: a row of the list answers taps through the list's template; else each button has its own.
      */
     static void bind(Context c, RemoteViews v, JSONObject r, boolean same, boolean wide, boolean inList, St st) {
@@ -206,7 +242,7 @@ public class Wird extends AppWidgetProvider {
         v.setViewVisibility(id(c, "n"), wide && cnt.length() > 0 ? View.VISIBLE : View.GONE);
         v.setTextViewText(id(c, "n"), cnt);
         boolean a = !ok && act.length() > 0;
-        boolean x = st.done && same && !ok && go.startsWith("go:") && !r.optString("s", "").startsWith("بعد");
+        boolean x = st.done && same && !ok && r.optBoolean("x", true) && go.startsWith("go:") && !r.optString("s", "").startsWith("بعد");
         v.setViewVisibility(id(c, "a"), a && words ? View.VISIBLE : View.GONE);
         v.setViewVisibility(id(c, "ab"), a && !words ? View.VISIBLE : View.GONE);
         v.setTextViewText(id(c, "a"), act);
@@ -222,7 +258,7 @@ public class Wird extends AppWidgetProvider {
             v.setOnClickFillInIntent(id(c, "xb"), new Intent().putExtra("open", done));
         } else {
             v.setOnClickPendingIntent(id(c, "row"), open(c, 296, main));
-            PendingIntent pi = open(c, 295, done);
+            PendingIntent pi = PendingIntent.getActivity(c, 294, doneIntent(c).putExtra("open", done), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             v.setOnClickPendingIntent(id(c, "x"), pi);
             v.setOnClickPendingIntent(id(c, "xb"), pi);
         }

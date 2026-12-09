@@ -1,0 +1,14 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.addInitScript(() => { localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.askedMadina", "1"); localStorage.setItem("tasmee.tour", "1");
+  window.__ab = []; const base = { autoBackup: (j) => { window.__ab.push(JSON.parse(j)); return "Download/Tilawa/tilawa-backup.json"; } };
+  window.Shell = new Proxy(base, { get: (t, k) => k in t ? t[k] : (k === "then" ? undefined : () => "") }); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(7500);
+console.log("backups after boot:", await p.evaluate(() => window.__ab.length), "| keys:", await p.evaluate(() => Object.keys(window.__ab[0]?.data ?? {}).join(",")));
+await p.reload(); await p.waitForTimeout(7500);
+console.log("after reload (same week, should stay 0):", await p.evaluate(() => window.__ab.length));
+await p.click("[data-open=settings]"); await p.waitForTimeout(500);
+console.log("note:", await p.textContent("#ab-note").catch(() => "NONE"));
+await b.close();

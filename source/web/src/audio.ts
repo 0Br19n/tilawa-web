@@ -11,6 +11,12 @@ export const RECITERS: [string, string][] = [
   ["Saood_ash-Shuraym_128kbps", "سعود الشريم"],
   ["Yasser_Ad-Dussary_128kbps", "ياسر الدوسري"],
 ];
+/** the whole mushaf of each reciter, in bytes (measured from the source's own archives) */
+const RECITER_BYTES: Record<string, number> = {
+  Alafasy_128kbps: 1.71e9, Husary_128kbps: 2.47e9, Minshawy_Murattal_128kbps: 1.67e9, Abdul_Basit_Murattal_192kbps: 2.7e9,
+  MaherAlMuaiqly128kbps: 1.21e9, "Abdurrahmaan_As-Sudais_192kbps": 1.83e9, "Saood_ash-Shuraym_128kbps": 1.06e9, "Yasser_Ad-Dussary_128kbps": 1.5e9,
+};
+export const reciterBytes = (id: string) => RECITER_BYTES[id] ?? 1.5e9;
 export const reciterName = (id: string) => RECITERS.find(([v]) => v === id)?.[1] ?? id;
 
 const pad = (n: number) => String(n).padStart(3, "0");

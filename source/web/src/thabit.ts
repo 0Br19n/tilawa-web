@@ -2,6 +2,7 @@
  * ورد التثبيت: pages already memorized, read a set number of times each, a few pages a day, going round all of them
  * (or a chosen stretch) and starting over. For anyone with something memorized, not only those who finished.
  */
+import { safeSet } from "./store";
 import { TOTAL_PAGES, dayKey } from "./data";
 
 export interface ThabitDay { key: string; pages: number[]; reps: Record<number, number>; tested?: number[]; quizOk?: boolean }
@@ -51,7 +52,7 @@ export function cleanThabit(raw: Partial<Thabit>): Thabit {
 export function loadThabit(): Thabit {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return cleanThabit(v && typeof v === "object" ? v : {}); } catch { return cleanThabit({}); }
 }
-export function saveThabit(t: Thabit) { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch {} }
+export function saveThabit(t: Thabit) { try { safeSet(KEY, JSON.stringify(t)); } catch {} }
 
 export const thabitMax = (t: Thabit) => (t.max >= 0 ? t.max : 2);
 /** a page of today is done: read its times, and recited from memory when that is asked */

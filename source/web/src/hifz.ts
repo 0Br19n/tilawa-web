@@ -1,4 +1,5 @@
 // ورد الحفظ: الجديد (new pages repeated N times), الجوار (the last N memorized pages), المراجعة (a rotating window over older memorized pages).
+import { safeSet } from "./store";
 import { TOTAL_PAGES, arNum, ayahId, dayKey, layoutVersion, pageOf, pageSplit, surahFirstPage, surahs } from "./data";
 
 export interface Day {
@@ -147,7 +148,7 @@ export function loadPlan(): Plan {
   } catch { return clean({}); }
 }
 export function savePlan(p: Plan) {
-  try { const v = JSON.stringify(p); localStorage.setItem(KEY, v); ownJson = v; } catch {}
+  try { const v = JSON.stringify(p); if (safeSet(KEY, v)) ownJson = v; } catch {}
 }
 
 export const todayKey = dayKey;

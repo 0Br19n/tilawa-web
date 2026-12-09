@@ -1,0 +1,35 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.addInitScript(() => { if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
+  localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+// 1. «المحفوظ»: add الزمر to الناس by juz (24 is partly) — use surahs 39..114 via the surah tab
+await p.click("[data-open=hifzhub]"); await p.waitForTimeout(300);
+await p.click('[data-f="map"]'); await p.waitForTimeout(500); await p.click("#mp-open");
+await p.click('#mp-pick .mpk-by [data-v="s"]');
+for (let su = 39; su <= 114; su++) await p.click(`#mp-pick [data-s="${su}"]`);
+console.log("sum:", await p.textContent("#mpk-sum"));
+await p.screenshot({ path: "/tmp/m1.png" });
+await p.click("#mpk-add"); await p.waitForTimeout(250); await p.click('#ask [data-a="yes"]').catch(() => {}); await p.waitForTimeout(400);
+console.log("memorized:", await p.textContent("#mp-n"));
+await p.click('#mp-pick .mpk-by [data-v="j"]'); await p.waitForTimeout(200); await p.screenshot({ path: "/tmp/m2.png" });
+// 2. new plan
+await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(400);
+await p.click("[data-open=hifzhub]"); await p.waitForTimeout(300);
+await p.click('[data-f="addwird"]'); await p.waitForTimeout(300); await p.click('[data-f="hifz"]'); await p.waitForTimeout(500);
+await p.screenshot({ path: "/tmp/m3.png" });
+console.log("picker hidden at first:", await p.evaluate(() => document.getElementById("m-pick").hidden));
+await p.click("#m-more"); await p.click('#m-pick .mpk-by [data-v="p"]'); await p.fill("#mpk-a", "10"); await p.fill("#mpk-b", "11"); await p.click("#m-pick #mpk-add"); await p.waitForTimeout(200);
+console.log("chosen:", await p.textContent("#m-chosen"));
+await p.click("#wz-next"); await p.waitForTimeout(300);
+await p.click('[data-k="dir"] [data-v="-1"]'); await p.waitForTimeout(200);
+console.log("start offered:", await p.evaluate(() => { const s = document.getElementById("su"); return s.options[s.selectedIndex].text + " | options " + s.options.length + " | has الناس " + [...s.options].some(o => o.value === "114"); }));
+console.log("gq left:", await p.evaluate(() => !!document.getElementById("bmode")));
+await p.screenshot({ path: "/tmp/m4.png" });
+await p.click("#wz-next"); await p.click("#wz-next"); await p.waitForTimeout(200);
+await (async () => { for (let i = 0; i < 6 && await p.locator("#hz-save").isHidden(); i++) { await p.click("#wz-next"); await p.waitForTimeout(150); } })(); await p.click("#hz-save"); await p.waitForTimeout(800);
+const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
+console.log("plan: memorized", pl.memorized.length, "start", pl.start, pl.startSurah, "today", JSON.stringify(pl.day?.newPages));
+await b.close();

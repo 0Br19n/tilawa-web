@@ -1,4 +1,4 @@
-import { TOTAL_PAGES, arNum, ayahAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahs } from "./data";
+import { TOTAL_PAGES, arNum, quNum, ayahAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahs } from "./data";
 import { settings } from "./store";
 import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 
@@ -312,7 +312,7 @@ export class Mushaf {
       const seg = `${ay.s}:${ay.a}:0` === this.segEnd ? " seg-end" : "";
       out.push(end
         ? `<span class="qe${seg}" data-k="${ay.s}:${ay.a}:0">${end}</span></span> `
-        : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${arNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
+        : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${quNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
     }
     out.push(`</div></div>${pageFoot(p)}</div>`);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");

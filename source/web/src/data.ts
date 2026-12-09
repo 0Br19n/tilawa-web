@@ -110,7 +110,15 @@ export function surahOfPage(p: number) {
 }
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-export const arNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[+d]);
+/** the reader's choice of numerals: ١٢٣ (the default) or 123 */
+let latinDigits = false;
+export const setLatinDigits = (v: boolean) => { latinDigits = v; };
+export const usesLatinDigits = () => latinDigits;
+/** a number of the mushaf itself (an ayah's number in its ring): always ١٢٣ */
+export const quNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[+d]);
+export const arNum = (n: number) => (latinDigits ? String(n) : quNum(n));
+/** fixed text with numerals written in it, in the numerals the reader chose */
+export const dg = (s: string) => (latinDigits ? s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, "%").replace(/٫/g, ".") : s);
 export const surahName = (s: number) => surahs[s - 1].name;
 
 // ---------- search ----------

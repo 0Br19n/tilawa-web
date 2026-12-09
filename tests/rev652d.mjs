@@ -1,0 +1,44 @@
+// 6.52: with the result sheet on (the default), a part's end shows the take's result; and التسميع offers its next page
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(8000);
+const errs = []; p.on("pageerror", e => errs.push(e.message + " @ " + (e.stack || "").split("\n").slice(1, 4).join(" < ")));
+await p.addInitScript(() => {
+  const W = window.Worker; window.__w = [];
+  window.Worker = class extends W { constructor(...a) { super(...a); window.__w.push(this); } };
+  window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
+  if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
+  localStorage.clear(); localStorage.setItem("tasmee.page", "1"); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
+  const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  localStorage.setItem("tasmee.hifz", JSON.stringify({ enabled: true, start: 3, dir: 1, perDay: 1, reps: 1, near: 2, far: 0, memorized: [1, 2], cursor: 4, lastRev: {}, method: "page", test: { new: false, near: "tasmee", far: "off", maxNew: -1, maxNear: -1, maxFar: -1, qnNear: 0, qnFar: 0, qlenNear: 2, qlenFar: 2 }, day: { key, newPages: [3], reps: {}, nearDone: [1], farPages: [], farDone: [] } }));
+});
+await p.goto(`http://127.0.0.1:8766/`); await p.waitForTimeout(2500);
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };
+const W = (s, a, w) => ({ surah: s, ayah: a, word: w }); let t = 1000;
+const recite = async (pg) => { const keys = await p.evaluate((x) => window.pageKeys(x), pg); for (const k of keys) { const [s, a, w] = k.split(":").map(Number); await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(s, a, w), span: { start: W(...keys[0].split(":").map(Number)), end: W(s, a, w) } }] }); } };
+const liveOn = () => p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
+const idle = () => p.waitForFunction(() => !document.getElementById("mic").classList.contains("live"), null, { timeout: 20000 });
+const sheet = async () => { await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(300); await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400); };
+const txt = (sel) => p.textContent(sel).then((x) => (x ?? "").replace(/\s+/g, " ").trim());
+const plan = () => p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
+const title = () => p.evaluate(() => (document.getElementById("sheet").hidden ? "" : document.getElementById("sheet-title").textContent));
+await sheet();
+await p.click('[data-go3="near"]'); await liveOn(); await p.waitForTimeout(4300);
+await recite(2); await idle(); await p.waitForTimeout(1200);
+const tt = await title();
+ok(tt !== "" && tt !== "ورد الحفظ" && /بقي تسميعه غيباً/.test(await p.evaluate(() => document.body.innerText)), `الجوار read to its end: the take's result is shown («${tt}») and what is left is said`);
+ok((await plan()).day.nearDone.length === 2, "both pages of الجوار are read");
+// التسميع, page after page: the next one is offered
+await sheet();
+await p.click('[data-go3="near"]'); await liveOn(); await p.waitForTimeout(600);
+ok(/تسميع صفحة ١/.test(await txt("#cue")), "the part's button now starts its تسميع: " + (await txt("#cue")).slice(0, 30));
+await recite(1); await idle(); await p.waitForTimeout(600);
+await p.click(".exres [data-ok]"); await p.waitForTimeout(500);
+ok(/التالية: تسميع صفحة ٢/.test(await txt("#ask")), "passed: the next page is offered: " + (await txt("#ask")).slice(0, 60));
+await p.click('#ask [data-a="yes"]'); await liveOn(); await p.waitForTimeout(600);
+ok(/تسميع صفحة ٢/.test(await txt("#cue")), "«ابدأ»: التسميع of page 2 starts");
+await recite(2); await idle(); await p.waitForTimeout(600);
+await p.click(".exres [data-ok]"); await p.waitForTimeout(500);
+ok((await p.locator("#ask").count()) === 0 && (await plan()).day.tested.sort().join() === "1,2", "the last one: nothing more is offered; tested 1 and 2");
+console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
+await b.close();

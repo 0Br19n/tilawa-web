@@ -1,0 +1,20 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };
+const p = await (await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 1.5, hasTouch: true })).newPage(); p.setDefaultTimeout(6000);
+const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.addInitScript(() => { if (sessionStorage.x) return; sessionStorage.x = 1; localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.page", "300"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2600);
+ok(!(await p.$("#bm-list")), "no bookmarks-list button in the top bar");
+await p.click("#bm"); await p.waitForTimeout(300); // a bookmark on this page
+await p.click("#where"); await p.waitForTimeout(600);
+const vis = () => p.evaluate(() => { const t = document.getElementById("tabs").getBoundingClientRect(), s = document.getElementById("sheet-body").getBoundingClientRect(); return [Math.round(t.top - s.top), document.getElementById("sheet-body").scrollTop]; });
+const v1 = await vis(); await p.evaluate(() => (document.getElementById("sheet-body").scrollTop = 4000)); await p.waitForTimeout(300); const v2 = await vis();
+ok(v2[1] > 2000 && v2[0] >= 0 && v2[0] <= 12, "scrolled far down the surahs, the tabs are still at the top: " + JSON.stringify([v1, v2]));
+await p.screenshot({ path: "/tmp/ix1.png" });
+await p.click('#tabs [data-t="bm"]'); await p.waitForTimeout(400);
+ok((await p.$$("#ix .row")).length === 1 && /صفحة ٣٠٠/.test(await p.textContent("#ix")), "the third tab lists the bookmarks: " + (await p.textContent("#ix")).slice(0, 70));
+await p.screenshot({ path: "/tmp/ix2.png" });
+await p.click("#ix .row"); await p.waitForTimeout(600);
+ok(await p.evaluate(() => document.getElementById("sheet").hidden), "a bookmark opens its page");
+console.log(errs.length ? "PAGE ERRORS " + errs.join("|") : "no page errors", "·", fails ? fails + " FAILED" : "all passed"); await b.close();

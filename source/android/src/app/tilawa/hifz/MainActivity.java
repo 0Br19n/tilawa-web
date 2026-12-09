@@ -189,6 +189,30 @@ public class MainActivity extends Activity {
                 Reminder.save(MainActivity.this, json);
             }
             /** what a tapped reminder asked to open ("quiz", "hifz", "khatm", "all"), once */
+            /** the phone's list of apps exempt from battery saving, where the reader can let the reminders through */
+            @android.webkit.JavascriptInterface
+            public void battery() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                    catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception e2) { } }
+                }});
+            }
+            /** the screen kept on or left to the phone's own timeout: the page asks for it while reciting, listening or just touched */
+            @android.webkit.JavascriptInterface
+            public void keepOn(final boolean on) {
+                runOnUiThread(new Runnable() { public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }});
+            }
+            /** the parts counted as read from the widget since the app last asked ("far@2026-12-8,khatm@…"), once */
+            @android.webkit.JavascriptInterface
+            public String takeDone() {
+                android.content.SharedPreferences sp = getSharedPreferences(Reminder.PREFS, 0);
+                String o = sp.getString("done", "");
+                if (o.length() > 0) sp.edit().remove("done").commit();
+                return o;
+            }
             @android.webkit.JavascriptInterface
             public String takeOpen() {
                 String o = pendingOpen; pendingOpen = ""; return o == null ? "" : o;
@@ -345,6 +369,15 @@ public class MainActivity extends Activity {
         if (o != null && web != null) { pendingOpen = o; web.evaluateJavascript("window.onOpenFrom && window.onOpenFrom()", null); }
     }
 
+    @Override protected void onPause() {
+        // the widget is seen only once the app is left: it is told now what each row becomes after «أتممت»
+        if (web != null) web.evaluateJavascript("window.onAppHide && window.onAppHide()", null);
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.onWidgetDone && window.onWidgetDone()", null);
+    }
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         if (web != null) web.evaluateJavascript("window.onSystemTheme && window.onSystemTheme()", null);

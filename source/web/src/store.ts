@@ -15,6 +15,7 @@ export interface Settings {
   jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
   showMistakes: boolean; // (older versions: off = follow quietly; now `plain`)
   autoBackup: boolean; // a backup file written once a week (Android)
+  digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
   plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
   tafsir: string; // last tafsir tab
@@ -53,7 +54,7 @@ export function deleteSession(id: string) {
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
   tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, widget: { ...WIDGET_DEFAULT } };
+ recordTakes: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -61,8 +62,24 @@ function get<T>(k: string, d: T): T {
     return v ? (JSON.parse(v) as T) : d;
   } catch { return d; }
 }
+/**
+ * A value written to the phone's storage. If the storage is full, the oldest takes of the log are dropped (the
+ * newest 80 stay) and the write is tried again, so that a wird or a setting is never the thing lost; only if
+ * that fails too is the reader told (once, by the page).
+ */
+export function safeSet(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; } catch {}
+  try {
+    const ss = JSON.parse(localStorage.getItem("tasmee.sessions") || "[]");
+    if (Array.isArray(ss) && ss.length > 80) localStorage.setItem("tasmee.sessions", JSON.stringify(ss.slice(-80)));
+    localStorage.setItem(key, value);
+    return true;
+  } catch {}
+  try { window.dispatchEvent(new Event("tasmee-save-failed")); } catch {}
+  return false;
+}
 function put(k: string, v: unknown) {
-  try { localStorage.setItem("tasmee." + k, JSON.stringify(v)); } catch {}
+  safeSet("tasmee." + k, JSON.stringify(v));
 }
 
 const saved = get<unknown>("settings", {});
@@ -77,6 +94,7 @@ function cleanSettings(v: unknown): Settings {
   s.tier = one(s.tier, ["auto", "full", "lite"] as const, DEFAULTS.tier);
   s.hint = one(s.hint, ["word", "ayah"] as const, DEFAULTS.hint);
   s.jump = one(s.jump, ["hold", "follow"] as const, DEFAULTS.jump);
+  s.digits = one(s.digits, ["ar", "en"] as const, DEFAULTS.digits);
   s.fontScale = num(s.fontScale, 0.8, 2.5, DEFAULTS.fontScale);
   s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
@@ -158,8 +176,7 @@ export function clearAll() {
 }
 
 // ---------- stats ----------
-export function stats() {
-  const all = state.sessions;
+export function stats(all: SessionRec[] = state.sessions) {
   // a mistake marked by hand on a day with no recitation is kept in a record of its own: it is not a recitation
   const ss = all.filter((s) => s.ms > 0);
   const byDay = new Map<string, number>();
@@ -241,9 +258,16 @@ export function restoreJson(text: string): boolean {
   const d = o.data;
   const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "thabit", "wscore", "similar"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
-  for (const k of BACKUP_KEYS) {
-    if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
-    else localStorage.removeItem("tasmee." + k);
+  // all of it or none of it: what was there is put back if any part cannot be written
+  const old = BACKUP_KEYS.map((k) => localStorage.getItem("tasmee." + k));
+  try {
+    for (const k of BACKUP_KEYS) {
+      if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
+      else localStorage.removeItem("tasmee." + k);
+    }
+  } catch {
+    BACKUP_KEYS.forEach((k, i) => { try { if (old[i] == null) localStorage.removeItem("tasmee." + k); else localStorage.setItem("tasmee." + k, old[i]!); } catch {} });
+    return false;
   }
   return true;
 }

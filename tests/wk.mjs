@@ -1,0 +1,23 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+await ctx.grantPermissions(["clipboard-read","clipboard-write"], { origin: "http://127.0.0.1:8766" });
+const p = await ctx.newPage();
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.addInitScript(() => {
+  localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
+  const D = 86400000, now = Date.now(), ss = [];
+  for (let d = 0; d < 12; d++) ss.push({ id: "s" + d, start: now - d * D - 3600000, ms: (5 + d * 2) * 60000, ayahs: [5242,5243,5244,5245], mistakes: d % 2 ? [{ s: 67, a: 2, w: 3, text: "ٱلۡمَوۡتَ", cls: "sub" }] : [], kind: "tasmee" });
+  localStorage.setItem("tasmee.sessions", JSON.stringify(ss));
+});
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+await p.evaluate(() => { delete navigator.share; });
+await p.click("[data-open=hifzhub]"); await p.waitForTimeout(400);
+await p.evaluate(() => document.querySelector("[data-f=history]")?.click()); await p.waitForTimeout(600);
+console.log("wk:", (await p.textContent(".wk").catch(()=>"NONE")).replace(/\s+/g," "));
+await p.screenshot({ path: "/tmp/wk.png" });
+await p.click("[data-hs=s1]"); await p.waitForTimeout(400);
+const n = await p.evaluate(() => document.querySelectorAll("[data-share]").length); console.log("share buttons visible:", n);
+await p.evaluate(() => document.querySelector("[data-share]")?.click()); await p.waitForTimeout(600);
+console.log("clip:", await p.evaluate(() => navigator.clipboard.readText()).catch(e => "ERR " + e.message));
+await b.close();

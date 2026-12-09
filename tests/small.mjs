@@ -1,0 +1,33 @@
+// the app without bundled fonts or full model: the first-run offer, and choosing the full model asks to download it
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };
+await p.addInitScript(() => {
+  window.__full = "none"; window.__dl = 0;
+  const base = { fullState: () => window.__full, fullDownload: () => { window.__dl++; window.__full = "dl:40"; setTimeout(() => (window.__full = "ready"), 2500); }, fullRemove: () => {} };
+  window.Shell = new Proxy(base, { get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => "") });
+  if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1"); localStorage.setItem("tasmee.v4", "true");
+});
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+ok((await p.locator("#tour-ov").count()) === 1, "first run: the tour");
+await p.waitForTimeout(4000);
+ok((await p.locator("#ask").count()) === 0, "nothing asked over the tour");
+await p.evaluate(() => document.getElementById("tour-ov").remove()); await p.waitForTimeout(2000);
+ok((await p.locator("#ask").count()) === 0, "first opening: nothing asked after the tour either");
+await p.reload(); await p.waitForTimeout(3500);
+ok((await p.locator("#ask").count()) === 1 && /مصحف المدينة/.test(await p.textContent("#ask")), "second opening: the Madina pages are offered");
+await p.click('#ask [data-a="no"]'); await p.waitForTimeout(300);
+await p.reload(); await p.waitForTimeout(3000);
+ok((await p.locator("#ask").count()) === 0, "asked once only");
+await p.click("[data-open=settings]"); await p.waitForTimeout(400);
+await p.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+await p.click('[data-seg="tier"] [data-v="full"]'); await p.waitForTimeout(400);
+ok((await p.locator("#ask").count()) === 1 && /٦٨/.test(await p.textContent("#ask")), "choosing the full model asks to download it");
+await p.click('#ask [data-a="yes"]'); await p.waitForTimeout(900);
+ok(/جارٍ تحميل النموذج الكامل/.test(await p.textContent("#tier-note")), "progress: " + await p.textContent("#tier-note"));
+await p.waitForTimeout(2500);
+ok(await p.evaluate(() => window.__dl === 1) && !/جارٍ/.test(await p.textContent("#tier-note")), "done: " + await p.textContent("#tier-note"));
+console.log(errs.length ? "ERRORS: " + errs.join(" ; ") : "no page errors", fails ? `· ${fails} FAILED` : "· all passed");
+await b.close();

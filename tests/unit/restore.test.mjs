@@ -1,0 +1,11 @@
+globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
+const st = {}; globalThis.localStorage = { getItem: (k) => st[k] ?? null, setItem: (k, v) => (st[k] = String(v)), removeItem: (k) => delete st[k] };
+const { store: S } = await import("./bundle.mjs");
+const ok = (c, m) => console.log(c ? "ok  :" : "FAIL:", m);
+const rems = [{ on: true, h: 5, m: 30, days: [0, 1, 2], kind: "hifz" }];
+st["tasmee.reminders"] = JSON.stringify(rems); st["tasmee.settings"] = JSON.stringify({ goal: 20 });
+const bk = S.backupJson();
+delete st["tasmee.reminders"]; delete st["tasmee.settings"];
+ok(S.restoreJson(bk) === true, "a backup that holds reminders is accepted");
+ok(st["tasmee.reminders"] === JSON.stringify(rems), "and the reminders come back as they were");
+ok(S.restoreJson(JSON.stringify({ app: "tasmee", data: { reminders: { on: true } } })) === false, "reminders that are not a list are refused");

@@ -13,7 +13,7 @@ $BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A ass
   --auto-add-overlay build/res.zip
 # a compile error must stop the build (it once hid a missing class behind "|| true")
 javac -source 8 -target 8 -nowarn -bootclasspath "$JAR" -d build/classes $(find src -name '*.java')
-for c in MainActivity Reminder; do [ -f build/classes/app/tilawa/hifz/$c.class ] || { echo "missing $c.class"; exit 1; }; done
+for c in MainActivity Reminder Wird WirdRows Done; do [ -f build/classes/app/tilawa/hifz/$c.class ] || { echo "missing $c.class"; exit 1; }; done
 $BT/d8 --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk
 (cd build/dex && zip -q -0 ../unsigned.apk classes.dex)
