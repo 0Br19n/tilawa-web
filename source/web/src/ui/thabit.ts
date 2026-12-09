@@ -46,7 +46,8 @@ export function startThabit() {
   const t = ensureThabit(loadThabit(), loadPlan().memorized);
   if (!t.enabled || !t.day) return thabitSheet();
   const next = t.day.pages.find((p) => (t.day!.reps[p] ?? 0) < t.reps);
-  if (!next && thabitOwes(t).length) return thabitTasmee(thabitOwes(t)[0]);
+  const owed = thabitOwes(t)[0];
+  if (!next && owed !== undefined) return thabitTasmee(owed);
   if (!next && thabitQuizOwed(t)) return thabitQuiz();
   if (!next) return toast("أتممت ورد التثبيت اليوم، بارك الله فيك ✓");
   closeSheet();
@@ -111,11 +112,11 @@ export function thabitSheet() {
   document.getElementById("th-go")?.addEventListener("click", startThabit);
   document.getElementById("th-alldone")?.addEventListener("click", () => confirmDone("thabit", "ورد التثبيت", thabitSheet));
   document.getElementById("th-quiz")?.addEventListener("click", thabitQuiz);
-  document.getElementById("th-tasmee")?.addEventListener("click", () => thabitTasmee(thabitOwes(t)[0]));
+  document.getElementById("th-tasmee")?.addEventListener("click", () => { const p = thabitOwes(t)[0]; if (p !== undefined) thabitTasmee(p); });
   $("th-map").onclick = () => mapView(thabitSheet);
   $("th-edit").onclick = () => thabitSetup(true);
   body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {
-    const [dv, pg] = b.dataset.rep!.split(":").map(Number);
+    const [dv = NaN, pg = NaN] = b.dataset.rep!.split(":").map(Number);
     const tt = ensureThabit(loadThabit(), loadPlan().memorized);
     tt.day!.reps[pg] = Math.max(0, Math.min(tt.reps, (tt.day!.reps[pg] ?? 0) + dv));
     saveThabit(tt); syncReminder(); thabitSheet();
@@ -163,13 +164,13 @@ export function thabitSetup(edit = false) {
   };
   body.querySelectorAll<HTMLElement>("#th-src button").forEach((b) => (b.onclick = () => { o.src = b.dataset.v as "mem" | "range"; draw(); }));
   body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => (b.onclick = () => {
-    const [k, dv] = b.dataset.st!.split(":"); const [lo, hi] = LIMT[k];
-    (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, (o as unknown as Record<string, number>)[k] + Number(dv))); draw();
+    const [k = "", dv] = b.dataset.st!.split(":"); const lim = LIMT[k]; if (!lim) return; const [lo, hi] = lim;
+    (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, ((o as unknown as Record<string, number>)[k] ?? 0) + Number(dv))); draw();
   }));
   $("th-a").oninput = $("th-b").oninput = draw;
   $("th-save").onclick = () => {
-    if (o.src === "range" && !(o.from >= 1 && o.to <= TOTAL_PAGES && o.from <= o.to)) return toast("اكتب أرقام صفحات من ١ إلى ٦٠٤");
-    if (o.src === "mem" && !mem.length) return toast("علّم محفوظك في «المحفوظ» أولاً، أو اختر «من صفحة إلى صفحة»");
+    if (o.src === "range" && !(o.from >= 1 && o.to <= TOTAL_PAGES && o.from <= o.to)) return void toast("اكتب أرقام صفحات من ١ إلى ٦٠٤");
+    if (o.src === "mem" && !mem.length) return void toast("علّم محفوظك في «المحفوظ» أولاً، أو اختر «من صفحة إلى صفحة»");
     const t = loadThabit();
     const changed = !t.enabled || t.src !== o.src || t.from !== o.from || t.to !== o.to || t.perDay !== o.perDay;
     Object.assign(t, o, { enabled: true });
@@ -197,7 +198,7 @@ export function init() {
     // «أتممت» on a row of the widget: that part counted as done today (its reading and what it recites), with «تراجع»
     if (o.startsWith("done:")) {
       S.askClose?.(false);
-      const [g, day] = o.slice(5).split("@");
+      const [g = "", day] = o.slice(5).split("@");
       // (pressed on a widget still showing another day: nothing is counted, the wirds are shown instead)
       if (day && day !== todayKey()) { hifzHub(); return toast("بدأ يوم جديد: هذا ورد اليوم، لم يُحسب شيء", "", 4000); }
       const nm: Record<string, string> = { new: "الجديد", near: "الجوار", far: "المراجعة", thabit: "ورد التثبيت", khatm: "ورد الختمة" };

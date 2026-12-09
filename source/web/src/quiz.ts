@@ -28,15 +28,18 @@ export function pickQuiz(o: {
   const days = (pg: number) => (o.last.has(pg) ? Math.max(0, (o.now - o.last.get(pg)!) / 86400000) : 30);
   const weights = o.pages.map((pg) => quizWeight(o.weak.get(pg)?.length ?? 0, days(pg)));
   let r = rnd() * weights.reduce((x, y) => x + y, 0), pi = 0;
-  while (pi < o.pages.length - 1 && (r -= weights[pi]) > 0) pi++;
+  while (pi < o.pages.length - 1 && (r -= weights[pi]!) > 0) pi++; // (weights: one per page)
   const page = o.pages[pi];
+  if (page === undefined) throw new RangeError("pickQuiz: no pages to ask from");
   const [from, to] = o.range(page);
   let all: number[] = [];
   for (let i = from; i <= to; i++) all.push(i);
   const fresh = all.filter((i) => !o.asked.includes(i));
   if (fresh.length) all = fresh;
   const hard = all.filter((i) => o.weak.get(page)?.includes(i));
-  const id = hard.length && rnd() < 0.7 ? hard[Math.floor(rnd() * hard.length)] : all[Math.floor(rnd() * all.length)];
+  const anyOf = (a: number[]) => a[Math.floor(rnd() * a.length)];
+  const id = hard.length && rnd() < 0.7 ? anyOf(hard) : anyOf(all);
+  if (id === undefined) throw new RangeError(`pickQuiz: page ${page} has no ayahs`);
   const d = Math.floor(days(page));
   const why = o.weak.get(page)?.includes(id) ? "ayah" : o.weak.has(page) ? "page" : d >= 14 && o.last.has(page) ? "old" : "";
   return { id, page, why, days: d };

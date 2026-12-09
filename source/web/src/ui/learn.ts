@@ -2,7 +2,7 @@
 import { ensureDay, loadPlan, savePlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget } from "../hifz";
 import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount } from "./live";
 import { mushaf, player } from "./app";
-import { arNum, ayahAt, ayahId, pageOf } from "../data";
+import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
 import { readWird, hifzSheet } from "./wird";
 import { settings } from "../store";
@@ -10,18 +10,19 @@ import { thabitCount } from "./thabit";
 import { syncReminder } from "./widget";
 import { timesN } from "./shared";
 import type { CheckerEvent } from "@tilawa/core";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 
 // ---------- learning a new page by its parts (ربط) or by listening first (تلقين) ----------
 export type DrillStep = { keys: string[]; times: number; listen: boolean; label: string };
 /** the parts of today's new page p (or of its half), when the plan learns it part by part and it is not done */
-export function drillOf(p: number): { steps: DrillStep[]; at: { s: number; n: number } } | null {
+export function drillOf(p: number): { steps: DrillStep[]; at: { s: number; n: number }; step: DrillStep } | null {
   const plan = ensureDay(loadPlan());
   const d = plan.day, how = plan.method ?? "page";
   if (how !== "link" || !plan.enabled || !d || !d.newPages.includes(p) || (d.reps[p] ?? 0) > 0) return null;
   const steps = drillSteps(p, plan);
   const at = d.drill?.[p] ?? { s: 0, n: 0 };
-  return steps.length && at.s < steps.length ? { steps, at } : null;
+  const step = steps[at.s]; // (the part being learnt now)
+  return step ? { steps, at, step } : null;
 }
 export function drillSteps(p: number, plan: { talqin?: boolean; partReps?: number; joinReps?: number }): DrillStep[] {
   const seg = wirdSegment(p);
@@ -34,7 +35,8 @@ export function drillSteps(p: number, plan: { talqin?: boolean; partReps?: numbe
     if (a !== ay && cur.length >= 18) { parts.push(cur); cur = []; }
     ay = a; cur.push(k);
   }
-  if (cur.length) { if (cur.length < 8 && parts.length) parts[parts.length - 1].push(...cur); else parts.push(cur); }
+  const lastPart = parts[parts.length - 1];
+  if (cur.length) { if (cur.length < 8 && lastPart) lastPart.push(...cur); else parts.push(cur); }
   if (parts.length < 2) return [];
   const label = (i: number) => `المقطع ${arNum(i + 1)}`;
   const out: DrillStep[] = [];
@@ -54,12 +56,12 @@ export function drillSave(p: number, s: number, n: number) {
 }
 /** what to read now: where the part starts and ends; and for تلقين, the part read aloud first */
 export async function drillCue(steps: DrillStep[], i: number, back: boolean, heard = false) {
-  const st = heard ? { ...steps[i], listen: false } : steps[i];
-  const [fs, fa, fw] = st.keys[0].split(":").map(Number);
+  const s0 = itemAt(steps, i), st = heard ? { ...s0, listen: false } : s0;
+  const [fs, fa, fw] = unkey(itemAt(st.keys, 0));
   const first = ayahAt(ayahId(fs, fa)).w.slice(fw - 1, fw + 2).join(" ");
   if (!st.listen) { if (back) toast(`ابدأ من «${esc(first)}»`, "", 2400); return; }
   // تلقين: the engine hears nothing while the reciter's voice plays, then the reciter repeats it
-  const [ls, la] = st.keys[st.keys.length - 1].split(":").map(Number);
+  const [ls, la] = unkey(itemAt(st.keys, st.keys.length - 1));
   const l = live;
   if (!l) return;
   S.cueSay = "استمع للجزء الملوّن"; syncSeg();
@@ -183,7 +185,7 @@ export function onChecker(e: CheckerEvent) {
   if (e.state === "confirmed") {
     S.confirmed.set(e.id, e);
     mushaf.setMark(k, e.errorClass);
-    const word = ayahAt(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
+    const word = ayahOr(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
     const from0 = { id: ayahId(l.surah, l.ayah), w: l.word };
     const skip = e.errorClass === "skipped_passage";
     // the engine can take a while to be sure of a skip. If the reciter was already stopped for it (and may have gone

@@ -206,10 +206,12 @@ export function stats(all: SessionRec[] = state.sessions) {
 export function addManualMistake(m: Mistake, sessionId: string | null): { old: number; sid: string } {
   const ss = state.sessions;
   let i = sessionId ? ss.findIndex((s) => s.id === sessionId) : -1;
-  if (i < 0 && ss.length && dayKey(ss[ss.length - 1].start) === dayKey(Date.now())) i = ss.length - 1;
-  if (i >= 0) ss[i] = { ...ss[i], mistakes: [...ss[i].mistakes.filter((x) => !(x.s === m.s && x.a === m.a && x.w === m.w)), m] };
-  else { ss.push({ id: String(Date.now()), start: Date.now(), ms: 0, mode: "free", ayahs: [], mistakes: [m] }); i = ss.length - 1; }
-  const sid = ss[i].id;
+  const last = ss[ss.length - 1];
+  if (i < 0 && last && dayKey(last.start) === dayKey(Date.now())) i = ss.length - 1;
+  const cur = ss[i];
+  let sid: string;
+  if (cur) { ss[i] = { ...cur, mistakes: [...cur.mistakes.filter((x) => !(x.s === m.s && x.a === m.a && x.w === m.w)), m] }; sid = cur.id; }
+  else { const n: SessionRec = { id: String(Date.now()), start: Date.now(), ms: 0, mode: "free", ayahs: [], mistakes: [m] }; ss.push(n); sid = n.id; }
   state.sessions = ss;
   const sc = { ...(state.wscore ?? {}) }; const k = `${m.s}:${m.a}:${m.w}`;
   const old = sc[k] ?? 0;

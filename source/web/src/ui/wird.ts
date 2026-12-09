@@ -3,7 +3,7 @@ import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, qu
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
 import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
 import { mushaf } from "./app";
-import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage } from "../data";
+import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage, surahAt, itemAt } from "../data";
 import { startLive, pagePassage, live, syncSeg, wirdSegment } from "./live";
 import { drillOf, drillCue } from "./learn";
 import { syncReminder, pageLabel, pageFirstWords, widgetRows, wordsAfter, confirmDone } from "./widget";
@@ -85,7 +85,7 @@ export function hifzSheet() {
   const revCard = (role: "near" | "far", pgs: number[]) => {
     const rt = revTarget(plan, role), n = roundsRead(plan, role), done = readDone(plan, role);
     const asc = [...pgs].sort((x, y) => x - y);
-    const nx = asc.find((x) => !(role === "near" ? d.nearDone : d.farDone).includes(x)) ?? asc[0];
+    const nx = asc.find((x) => !(role === "near" ? d.nearDone : d.farDone).includes(x)) ?? itemAt(asc, 0);
     const some = pgs.filter((x) => revCount(plan, x) > n).length;
     return `<div class="newcard ${done ? "done" : ""}"><button class="nc-main" data-page="${nx}"><span class="nc-pg">${memRanges(pgs)}</span><span class="qtxt">${pageFirstWords(nx)}…</span><small>${pagesN(pgs.length)}${some && !done ? ` · ${arNum(some)} منها قُرئت في هذه الدورة` : ""}</small>${done ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
         <div class="nc-count"><button data-round="-1:${role}" aria-label="أنقص دورة">−</button><output>${arNum(n)}<small>/${arNum(rt)}</small></output><button data-round="1:${role}" aria-label="قرأتها كلها مرة">+</button></div></div>
@@ -115,7 +115,7 @@ export function hifzSheet() {
       const n = d.reps[p] ?? 0;
       const sp = d.half ? pageSplit(p) : null;
       const seg = sp ? (d.half === 1 ? `من أول الصفحة إلى آية ${arNum(ayahAt(sp.id).a)}` : `من بعد آية ${arNum(ayahAt(sp.id).a)} إلى آخر الصفحة`) : "";
-      return `<div class="newcard ${n >= t ? "done" : ""}"><button class="nc-main" data-page="${p}"><span class="nc-pg">صفحة ${arNum(p)}${d.half ? ` · ${halfName(d.half)}` : ""}</span><span class="qtxt">${d.half === 2 && sp ? wordsAfter(sp) : pageFirstWords(p)}…</span><small>${seg || pageLabel(p)}</small>${(() => { const dr = drillOf(p); return dr ? `<small class="nc-drill">بالربط: ${dr.steps[dr.at.s].label} · ${arNum(dr.at.s + 1)} من ${arNum(dr.steps.length)} خطوات</small>` : ""; })()}${n >= t ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
+      return `<div class="newcard ${n >= t ? "done" : ""}"><button class="nc-main" data-page="${p}"><span class="nc-pg">صفحة ${arNum(p)}${d.half ? ` · ${halfName(d.half)}` : ""}</span><span class="qtxt">${d.half === 2 && sp ? wordsAfter(sp) : pageFirstWords(p)}…</span><small>${seg || pageLabel(p)}</small>${(() => { const dr = drillOf(p); return dr ? `<small class="nc-drill">بالربط: ${dr.step.label} · ${arNum(dr.at.s + 1)} من ${arNum(dr.steps.length)} خطوات</small>` : ""; })()}${n >= t ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
         <div class="nc-count"><button data-rep="-1:${p}" aria-label="أنقص">−</button><output>${arNum(Math.min(n, t))}<small>/${arNum(t)}</small></output><button data-rep="1:${p}" aria-label="زد">+</button></div></div>`;
     }).join("") : d.heldPages?.length ? `<p class="note held">بقي من مراجعة يومٍ سابق شيء، فالجديد (${d.half ? `${halfName(d.half)} من ` : ""}صفحة ${d.heldPages.map(arNum).join(" و")}) ينتظر حتى تتمّ الجوار والمراجعة، كما اخترت في إعدادات الخطة.</p>` : `<p class="note">${plan.memorized.length >= TOTAL_PAGES ? "أتممت حفظ القرآن كله، بارك الله لك. بقي لك الجوار والمراجعة." : "لا جديد اليوم."}</p>`;
       const part = (k: "new" | "near" | "far", icon: string, name: string, manual: string) => {
@@ -160,7 +160,7 @@ export function hifzSheet() {
   $("hz-map").onclick = () => mapView(hifzSheet);
   $("hz-edit").onclick = () => hifzSetup(true);
   body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {
-    const [dv, pg] = b.dataset.rep!.split(":").map(Number);
+    const [dv = NaN, pg = NaN] = b.dataset.rep!.split(":").map(Number);
     const pl = ensureDay(loadPlan());
     if (!pl.day!.newPages.includes(pg)) return hifzSheet(); // (the day turned while the sheet was open)
     pl.day!.reps[pg] = Math.max(0, Math.min(t, (pl.day!.reps[pg] ?? 0) + dv));
@@ -189,7 +189,7 @@ export function hifzSheet() {
  *  `has` marks what is already memorized; `apply` gets the pages (and whether to add or remove them). */
 export function memPicker(host: HTMLElement, has: (pg: number) => boolean, apply: (pgs: number[], on: boolean) => void | boolean | Promise<void | boolean>, opts: { remove?: boolean; map?: () => void } = {}) {
   const span = (a: number, b: number) => { const r: number[] = []; for (let x = a; x <= b; x++) r.push(x); return r; };
-  const suPages = (su: number) => span(surahFirstPage(su), pageOf(surahs[su - 1].first + surahs[su - 1].n - 1));
+  const suPages = (su: number) => span(surahFirstPage(su), pageOf(surahAt(su).first + surahAt(su).n - 1));
   const juPages = (j: number) => span(juzFirstPage(j), j < 30 ? juzFirstPage(j + 1) - 1 : TOTAL_PAGES);
   const pickS = new Set<number>(), pickJ = new Set<number>();
   let by: "" | "s" | "j" | "p" = "";
@@ -224,7 +224,7 @@ export function memPicker(host: HTMLElement, has: (pg: number) => boolean, apply
     const pg = pagesNow(), sum = q("#mpk-sum"), rg = rangeNow();
     host.querySelectorAll<HTMLElement>(".mpk-by button[data-v]").forEach((b) => { const n = b.dataset.v === "s" ? pickS.size : b.dataset.v === "j" ? pickJ.size : rg.length ? 1 : 0; b.classList.toggle("has", n > 0); b.querySelector("em")!.textContent = n && b.dataset.v !== "p" ? arNum(n) : n ? "✓" : ""; });
     sum.hidden = !by && !pg.length; q("#mpk-btns").hidden = !by && !pg.length;
-    const parts = [pickS.size ? plural(pickS.size, "سورة واحدة", "سورتان", "سور", "سورة") : "", pickJ.size ? plural(pickJ.size, "جزء واحد", "جزءان", "أجزاء", "جزءاً") : "", rg.length ? (rg.length === 1 ? `الصفحة ${arNum(rg[0])}` : `الصفحات ${arNum(rg[0])}–${arNum(rg[rg.length - 1])}`) : ""].filter(Boolean);
+    const parts = [pickS.size ? plural(pickS.size, "سورة واحدة", "سورتان", "سور", "سورة") : "", pickJ.size ? plural(pickJ.size, "جزء واحد", "جزءان", "أجزاء", "جزءاً") : "", rg.length ? (rg.length === 1 ? `الصفحة ${arNum(itemAt(rg, 0))}` : `الصفحات ${arNum(itemAt(rg, 0))}–${arNum(itemAt(rg, rg.length - 1))}`) : ""].filter(Boolean);
     const haveN = pg.filter(has).length;
     sum.textContent = !pg.length ? (by === "p" ? "اكتب رقم أول صفحة وآخر صفحة" : by === "s" ? "اضغط على السور التي تحفظها" : "اضغط على الأجزاء التي تحفظها")
       : `اخترت ${parts.join(" و")}: ${pagesN(pg.length)}${haveN === pg.length ? "، كلها في محفوظك" : haveN ? `، منها ${arNum(haveN)} في محفوظك` : ""}`;
@@ -237,7 +237,7 @@ export function memPicker(host: HTMLElement, has: (pg: number) => boolean, apply
   const clear = () => { pickS.clear(); pickJ.clear(); q<HTMLInputElement>("#mpk-a").value = ""; q<HTMLInputElement>("#mpk-b").value = ""; by = ""; draw(); };
   const go = async (on: boolean) => {
     const pg = pagesNow();
-    if (!pg.length) return toast(by === "p" ? "اكتب أرقام صفحات من ١ إلى ٦٠٤" : "اختر شيئاً أولاً");
+    if (!pg.length) return void toast(by === "p" ? "اكتب أرقام صفحات من ١ إلى ٦٠٤" : "اختر شيئاً أولاً");
     // (the pages are cleared only once they were taken: a question answered «لا» leaves what was ticked)
     if ((await apply(pg, on)) !== false) clear();
   };

@@ -68,8 +68,8 @@ export function addWird() {
 }
 /** the furthest ayah of the last recitation that was heard (a mistake marked by hand has no recitation) */
 export function lastRecited() {
-  for (let i = state.sessions.length - 1; i >= 0; i--) if (state.sessions[i].ayahs.length) return Math.max(...state.sessions[i].ayahs);
-  return 0;
+  const last = [...state.sessions].reverse().find((s) => s.ayahs.length);
+  return last ? Math.max(...last.ayahs) : 0;
 }
 export function wireFeatureRows(body: HTMLElement) {
   const last = lastRecited();
@@ -87,7 +87,7 @@ export function wireFeatureRows(body: HTMLElement) {
     else if (f === "downloads") downloadsView(settingsSheet);
     else if (f === "bookmarks") bookmarksView();
     else if (f === "listen") {
-      if (live || starting) return toast("أوقف التلاوة أولاً ثم استمع");
+      if (live || starting) return void toast("أوقف التلاوة أولاً ثم استمع");
       closeSheet(); const [from, to] = pageRange(mushaf.page); player.play(from, to);
     }
     else if (f === "resume" && !last) toast("لا تلاوة سابقة بعد. اضغط المايك وابدأ من أي موضع", "", 3000);

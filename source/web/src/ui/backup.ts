@@ -49,12 +49,12 @@ export function openBackup() {
 }
 export async function onBackupFile(text: string) {
   const info = backupInfo(text);
-  if (!info) return toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
+  if (!info) return void toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
   const when = info.at && !Number.isNaN(Date.parse(info.at)) ? fmtWhen(Date.parse(info.at), { day: "numeric", month: "long", year: "numeric" }) : "";
   if (!(await ask("استرجاع النسخة", `${when ? `نسخة بتاريخ <strong>${when}</strong>: ` : "في النسخة: "}${info.pages ? `محفوظ ${pagesN(info.pages)}` : "بلا محفوظ"}، ${info.takes ? `وسجل فيه ${plural(info.takes, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}` : "وبلا سجل تلاوات"}. <strong>يُستبدل بها كل ما في التطبيق الآن</strong> (الأوراد والمحفوظ والسجل والإعدادات)، ولا يمكن التراجع.`, "استرجع النسخة", { danger: true }))) return;
   try {
-    if (!restoreJson(text)) return toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
-  } catch { return toast("تعذّرت قراءة الملف", "err", 3500); }
+    if (!restoreJson(text)) return void toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
+  } catch { return void toast("تعذّرت قراءة الملف", "err", 3500); }
   toast("استُرجعت النسخة، يُعاد فتح التطبيق…");
   setTimeout(() => location.reload(), 900);
 }

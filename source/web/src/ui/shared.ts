@@ -1,12 +1,12 @@
 // Small helpers of several sheets, the result sheet of a take, a mistake's sheet and the ayah sheet.
-import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf } from "../data";
+import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf, ayahOr, itemAt } from "../data";
 import { closeSheet, openSheet, $, S, esc, CLASS_AR, ICON, snapshot, undoToast, toast } from "./common";
 import { mushaf, player } from "./app";
 import { settings, state, addManualMistake, saveSettings, type Mistake } from "../store";
 import { startLive, commitPending, dismissMistake, mistakeOf, live } from "./live";
 import { loadPlan, dayProgress, ensureDay, pagesN } from "../hifz";
 import { todayMistakes, reviewView } from "./history";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 import { blindDirty } from "./veil";
 import { TAFSIRS, tafsirOf } from "../tafsir";
 import { downloadsView, reciterDownloads, listenSheet } from "./downloads";
@@ -20,8 +20,9 @@ export function rangeText(ids: number[]) {
   let i = 0;
   while (i < sorted.length) {
     let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1 && ayahAt(sorted[j + 1]).s === ayahAt(sorted[i]).s) j++;
-    const a = ayahAt(sorted[i]), b = ayahAt(sorted[j]);
+    const a = ayahAt(itemAt(sorted, i));
+    while (j + 1 < sorted.length && itemAt(sorted, j + 1) === itemAt(sorted, j) + 1 && ayahAt(itemAt(sorted, j + 1)).s === a.s) j++;
+    const b = ayahAt(itemAt(sorted, j));
     runs.push(a.a === b.a ? `${surahName(a.s)} ${arNum(a.a)}` : `${surahName(a.s)} ${arNum(a.a)}–${arNum(b.a)}`);
     i = j + 1;
   }
@@ -81,8 +82,8 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
 }
 /** Tapping a word the reciter was marked wrong on. */
 export function mistakeSheet(k: string, then?: () => void) {
-  const [s0, a, w] = k.split(":").map(Number);
-  const word = ayahAt(ayahId(s0, a))?.w[w - 1] ?? "";
+  const [s0, a, w] = unkey(k);
+  const word = ayahOr(ayahId(s0, a))?.w[w - 1] ?? "";
   const cls = mushaf.marks.get(k);
   const score = (state.wscore ?? {})[k] ?? 0;
   openSheet("خطأ مسجّل", `

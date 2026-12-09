@@ -1,6 +1,6 @@
 // ورد الحفظ: الجديد (new pages repeated N times), الجوار (the last N memorized pages), المراجعة (a rotating window over older memorized pages).
 import { safeSet } from "./store";
-import { TOTAL_PAGES, arNum, ayahId, dayKey, layoutVersion, pageOf, pageSplit, surahFirstPage, surahs } from "./data";
+import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, layoutVersion, pageOf, pageSplit, surahFirstPage, surahs, surahAt } from "./data";
 
 export interface Day {
   key: string;
@@ -168,7 +168,7 @@ function sequence(dir: 1 | -1): number[] {
     backSeq = []; backBlock = [];
     for (let su = surahs.length; su >= 1; su--) {
       const from = backSeq.length;
-      for (let pg = surahFirstPage(su); pg <= pageOf(ayahId(su, surahs[su - 1].n)); pg++) { backSeq.push(pg); backBlock.push(from); }
+      for (let pg = surahFirstPage(su); pg <= pageOf(ayahId(su, surahAt(su).n)); pg++) { backSeq.push(pg); backBlock.push(from); }
     }
   }
   return backSeq;
@@ -193,12 +193,12 @@ export function planOrder(dir: 1 | -1, start: number): number[] {
   const si = startIndex(dir, start), idx: number[] = [];
   const span = (a: number, b: number) => { for (let i = a; i < b; i++) idx.push(i); };
   if (dir === -1) {
-    const bs = backBlock[si];
+    const bs = itemAt(backBlock, si);
     let be = si; while (be + 1 < seq.length && backBlock[be + 1] === bs) be++;
     span(si, be + 1); span(bs, si); span(be + 1, seq.length); span(0, bs);
   } else { span(si, seq.length); span(0, si); }
   const seen = new Set<number>(), out: number[] = [];
-  for (const i of idx) { const pg = seq[i]; if (!seen.has(pg)) { seen.add(pg); out.push(pg); } }
+  for (const i of idx) { const pg = itemAt(seq, i); if (!seen.has(pg)) { seen.add(pg); out.push(pg); } }
   orderFor = k; orderIs = out;
   return orderIs;
 }
@@ -217,7 +217,7 @@ function orderForPlan(pgs: number[], dir: 1 | -1, start: number): number[] {
   let ai = anchor ? seq.indexOf(anchor, s0) : s0;
   if (ai < 0) ai = startIndex(dir, anchor);
   const seen = new Set<number>();
-  const take = (a: number, b: number) => { const out: number[] = []; for (let i = a; i < b; i++) { const pg = seq[i]; if (set.has(pg) && !seen.has(pg)) { seen.add(pg); out.push(pg); } } return out; };
+  const take = (a: number, b: number) => { const out: number[] = []; for (let i = a; i < b; i++) { const pg = itemAt(seq, i); if (set.has(pg) && !seen.has(pg)) { seen.add(pg); out.push(pg); } } return out; };
   const behind = take(0, ai), ahead = take(ai, seq.length);
   return [...ahead.reverse(), ...behind]; // further on: the farthest first; then what is before, the nearest last
 }
@@ -234,7 +234,7 @@ function settle(p: Plan, d: Day | null): number[] {
 /** the `n` pages just before `start` in this order (for "memorized before the start") */
 export function pagesBefore(dir: 1 | -1, start: number, n: number): number[] {
   const seq = sequence(dir), i = startIndex(dir, start), out: number[] = [];
-  for (let j = i - 1; j >= 0 && out.length < n; j--) if (!out.includes(seq[j]) && seq[j] !== start) out.unshift(seq[j]);
+  for (let j = i - 1; j >= 0 && out.length < n; j--) { const pg = itemAt(seq, j); if (!out.includes(pg) && pg !== start) out.unshift(pg); }
   return out;
 }
 
@@ -392,7 +392,7 @@ export function nextDaySummary(p: Plan): string {
 function halfDay(p: Plan, key: string, prev: Day | null): Plan {
   let page: number | undefined, half: 0 | 1 | 2 = 1, n = 0;
   if (prev?.half !== undefined && prev.newPages.length) {
-    const pg = prev.newPages[0];
+    const pg = itemAt(prev.newPages, 0);
     const done = newDone(p, prev, pg);
     if (p.memorized.includes(pg)) { /* marked memorized in the meantime: the next page */ }
     else if (!done) { page = pg; half = prev.half; n = prev.reps[pg] ?? 0; }
@@ -406,7 +406,8 @@ function halfDay(p: Plan, key: string, prev: Day | null): Plan {
   if (page === undefined) { page = nextNew(p, 1)[0]; half = 1; }
   if (page !== undefined && half === 1 && !pageSplit(page)) { half = 0; n = 0; } // reps of a half don't count for the whole page
   p.day = { key, newPages: page !== undefined ? [page] : [], reps: page !== undefined && n ? { [page]: n } : {}, nearDone: [], farPages: [], farDone: [], half };
-  if (page !== undefined && prev?.drill?.[page] && prev.half === half) p.day.drill = { [page]: prev.drill[page] };
+  const drill = page !== undefined ? prev?.drill?.[page] : undefined;
+  if (page !== undefined && drill && prev?.half === half) p.day.drill = { [page]: drill };
   p.day.farPages = farWindow(p);
   return p;
 }
@@ -522,7 +523,7 @@ export function setMemorized(p: Plan, pgs: number[], on: boolean): number {
       const cur = [...d.newPages, ...(d.heldPages ?? [])];
       const fresh = nextNew(p, (p.perDay === 0.5 ? 1 : p.perDay) - cur.length, cur);
       if (fresh.length) {
-        if (p.perDay === 0.5) d.half = pageSplit(fresh[0]) ? 1 : 0;
+        if (p.perDay === 0.5) d.half = pageSplit(itemAt(fresh, 0)) ? 1 : 0;
         if (held && p.gate && !reviewDone(p)) d.heldPages = [...(d.heldPages ?? []), ...fresh];
         else d.newPages = [...d.newPages, ...fresh];
       }
@@ -701,7 +702,7 @@ export function dayProgress(p: Plan) {
   const tn = p.test?.new ? p.day.newPages.length : 0;
   const qs = (["near", "far"] as const).filter((r) => hasQuiz(p, r));
   const ts = [tasmeeOf(p, "near"), tasmeeOf(p, "far")];
-  const total = p.day.newPages.length * t + near.length * revTarget(p, "near") + p.day.farPages.length * revTarget(p, "far") + tn + qs.length + ts[0].all.length + ts[1].all.length;
+  const total = p.day.newPages.length * t + near.length * revTarget(p, "near") + p.day.farPages.length * revTarget(p, "far") + tn + qs.length + ts.reduce((n, x) => n + x.all.length, 0);
   const done = p.day.newPages.reduce((n, pg) => n + Math.min(t, p.day!.reps[pg] ?? 0), 0)
     + [...near, ...p.day.farPages].reduce((n, pg) => n + revCount(p, pg), 0)
     + (tn ? p.day.newPages.filter((pg) => p.day!.tested?.includes(pg)).length : 0) + qs.filter((r) => quizOk(p, r)).length + ts.reduce((n, x) => n + x.all.length - x.left.length, 0);

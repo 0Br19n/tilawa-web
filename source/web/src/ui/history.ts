@@ -1,5 +1,5 @@
 // السجل والأخطاء: past takes, the weekly report, sharing a take, and the mistakes to review.
-import { usesLatinDigits, pageOf, ayahId, surahName, arNum, ayahAt } from "../data";
+import { usesLatinDigits, pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
 import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, type Mistake } from "../store";
 import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo } from "./shared";
@@ -7,7 +7,7 @@ import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask } fr
 import { hifzHub } from "./hub";
 import { getRec } from "../rec";
 import { shell } from "./widget";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
 import { mushaf } from "./app";
 
@@ -96,14 +96,15 @@ export function weekReport(all: SessionRec[]): string {
     const errs = ss.reduce((n, s) => n + s.mistakes.length, 0);
     return { pages, errs, rate: pages ? errs / pages : 0, ss };
   };
-  const now = wk(days[0], days[6] + D), before = wk(days[0] - 7 * D, days[0]);
+  const first = itemAt(days, 0), today = itemAt(days, 6);
+  const now = wk(first, today + D), before = wk(first - 7 * D, first);
   const trend = !now.pages || !before.pages ? "" : now.rate < before.rate * 0.85 ? `<em class="up">أقل من الأسبوع الماضي</em>` : now.rate > before.rate * 1.15 ? `<em class="down">أكثر من الأسبوع الماضي</em>` : "مثل الأسبوع الماضي";
   const byPage = new Map<number, number>();
   for (const s of now.ss) for (const m of s.mistakes) { const pg = pageOf(ayahId(m.s, m.a)); byPage.set(pg, (byPage.get(pg) ?? 0) + 1); }
   const top = [...byPage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const dn = (t: number) => fmtWhen(t, { weekday: "short" });
   return `<div class="wk">
-    <div class="wk-bars">${mins.map((m, i) => `<div class="wk-d"><i style="height:${Math.round((m / max) * 100)}%"></i><small>${i === 6 ? "اليوم" : dn(days[i])}</small></div>`).join("")}</div>
+    <div class="wk-bars">${mins.map((m, i) => `<div class="wk-d"><i style="height:${Math.round((m / max) * 100)}%"></i><small>${i === 6 ? "اليوم" : dn(itemAt(days, i))}</small></div>`).join("")}</div>
     ${now.pages ? `<p class="wk-l">أخطاؤك هذا الأسبوع: ${now.errs ? `${arNum(Math.round(now.rate * 10) / 10)} لكل صفحة` : "لا أخطاء"}${trend ? ` · ${trend}` : ""}</p>` : ""}
     ${top.length ? `<p class="wk-l">أكثر الصفحات أخطاءً: ${top.map(([pg, n]) => `<button class="linkbtn" data-page="${pg}">صفحة ${arNum(pg)} (${arNum(n)})</button>`).join(" ")}</p>` : ""}
   </div>`;
@@ -172,11 +173,11 @@ export function reviewView(tab: "weak" | "today" | "similar" = "weak") {
   body.querySelectorAll<HTMLElement>("[data-unsim]").forEach((b) => (b.onclick = () => {
     const all = loadSimilar(), k = b.dataset.unsim!, was = all[k];
     delete all[k]; localStorage.setItem(SIM_KEY, JSON.stringify(all)); reviewView("similar");
-    undoToast("حُذف", () => { const a2 = loadSimilar(); a2[k] = was; localStorage.setItem(SIM_KEY, JSON.stringify(a2)); if ($("sheet-title").textContent === "أخطائي") reviewView("similar"); });
+    undoToast("حُذف", () => { const a2 = loadSimilar(); if (was) a2[k] = was; localStorage.setItem(SIM_KEY, JSON.stringify(a2)); if ($("sheet-title").textContent === "أخطائي") reviewView("similar"); });
   }));
   wireGo(body);
   body.querySelectorAll<HTMLElement>("[data-forget]").forEach((b) => (b.onclick = () => {
-    const [s0, a, w] = b.dataset.forget!.split(":").map(Number);
+    const [s0, a, w] = unkey(b.dataset.forget!);
     const back = snapshot();
     dismissMistake(wkey(s0, a, w), "all");
     b.closest("li")?.remove();

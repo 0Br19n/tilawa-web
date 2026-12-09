@@ -19,7 +19,7 @@ export async function checkVersion() {
     if (!r.ok) return;
     const v = (await r.json()) as { version?: string; apk?: string };
     if (!v.version || !(parseFloat(v.version) > parseFloat(__APP_VERSION__))) return;
-    const ar = (x: string) => x.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+    const ar = (x: string) => x.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d));
     toast(`<b>نسخة جديدة متاحة (${ar(v.version)})</b><br><button class="linkbtn" id="ver-go">${android ? "حمّلها الآن" : "حدّث الصفحة"}</button>`, "act", 12000);
     const b = document.getElementById("ver-go");
     if (b) b.onclick = () => { if (android) location.href = v.apk || "https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk"; else location.reload(); };

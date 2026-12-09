@@ -90,7 +90,7 @@ export function ensureThabit(t: Thabit, memorized: number[], key = dayKey(), sav
     let i = pool.findIndex((p) => p > t.at);
     if (i < 0) i = 0;
     for (let n = 0; n < pool.length && out.length < Math.max(t.perDay, carry.length); n++) {
-      const p = pool[(i + n) % pool.length];
+      const p = pool[(i + n) % pool.length]!; // (pool is not empty here)
       if (out.includes(p)) continue;
       if (t.at > 0 && p <= t.at) t.rounds++; // back at the start of the pool: one round done
       out.push(p);

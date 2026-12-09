@@ -2,10 +2,10 @@
 import { settings, state, saveSettings } from "../store";
 import { $, esc, S, toast } from "./common";
 import { mushaf } from "./app";
-import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf } from "../data";
+import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf, itemAt } from "../data";
 import { hidePlace } from "./exam";
 import { lastPos, live, extra, mistakeOf, liveCount, lastMoveAt, lastVoiceAt } from "./live";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 
 export function syncVeil() {
   if (settings.blind) settings.veil = true;
@@ -27,12 +27,12 @@ export function blindDirty() {
 }
 export function blindRender() {
   if (!settings.blind || !mushaf) return;
-  const order = (k: string) => { const [s, a, w] = k.split(":").map(Number); return ayahId(s, a) * 1000 + w; };
+  const order = (k: string) => { const [s, a, w] = unkey(k); return ayahId(s, a) * 1000 + w; };
   const keys = [...new Set([...mushaf.said, ...mushaf.hints, ...mushaf.marks.keys()])].sort((x, y) => order(x) - order(y));
   const out: string[] = [];
   let prev = 0;
   for (const k of keys) {
-    const [s, a, w] = k.split(":").map(Number);
+    const [s, a, w] = unkey(k);
     const id = ayahId(s, a), ay = ayahAt(id);
     if (!ay || !ay.w[w - 1]) continue;
     const o = order(k);
@@ -40,7 +40,7 @@ export function blindRender() {
     if (w === 1 && a === 1) out.push(`<span class="bl-sura">${surahName(s)}</span>`);
     const m = mushaf.marks.get(k);
     const cls = m ? `bw m ${m}` : mushaf.hints.has(k) && !mushaf.said.has(k) ? "bw hint" : "bw";
-    out.push(`<span class="${cls}" data-k="${k}">${esc(ay.w[w - 1])}</span>`);
+    out.push(`<span class="${cls}" data-k="${k}">${esc(ay.w[w - 1] ?? "")}</span>`);
     if (w === ay.w.length) out.push(`<span class="bl-am">${arNum(a)}</span>`);
     prev = o;
   }
@@ -86,7 +86,8 @@ export function giveHint() {
   if (pageOf(nx.id) !== mushaf.page) mushaf.go(pageOf(nx.id));
   mushaf.markHint(keys);
   blindDirty();
-  if (!mushaf.marks.has(keys[0])) { extra.set(keys[0], mistakeOf(keys[0], "hinted")); mushaf.setMark(keys[0], "hinted"); liveCount(); }
+  const k0 = itemAt(keys, 0);
+  if (!mushaf.marks.has(k0)) { extra.set(k0, mistakeOf(k0, "hinted")); mushaf.setMark(k0, "hinted"); liveCount(); }
   S.hintsUsed++;
   S.lastAutoHintAt = Date.now();
 }
@@ -98,13 +99,13 @@ export function init() {
     const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
     if (!w) return;
     e.preventDefault();
-    const [s, a, n] = w.dataset.k!.split(":").map(Number);
+    const [s, a, n] = unkey(w.dataset.k!);
     mushaf.onWordLong(s, a, n);
   });
   $("bl-text").addEventListener("click", (e) => {
     const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
     if (!w) return;
-    const [s, a, n] = w.dataset.k!.split(":").map(Number);
+    const [s, a, n] = unkey(w.dataset.k!);
     mushaf.onWordTap(s, a, n);
   });
   $("heat").onclick = () => {

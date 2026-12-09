@@ -1,13 +1,13 @@
 // Live recitation: starting and stopping a take, the engine's events, mistakes, and following the reciter's place (jumps, forgetting, moving).
 import { Live, activeTier, rememberTooSlow, type Passage } from "../engine";
 import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, type Mistake, type TakeKind } from "../store";
-import { ayahAt, ayahId, arNum, pageRange, pageSplit, surahs, pageOf, surahName, TOTAL_PAGES } from "../data";
+import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt } from "../data";
 import { S, $, undoToast, toast, esc } from "./common";
 import { blindDirty, syncHint, syncVeil } from "./veil";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 import { mushaf, player, setBars } from "./app";
 import { Recorder, saveRec } from "../rec";
-import { hidePlace, examStep } from "./exam";
+import { hidePlace, examStep, partNow } from "./exam";
 import type { CheckerEvent, EngineEvent, PositionEvent } from "@tilawa/core";
 import { pagesN, todayKey, ensureDay, loadPlan, roleOf, target, revCount, revTarget } from "../hifz";
 import { summarySheet } from "./shared";
@@ -32,7 +32,7 @@ export let repeatPage = 0; // page being repeated for ورد الحفظ: going b
 export const ignored = new Set<string>();
 /** mistakes the engine did not give: words the reciter marked himself, and places الفتح was needed */
 export const extra = new Map<string, Mistake>();
-export const mistakeOf = (k: string, cls: string): Mistake => { const [s, a, w] = k.split(":").map(Number); return { cls, s, a, w, text: ayahAt(ayahId(s, a))?.w[w - 1] ?? "" }; };
+export const mistakeOf = (k: string, cls: string): Mistake => { const [s, a, w] = unkey(k); return { cls, s, a, w, text: ayahOr(ayahId(s, a))?.w[w - 1] ?? "" }; };
 export function liveCount() {
   if (live && (S.exam || liveKind === "hifz")) setTimeout(syncSeg, 0); // (the cue shows the mistakes so far)
   blindDirty();
@@ -73,17 +73,17 @@ export function pagePassage(pg: number, half?: number): Passage | null {
     if (sp.w < ayahAt(sp.id).w.length) return null; // the second half starts inside an ayah: nothing to anchor on
     from = sp.id + 1;
   }
-  const a = ayahAt(from), b = ayahAt(to);
+  const a = ayahOr(from), b = ayahOr(to);
   if (!a || !b || a.s !== b.s) return null;
-  return { surah: a.s, fromAyah: a.a, toAyah: surahs[a.s - 1].n };
+  return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
 }
 /** Continuing from an ayah: declared when enough of its surah is left to be worth the unsure stretch after the surah ends. */
 export function passageFrom(id: number): Passage | null {
-  const a = ayahAt(id);
+  const a = ayahOr(id);
   if (!a) return null;
   let left = 0;
-  for (let i = id; left < 40 && ayahAt(i)?.s === a.s; i++) left += ayahAt(i).w.length;
-  return left >= 40 ? { surah: a.s, fromAyah: a.a, toAyah: surahs[a.s - 1].n } : null;
+  for (let i = id; left < 40 && ayahOr(i)?.s === a.s; i++) left += ayahAt(i).w.length;
+  return left >= 40 ? { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n } : null;
 }
 /** this take is قراءة فقط: followed, with no mistakes, alerts or stops */
 export let plainTake = false;
@@ -170,10 +170,10 @@ export async function stopLive() {
   mistakes.forEach((e) => { if (!ignored.has(e.id)) all.set(e.id, e); });
   const list = settings.showMistakes && !plainTake ? [...all.values()] : [];
   for (const m of list) mushaf.setMark(wkey(m.location.surah, m.location.ayah, m.location.word), m.errorClass);
-  const recited = [...new Set([...mushaf.said].map((k) => { const [s, a] = k.split(":").map(Number); return ayahId(s, a); }))];
+  const recited = [...new Set([...mushaf.said].map((k) => { const [s, a] = unkey(k); return ayahId(s, a); }))];
   const ms2: Mistake[] = list.map((m) => ({
     cls: m.errorClass, s: m.location.surah, a: m.location.ayah, w: m.location.word,
-    text: ayahAt(ayahId(m.location.surah, m.location.ayah))?.w[m.location.word - 1] ?? "",
+    text: ayahOr(ayahId(m.location.surah, m.location.ayah))?.w[m.location.word - 1] ?? "",
   }));
   for (const [k, m] of extra) if (!ms2.some((x) => wkey(x.s, x.a, x.w) === k)) ms2.push(m);
   ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
@@ -218,7 +218,7 @@ export let syncedDay = todayKey();
  * scope "all": the reciter clears the word's whole history (أخطائي, or a past mistake shown on the page).
  */
 export function dismissMistake(k: string, scope: "take" | "all" = "take") {
-  const [s0, a, w] = k.split(":").map(Number);
+  const [s0, a, w] = unkey(k);
   const wasSkip = mushaf.marks.get(k) === "skipped_passage";
   mushaf.setMark(k, null);
   for (const [id, e] of S.confirmed) if (wkey(e.location.surah, e.location.ayah, e.location.word) === k) {
@@ -229,9 +229,9 @@ export function dismissMistake(k: string, scope: "take" | "all" = "take") {
   if (wasSkip) {
     let [cs, ca, cw] = [s0, a, w + 1];
     for (let n = 0; n < 80; n++) {
-      const ay = ayahAt(ayahId(cs, ca));
+      const ay = ayahOr(ayahId(cs, ca));
       if (!ay) break;
-      if (cw > ay.w.length) { const nx = ayahAt(ayahId(cs, ca) + 1); if (!nx) break; cs = nx.s; ca = nx.a; cw = 1; }
+      if (cw > ay.w.length) { const nx = ayahOr(ayahId(cs, ca) + 1); if (!nx) break; cs = nx.s; ca = nx.a; cw = 1; }
       const kk = wkey(cs, ca, cw);
       if (mushaf.marks.get(kk) !== "skipped_passage") break;
       mushaf.setMark(kk, null); cw++;
@@ -267,7 +267,7 @@ export function onLevel(db: number) {
   }
   const v = Math.max(0, Math.min(1, (db + 55) / 45));
   $("lvl").style.transform = `scale(${1 + v * 0.12})`;
-  waveBars().forEach((b, i) => (b.style.height = `${4 + v * 10 * WAVE_SHAPE[i] * (0.75 + Math.random() * 0.5)}px`));
+  waveBars().forEach((b, i) => (b.style.height = `${4 + v * 10 * (WAVE_SHAPE[i] ?? 1) * (0.75 + Math.random() * 0.5)}px`));
 }
 export function onLag(ms: number) {
   if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات.", "", 4000); }
@@ -304,7 +304,7 @@ export let cand: { id: number; w: number } | null = null; // a far place heard o
 export let ordCum: number[] | null = null;
 /** position of a word counted from the start of the Quran */
 export function ord(p: { id: number; w: number }) {
-  if (!ordCum) { ordCum = [0]; for (let i = 1; ayahAt(i); i++) ordCum[i] = ordCum[i - 1] + ayahAt(i).w.length; }
+  if (!ordCum) { ordCum = [0]; let c = 0; for (let i = 1, a = ayahOr(1); a; a = ayahOr(++i)) ordCum[i] = c += a.w.length; }
   return (ordCum[p.id - 1] ?? 0) + p.w;
 }
 // the engine can report the first word or two of the next ayah before they are read
@@ -319,7 +319,7 @@ export function unread(a: { id: number; w: number }, c: { id: number; w: number 
 }
 export function back(p: { id: number; w: number }, n: number) {
   let { id, w } = p;
-  for (; n > 0; n--) { if (w > 1) w--; else if (ayahAt(id - 1)) { id--; w = ayahAt(id).w.length; } }
+  for (; n > 0; n--) { if (w > 1) w--; else if (ayahOr(id - 1)) { id--; w = ayahAt(id).w.length; } }
   return { id, w };
 }
 /** the half page a word is in, numbered through the mushaf (the same halves the hifz plan uses) */
@@ -331,7 +331,7 @@ export const isAyahEnd = (p: { id: number; w: number }) => p.w >= ayahAt(p.id).w
 /** continuing from the anchor: on from it leaving at most a few words out, or going back to repeat (the half page they are in, or the one before it) */
 export function nearAnchor(a: { id: number; w: number }, c: { id: number; w: number }, fresh = false) {
   // after the last word of the mushaf nothing can be skipped: a khatm goes on to al-Fatiha
-  if (isAyahEnd(a) && !ayahAt(a.id + 1)) return true;
+  if (isAyahEnd(a) && !ayahOr(a.id + 1)) return true;
   if (ord(c) >= ord(a)) return unread(a, c, fresh) <= SKIP_OK;
   // the engine can report the first word of the next ayah a little early: judge the half from two words back
   return halfOf(c) >= halfOf(back(a, 2)) - 1;
@@ -350,14 +350,14 @@ export function loadSimilar(): Record<string, Similar> {
 }
 export function noteSimilar(at: { id: number; w: number }, went: { id: number; w: number }) {
   const a = isAyahEnd(at) ? at.id + 1 : at.id, b = went.id;
-  if (!ayahAt(a) || !ayahAt(b) || Math.abs(a - b) <= 1) return;
+  if (!ayahOr(a) || !ayahOr(b) || Math.abs(a - b) <= 1) return;
   const all = loadSimilar(), k = `${a}-${b}`;
   all[k] = { a, b, n: (all[k]?.n ?? 0) + 1, t: Date.now() };
   try { localStorage.setItem(SIM_KEY, JSON.stringify(all)); } catch {}
 }
 export function hold(kind: "forgot" | "moved", cur: { id: number; w: number }, at = lastPos!, origin = lastOrigin) {
   const next = isAyahEnd(at) ? { id: at.id + 1, w: 1 } : { id: at.id, w: at.w + 1 };
-  const na = ayahAt(next.id), ca = ayahAt(cur.id);
+  const na = ayahOr(next.id), ca = ayahOr(cur.id);
   if (!na || !ca) return; // nothing left to go back to
   lastPos = at;
   const ap = pageOf(isAyahEnd(at) ? next.id : at.id);
@@ -452,7 +452,7 @@ export function onPosition(e: PositionEvent) {
       const first = cand;
       cand = null;
       // only the first word or two of an ayah were "heard" and then another place: they were the engine's early guess, not read
-      const early = !plainKeep && earlyOnly(lastPos) && here.id !== lastPos.id && ayahAt(lastPos.id - 1);
+      const early = !plainKeep && earlyOnly(lastPos) && here.id !== lastPos.id && ayahOr(lastPos.id - 1);
       if (early) mushaf.unsay([...wordsBetween({ id: lastPos.id, w: 1 }, lastPos)]);
       if (plainKeep) {
         // forward a little: what lies between was read, faster than the engine heard it; back a little: read again
@@ -531,8 +531,8 @@ export function onPosition(e: PositionEvent) {
   // a new page learnt part by part (ربط / تلقين): only the parts count until they are all done
   const dr = liveKind === "hifz" ? drillOf(p) : null;
   if (dr) {
-    const step = dr.steps[dr.at.s];
-    const endK = step.keys[step.keys.length - 1].split(":").map(Number);
+    const step = dr.step;
+    const endK = unkey(itemAt(step.keys, step.keys.length - 1));
     const end = { id: ayahId(endK[0], endK[1]), w: endK[2] };
     const tag = `${p}:${dr.at.s}:${dr.at.n}`;
     if (!echo && ord(cur) >= ord(end) && drillPassed !== tag) {
@@ -557,10 +557,10 @@ export function onPosition(e: PositionEvent) {
         syncSeg();
         return;
       }
-      const next = dr.steps[nx];
+      const next = itemAt(dr.steps, nx);
       // the next part goes straight on from here, or goes back to join the parts read so far
-      const keyOrd = (k: string) => { const [a, b, c] = k.split(":").map(Number); return ord({ id: ayahId(a, b), w: c }); };
-      const goesOn = keyOrd(next.keys[0]) > keyOrd(step.keys[step.keys.length - 1]);
+      const keyOrd = (k: string) => { const [a, b, c] = unkey(k); return ord({ id: ayahId(a, b), w: c }); };
+      const goesOn = keyOrd(itemAt(next.keys, 0)) > keyOrd(itemAt(step.keys, step.keys.length - 1));
       if (!goesOn) restartWith(next.keys);
       else S.quietUntil = Date.now() + 1500;
       syncSeg();
@@ -630,7 +630,7 @@ export function syncSeg() {
   cue.classList.toggle("big", (!!S.exam || S.meQuiz) && !!live);
   if (S.meQuiz && live && S.meCue) { mushaf.setPart(null); cue.innerHTML = S.meCue; cue.hidden = false; return; }
   if (S.exam && live) {
-    const pt = S.exam.parts[S.exam.i];
+    const pt = partNow(S.exam);
     mushaf.setPart(null);
     const n = new Set([...S.exam.errs, ...takeKeys((k) => pt.keys.includes(k))]).size;
     cue.innerHTML = `<b>${S.exam.parts.length > 1 ? `${S.exam.title} · السؤال ${arNum(S.exam.i + 1)} من ${arNum(S.exam.parts.length)}` : S.exam.title}</b><span>${S.exam.quiz && pt.ctx ? `بعد قوله: «<span class="qtxt">${esc(pt.ctx)}</span>»<br>` : ""}ابدأ من «<span class="qtxt">${esc(pt.say)}</span>» ${pt.to}</span><small>غيباً · الأخطاء ${arNum(n)} · الحد ${arNum(S.exam.max)}</small>`;
@@ -642,7 +642,7 @@ export function syncSeg() {
     cue.hidden = false; return;
   }
   if (dr) {
-    const st = dr.steps[dr.at.s];
+    const st = dr.step;
     mushaf.setPart(st.keys);
     cue.innerHTML = `<b>${S.cueSay ?? "اقرأ الجزء الملوّن"}</b><small>${st.label}${st.times > 1 ? ` · ${arNum(Math.min(dr.at.n + 1, st.times))} من ${arNum(st.times)}` : ""}</small>`;
   } else if (s) {
@@ -657,7 +657,7 @@ export function syncSeg() {
 }
 /** in a take started from a wird: which page of it this is, where it begins, and how many times it was read */
 export function readCue(p: number): string | null {
-  const from = mushaf.pageWordKeys(p).slice(0, 2).map((k) => { const [s2, a2, w2] = k.split(":").map(Number); return ayahAt(ayahId(s2, a2)).w[w2 - 1]; }).join(" ")
+  const from = mushaf.pageWordKeys(p).slice(0, 2).map((k) => { const [s2, a2, w2] = unkey(k); return ayahAt(ayahId(s2, a2)).w[w2 - 1]; }).join(" ")
     .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g, "").replace(/\u0671/g, "ا"); // (plain letters: the small line's font has no Quranic marks)
   const line = (name: string, n: number, t: number) => `<b>${name} · صفحة ${arNum(p)}</b><small>من «${esc(from)}» · ${arNum(Math.min(n, t))} من ${arNum(t)}</small>`;
   if (liveKind === "hifz") {
@@ -705,7 +705,7 @@ export function init() {
   $("mic").onclick = () => {
     if (micLong) { micLong = false; return; }
     if (live) return void stopLive();
-    if (stopping) return toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);
+    if (stopping) return void toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);
     if (starting) { S.cancelStart = true; micUI("idle"); return; }
     // just chose "continue from the last recitation": the engine knows where it picks up (to the end of that surah)
     const r = S.resumeAt && mushaf.page === pageOf(S.resumeAt) ? S.resumeAt : 0;

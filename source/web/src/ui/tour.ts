@@ -1,7 +1,7 @@
 // التعليمات: the first-run cards, also opened from the settings.
 import { $, closeSheet, ICON } from "./common";
 import { askMadina } from "./app";
-import { dg } from "../data";
+import { dg, itemAt } from "../data";
 
 // ---------- التعليمات: shown the first time, and from the settings ----------
 export function tourSheet(back?: () => void) {
@@ -25,7 +25,7 @@ export function tourSheet(back?: () => void) {
     [ICON.sliders, "الإعدادات", "المصحف وحجم خطه، والتلاوة، والفتح عليك، والقارئ، وبياناتك ونسختها الاحتياطية، وشكل ودجت الشاشة الرئيسية. وهذه التعليمات متى أردتها."],
   ];
   // the first opening shows the five that matter; the rest waits in the settings («التعليمات الكاملة»)
-  const cards = back ? all : [...[0, 1, 2, 6, 7].map((i) => all[i]), [ICON.sliders, "والباقي في الإعدادات", "كل ما في التطبيق مشروح في «التعليمات الكاملة» آخر الإعدادات، متى أردته."] as [string, string, string]];
+  const cards = back ? all : [...[0, 1, 2, 6, 7].map((i) => itemAt(all, i)), [ICON.sliders, "والباقي في الإعدادات", "كل ما في التطبيق مشروح في «التعليمات الكاملة» آخر الإعدادات، متى أردته."] as [string, string, string]];
   document.getElementById("tour-ov")?.remove();
   const ov = document.createElement("div");
   ov.id = "tour-ov";
@@ -33,7 +33,7 @@ export function tourSheet(back?: () => void) {
   let i = 0;
   const done = () => { ov.remove(); back?.(); };
   const draw = (dir = 0) => {
-    const [icon, t0, d0] = cards[i], t = dg(t0), d = dg(d0), last = i === cards.length - 1;
+    const [icon, t0, d0] = itemAt(cards, i), t = dg(t0), d = dg(d0), last = i === cards.length - 1;
     ov.innerHTML = `<div class="tour-card${dir ? (dir > 0 ? " in-next" : " in-prev") : ""}">
       <button class="tour-skip" id="tour-skip">${last ? "" : "تخطَّ"}</button>
       <div class="ti">${icon}</div><h2>${t}</h2><p>${d}</p>

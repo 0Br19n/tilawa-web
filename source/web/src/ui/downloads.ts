@@ -14,7 +14,7 @@ import { TAFSIRS, tafsirDownloaded, downloadTafsir, removeTafsir } from "../tafs
 
 /** listening from an ayah: the reciter and how many times each ayah is repeated are chosen here, then it plays */
 export function listenSheet(id: number) {
-  if (live || starting) return toast("أوقف التلاوة أولاً ثم استمع");
+  if (live || starting) return void toast("أوقف التلاوة أولاً ثم استمع");
   const reps: [number, string][] = [[1, "مرة"], [3, "٣"], [5, "٥"], [10, "١٠"]];
   const body = openSheet("الاستماع", `
     <div class="set"><span>القارئ</span><select class="sel" id="rec">${RECITERS.map(([v, l]) => `<option value="${v}" ${v === settings.reciter ? "selected" : ""}>${l}</option>`).join("")}</select></div>

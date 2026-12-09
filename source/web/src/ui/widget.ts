@@ -235,7 +235,7 @@ export function drainWidgetDone(): boolean {
 }
 export const remSummary = () => {
   const on = loadRems().filter((r) => r.on);
-  return on.length ? on.map((r) => `${String(r.h).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d])}:${String(r.m).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d])}`).join(" · ") : "لا تذكيرات";
+  return on.length ? on.map((r) => `${String(r.h).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}:${String(r.m).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}`).join(" · ") : "لا تذكيرات";
 };
 export function remindersSheet() {
   const rems = loadRems();
@@ -254,19 +254,20 @@ export function remindersSheet() {
       <button class="linkbtn danger" data-f="del">حذف</button></div>`).join("") : `<p class="empty">لا تذكيرات بعد</p>`;
     $("rem-list").querySelectorAll<HTMLElement>(".rem-card").forEach((card) => {
       const r = rems[Number(card.dataset.i)];
+      if (!r) return; // (each card is drawn from the list)
       card.querySelector<HTMLElement>('[data-f="t"]')!.onclick = async () => { const t = await pickTime(r.h, r.m); if (t) { r.h = t.h; r.m = t.m; save(); draw(); } };
       card.querySelector<HTMLSelectElement>('[data-f="kind"]')!.onchange = (e) => { r.kind = (e.target as HTMLSelectElement).value as RemKind; save(); };
       card.querySelector<HTMLElement>('[data-f="on"]')!.onclick = () => { r.on = !r.on; save(r.on); draw(); };
       card.querySelector<HTMLElement>('[data-f="del"]')!.onclick = () => { rems.splice(Number(card.dataset.i), 1); save(); draw(); };
       card.querySelectorAll<HTMLElement>("[data-d]").forEach((b) => (b.onclick = () => {
         const d = Number(b.dataset.d);
-        if (r.days.includes(d)) { if (r.days.length === 1) return toast("اختر يوماً واحداً على الأقل"); r.days = r.days.filter((x) => x !== d); } else r.days.push(d);
+        if (r.days.includes(d)) { if (r.days.length === 1) return void toast("اختر يوماً واحداً على الأقل"); r.days = r.days.filter((x) => x !== d); } else r.days.push(d);
         save(); draw();
       }));
     });
   };
   $("rem-add").onclick = () => {
-    if (rems.length >= 20) return toast("يكفي عشرون تذكيراً");
+    if (rems.length >= 20) return void toast("يكفي عشرون تذكيراً");
     rems.push({ on: true, h: 20, m: 0, days: [...ALL_DAYS], kind: "all" });
     save(true); draw();
   };

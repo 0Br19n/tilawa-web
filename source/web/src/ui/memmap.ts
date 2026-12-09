@@ -143,10 +143,11 @@ export function mapView(back: () => void = hifzHub) {
   // ---- whole surahs, juz or a stretch of pages at once ----
   const pick = memPicker($("mp-pick"), (pg) => mem.has(pg), async (pgs, on) => {
     const change = pgs.filter((pg) => mem.has(pg) !== on);
-    if (!change.length) { toast(on ? "كلها في محفوظك من قبل" : "ليست في محفوظك", "", 2400); return; }
+    if (!change.length) { toast(on ? "كلها في محفوظك من قبل" : "ليست في محفوظك", "", 2400); return true; }
     if (!(await ask(on ? "إضافة إلى المحفوظ" : "إزالة من المحفوظ", effect(on ? change : [], on ? [] : change), on ? "أضف" : "أزل", { danger: !on }))) return false;
     const n = commit(on ? change : [], on ? [] : change);
     toast(`${on ? "أُضيفت إلى محفوظك" : "أُزيلت من محفوظك"} ${pagesN(n)}`, "", 2400);
+    return true;
   }, { remove: true, map: () => { editing = true; showEdit(); $("mp-bar").scrollIntoView({ block: "start", behavior: "smooth" }); } });
   $("mp-open").onclick = () => { const pn = $("mp-panel"); pn.hidden = !pn.hidden; $("mp-open").classList.toggle("on", !pn.hidden); };
 }

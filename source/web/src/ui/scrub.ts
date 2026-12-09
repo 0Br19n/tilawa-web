@@ -105,7 +105,7 @@ export function init() {
   };
   // three steps: shown → hidden (the page stays, words appear as you recite) → بلا مصحف (no page at all) → shown
   $("veil").onclick = () => {
-    if (S.exam) return toast("المصحف مخفي حتى ينتهي التسميع غيباً", "", 2600);
+    if (S.exam) return void toast("المصحف مخفي حتى ينتهي التسميع غيباً", "", 2600);
     // (hidden for one take only, by اختبرني: what is chosen here is the reciter's own choice from now on)
     if (S.veilWas) { S.veilWas = null; holdVeil(null); }
     // the eye hides and shows; how it hides (the ayahs only, or the whole mushaf) is chosen in the top bar while hidden

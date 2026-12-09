@@ -1,4 +1,4 @@
-import { ayahAt, surahs } from "./data";
+import { ayahAt, itemAt, surahAt } from "./data";
 import { settings } from "./store";
 
 export const RECITERS: [string, string][] = [
@@ -48,12 +48,12 @@ export function download(rec: string, list: number[]) {
   if (!want.length) return;
   navigator.storage?.persist?.().catch(() => {});
   if (job && job.rec === rec && !job.cancelled) {
-    for (const s of want) if (!job.queue.includes(s)) { job.queue.push(s); job.total += surahs[s - 1].n; }
+    for (const s of want) if (!job.queue.includes(s)) { job.queue.push(s); job.total += surahAt(s).n; }
     emit();
     return;
   }
   if (job) job.cancelled = true;
-  job = { rec, queue: [...want], done: 0, total: want.reduce((n, s) => n + surahs[s - 1].n, 0), current: want[0], cancelled: false };
+  job = { rec, queue: [...want], done: 0, total: want.reduce((n, s) => n + surahAt(s).n, 0), current: itemAt(want, 0), cancelled: false };
   run(job);
 }
 export function cancelDownload() { if (job) { job.cancelled = true; job = null; emit(); } }
@@ -61,10 +61,10 @@ export function cancelDownload() { if (job) { job.cancelled = true; job = null; 
 async function run(j: Job) {
   const cache = await caches.open(cacheName(j.rec));
   while (j.queue.length && !j.cancelled) {
-    const s = j.queue[0];
+    const s = itemAt(j.queue, 0);
     j.current = s;
     emit();
-    const n = surahs[s - 1].n;
+    const n = surahAt(s).n;
     let bytes = 0, ok = true;
     let next = 1;
     const worker = async () => {

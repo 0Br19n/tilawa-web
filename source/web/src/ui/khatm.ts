@@ -92,7 +92,7 @@ export function khatmSetup(edit = false) {
   body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => (b.onclick = () => { per = Math.max(1, Math.min(TOTAL_PAGES, per + Number(b.dataset.st))); days = 0; draw(); }));
   $("kh-from").oninput = draw;
   $("kh-save").onclick = () => {
-    if (!(from >= 1 && from <= TOTAL_PAGES)) return toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
+    if (!(from >= 1 && from <= TOTAL_PAGES)) return void toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
     if (edit) { const k = loadKhatm(); const moved = k.pos !== from; k.perDay = per; k.days = days || undefined; k.pos = from; if (moved) k.dayStart = from; saveKhatm(k); }
     else { startKhatm(per, from, days); toast("بدأت الختمة"); }
     syncReminder();

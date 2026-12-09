@@ -1,6 +1,6 @@
 // Quizzes and recitals from memory (اختبار، اختبرني).
 import { state, settings, forgetTakeMistake, type TakeKind } from "../store";
-import { ayahId, ayahAt, pageOf, pageRange, arNum, normalize, surahName, TOTAL_PAGES } from "../data";
+import { ayahId, ayahAt, pageOf, pageRange, arNum, normalize, surahName, TOTAL_PAGES, ayahOr, itemAt } from "../data";
 import { loadPlan, todayKey, ensureDay, needTest, mustRead, setMustRead, roleOf, halfName, testMax, markTested, tasmeeOf, readDone, nearPages, quizSize, quizPassed, hasQuiz, quizOk } from "../hifz";
 import { pickQuiz } from "../quiz";
 import { plural } from "./shared";
@@ -9,7 +9,7 @@ import type { Passage } from "../engine";
 import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake } from "./live";
 import { mushaf } from "./app";
 import { blindDirty } from "./veil";
-import { wkey } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 import { hifzSheet } from "./wird";
 import { syncReminder, pageLabel } from "./widget";
 
@@ -22,8 +22,8 @@ export const quizAsked: number[] = [];
 export function quizPick(pages: number[]): { id: number; why: string } {
   const weak = new Map<number, number[]>(); // page → the ayahs with a weak word
   for (const k of Object.keys(state.wscore ?? {})) {
-    const [su, a] = k.split(":").map(Number), id = ayahId(su, a);
-    if (!ayahAt(id)) continue;
+    const [su, a] = unkey(k), id = ayahId(su, a);
+    if (!ayahOr(id)) continue;
     const pg = pageOf(id);
     if (!weak.has(pg)) weak.set(pg, []);
     if (!weak.get(pg)!.includes(id)) weak.get(pg)!.push(id);
@@ -50,10 +50,14 @@ export type Exam = { title: string; kind: TakeKind; max: number; parts: ExamPart
   /** each part's take: its mistakes, and where they were recorded (to take a false one back out) */
   takes?: { keys: Set<string>; rec: Set<string>; sid?: string; before?: Record<string, number> }[] };
 export const hidePlace = () => !!S.exam?.quiz || S.meQuiz;
+/** the question being asked now */
+export const partNow = (e: Exam) => itemAt(e.parts, e.i);
+/** the first and the last word of a stretch (never empty) */
+const firstLast = (keys: string[]) => [unkey(itemAt(keys, 0)), unkey(itemAt(keys, keys.length - 1))] as const;
 /** what the engine is told a part is: as the wird's reading does, only when the part is inside one surah and starts
  *  at an ayah's first word (else it finds the place by itself) */
 export function examPassage(pt: ExamPart): Passage | null {
-  const [fs, , fw] = pt.keys[0].split(":").map(Number), [ls] = pt.keys[pt.keys.length - 1].split(":").map(Number);
+  const [[fs, , fw], [ls]] = firstLast(pt.keys);
   return fs === ls && fw === 1 ? passageFrom(pt.from) : null;
 }
 /** a question's length, in quarters of a page */
@@ -70,14 +74,14 @@ export let ayNorm: string[] = [];
 export function quizPrompt(id: number): { say: string; ctx?: string } {
   if (!ayNorm.length) for (let i = 1; i <= 6236; i++) ayNorm.push(ayahAt(i).w.map((w) => normalize(w)).join(" ") + " ");
   const ay = ayahAt(id), nw = ay.w.map((w) => normalize(w));
-  const others = (pre: string) => { const out: number[] = []; for (let j = 1; j <= 6236; j++) if (j !== id && ayNorm[j - 1].startsWith(pre)) out.push(j); return out; };
+  const others = (pre: string) => { const out: number[] = []; for (let j = 1; j <= 6236; j++) if (j !== id && itemAt(ayNorm, j - 1).startsWith(pre)) out.push(j); return out; };
   for (let k = Math.min(3, nw.length); k <= nw.length; k++) if (!others(nw.slice(0, k).join(" ") + " ").length) return { say: ay.w.slice(0, k).join(" ") + (k < nw.length ? "…" : "") };
-  let same = others(ayNorm[id - 1]);
+  let same = others(itemAt(ayNorm, id - 1));
   const tail = (x: number) => { const w = ayahAt(x).w; return (w.length > 8 ? "… " : "") + w.slice(-8).join(" "); };
   if (ay.a > 1) {
     // what comes before it tells it apart
     const ctx: string[] = [];
-    for (let c = 1; c <= 3 && same.length && ayahAt(id - c)?.s === ay.s; c++) {
+    for (let c = 1; c <= 3 && same.length && ayahOr(id - c)?.s === ay.s; c++) {
       ctx.unshift(tail(id - c));
       same = same.filter((j) => j - c >= 1 && ayNorm[j - c - 1] === ayNorm[id - c - 1]);
     }
@@ -86,11 +90,11 @@ export function quizPrompt(id: number): { say: string; ctx?: string } {
   // the first ayah of its surah (الٓمٓ، حمٓ): told apart by how what follows it opens, an ayah after an ayah
   const out = [ay.w.join(" ")];
   for (let m = 1; m <= 4 && same.length; m++) {
-    const nx = ayahAt(id + m);
+    const nx = ayahOr(id + m);
     if (!nx || nx.s !== ay.s) break;
     const nn = nx.w.map((w) => normalize(w));
     let k = Math.min(3, nn.length);
-    const left = (kk: number) => same.filter((j) => j + m <= 6236 && ayNorm[j + m - 1].startsWith(nn.slice(0, kk).join(" ") + " "));
+    const left = (kk: number) => same.filter((j) => j + m <= 6236 && itemAt(ayNorm, j + m - 1).startsWith(nn.slice(0, kk).join(" ") + " "));
     while (k < nn.length && left(k).length) k++;
     same = left(k);
     out.push(nx.w.slice(0, k).join(" ") + (k < nn.length ? "…" : ""));
@@ -114,8 +118,8 @@ export function runSave(id: string, r: Run | null) {
   try { if (Object.keys(all).length) localStorage.setItem(RUN_KEY, JSON.stringify(all)); else localStorage.removeItem(RUN_KEY); } catch {}
 }
 export function partOf(keys: string[], page: number, to: string): ExamPart {
-  const [fs, fa] = keys[0].split(":").map(Number), [ls, la, lw] = keys[keys.length - 1].split(":").map(Number);
-  return { from: ayahId(fs, fa), keys, end: { id: ayahId(ls, la), w: lw }, page, say: keys.slice(0, 3).map((k) => { const [s2, a2, w2] = k.split(":").map(Number); return ayahAt(ayahId(s2, a2)).w[w2 - 1]; }).join(" "), to };
+  const [[fs, fa], [ls, la, lw]] = firstLast(keys);
+  return { from: ayahId(fs, fa), keys, end: { id: ayahId(ls, la), w: lw }, page, say: keys.slice(0, 3).map((k) => { const [s2, a2, w2] = unkey(k); return ayahAt(ayahId(s2, a2)).w[w2 - 1]; }).join(" "), to };
 }
 /** a page sent back by a failed recital is read with the mushaf first; the reader may say it was */
 export async function reviewedFirst(pages: number[], clear: () => void): Promise<boolean> {
@@ -125,7 +129,7 @@ export async function reviewedFirst(pages: number[], clear: () => void): Promise
   return yes;
 }
 export async function examRun(e: Exam) {
-  if (live || starting) return toast("أوقف التلاوة أولاً");
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   // a quiz left in its middle: go on with it, or drop it (a question gone badly) and start a new one
   try {
     const sv = e.quiz && e.id ? runs()[e.id] : null;
@@ -152,7 +156,7 @@ export async function examRun(e: Exam) {
 }
 export function examAsk() {
   const e = S.exam; if (!e) return;
-  const pt = e.parts[e.i];
+  const pt = partNow(e);
   autoVeil();
   pt.keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); });
   mushaf.unsay(pt.keys);
@@ -163,7 +167,7 @@ export function examAsk() {
 /** the part's last word was reached: the take is ended, its mistakes are kept, then the next part, or the result */
 export async function examStep() {
   const e = S.exam; if (!e || S.goingOn || !live) return;
-  const pt = e.parts[e.i];
+  const pt = partNow(e);
   S.goingOn = true; // (a quiet stop: no summary, the mushaf stays hidden)
   if (settings.vibrate) navigator.vibrate?.([40, 60, 40]);
   await stopLive();
@@ -177,7 +181,7 @@ export async function examStep() {
   e.i++;
   if (e.i >= e.parts.length) return examResult(e);
   if (e.quiz && e.id) runSave(e.id, { i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })) });
-  const same = e.parts[e.i].from === pt.from; // (a quiz of one short stretch asks the same place again)
+  const same = partNow(e).from === pt.from; // (a quiz of one short stretch asks the same place again)
   ask(`حسبك ✓ انتهيت من السؤال ${arNum(e.i)} من ${arNum(e.parts.length)}`, `أخطاؤك إلى الآن: <strong>${arNum(e.errs.length)}</strong>، والحد ${arNum(e.max)}. ${same ? "السؤال التالي من الموضع نفسه" : "السؤال التالي من موضع آخر"}، ومكان بدايته يظهر أعلى الشاشة.`, "السؤال التالي", { no: "أوقف الاختبار" }).then((yes) => {
     if (S.exam !== e) return;
     if (!yes) { S.exam = null; unVeil(); toast(e.id ? `أُوقف الاختبار. ما أنهيته محفوظ، وتكمل من السؤال ${arNum(e.i + 1)} متى رجعت` : "أُوقف الاختبار، ولم يُحسب", "", 4200); return; }
@@ -193,7 +197,7 @@ export function examResult(e: Exam) {
   S.askClose?.(false);
   const ov = document.createElement("div");
   ov.id = "ask";
-  const word = (k: string) => { const [s2, a2, w2] = k.split(":").map(Number); return { t: ayahAt(ayahId(s2, a2)).w[w2 - 1] ?? "", at: `${surahName(s2)} ${arNum(a2)}` }; };
+  const word = (k: string) => { const [s2, a2, w2] = unkey(k); return { t: ayahAt(ayahId(s2, a2)).w[w2 - 1] ?? "", at: `${surahName(s2)} ${arNum(a2)}` }; };
   const draw = () => {
     const n = errs.size + more, pass = n <= e.max;
     ov.innerHTML = `<div class="ask-card exres" role="alertdialog" aria-modal="true"><b>${e.quiz ? "حسبك · " : ""}انتهى ${e.title}</b>
@@ -206,7 +210,7 @@ export function examResult(e: Exam) {
   };
   // «ليس خطأً»: out of the take that recorded it too, so the history, the colours and the weak words follow the result
   const notMistake = (k: string) => {
-    const [s2, a2, w2] = k.split(":").map(Number);
+    const [s2, a2, w2] = unkey(k);
     if (S.pending?.mistakes.some((m) => wkey(m.s, m.a, m.w) === k)) return dismissMistake(k); // (the last part's take)
     const t = e.takes?.find((x) => x.rec.has(k));
     if (t?.sid) forgetTakeMistake(t.sid, s2, a2, w2, t.before?.[k] ?? 0);
@@ -218,7 +222,7 @@ export function examResult(e: Exam) {
     S.askClose = null; ov.remove();
     if (e.id) runSave(e.id, null);
     const pass = errs.size + more <= e.max;
-    const pages = [...new Set([...errs].map((k) => { const [s2, a2] = k.split(":").map(Number); return pageOf(ayahId(s2, a2)); }))];
+    const pages = [...new Set([...errs].map((k) => { const [s2, a2] = unkey(k); return pageOf(ayahId(s2, a2)); }))];
     e.done(pass, pass ? [] : pages.length ? pages : [...new Set(e.parts.map((x) => x.page))]);
   };
   S.askClose = fin;
@@ -281,11 +285,11 @@ export function quizParts(pages: number[], n: number, len: number): ExamPart[] {
 /** القيود: the quiz that follows الجوار or المراجعة. Questions from today's pages of it, each from a different page
  * while there are any, each recited from memory for its length. */
 export async function revQuiz(role: "near" | "far") {
-  if (live || starting) return toast("أوقف التلاوة أولاً");
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = ensureDay(loadPlan());
   if (!plan.day || !plan.test) return;
   const name = role === "near" ? "الجوار" : "المراجعة";
-  if (!readDone(plan, role)) return toast(`أتمّ قراءة ${name} أولاً، ثم يأتي اختبارها`, "", 3200);
+  if (!readDone(plan, role)) return void toast(`أتمّ قراءة ${name} أولاً، ثم يأتي اختبارها`, "", 3200);
   const pages = role === "near" ? nearPages(plan) : plan.day.farPages;
   if (!pages.length) return;
   const owed = mustRead(plan).filter((x) => pages.includes(x));
@@ -312,11 +316,11 @@ export function nextExam(plan: ReturnType<typeof loadPlan>): (() => void) | null
   return null;
 }
 export function quizMe() {
-  if (live || starting) return toast("أوقف التلاوة أولاً");
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = loadPlan();
   let pages = plan.memorized;
   if (!pages.length) pages = [...new Set(state.covered.map(pageOf))];
-  if (!pages.length) return toast("احفظ أو اتلُ شيئاً أولاً، ثم أختبرك فيه");
+  if (!pages.length) return void toast("احفظ أو اتلُ شيئاً أولاً، ثم أختبرك فيه");
   const { id, why } = quizPick(pages);
   const pg = pageOf(id);
   const ay = ayahAt(id);

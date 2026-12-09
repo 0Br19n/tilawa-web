@@ -1,6 +1,6 @@
 // The player bar, and keeping the screen on.
 import { $, toast } from "./common";
-import { arNum, ayahAt, surahName, pageOf } from "../data";
+import { arNum, ayahAt, surahName, pageOf, itemAt } from "../data";
 import { settings, saveSettings } from "../store";
 import { player, mushaf } from "./app";
 import { reciterName, downloaded, download, onJob, job } from "../audio";
@@ -60,14 +60,14 @@ export function init() {
   $("pl-dl").onclick = () => {
     if (!player.id) return;
     const su = ayahAt(player.id).s;
-    if (downloaded(settings.reciter).surahs.includes(su)) return toast(`سورة ${surahName(su)} محمّلة بصوت ${reciterName(settings.reciter)}`);
+    if (downloaded(settings.reciter).surahs.includes(su)) return void toast(`سورة ${surahName(su)} محمّلة بصوت ${reciterName(settings.reciter)}`);
     download(settings.reciter, [su]);
     toast(`بدأ تحميل سورة ${surahName(su)}، تابع الاستماع`);
   };
   onJob(() => syncPlDl());
   $("pl-rep").onclick = () => {
     const opts = [1, 3, 5, 10];
-    settings.repeat = opts[(opts.indexOf(settings.repeat) + 1) % opts.length];
+    settings.repeat = itemAt(opts, (opts.indexOf(settings.repeat) + 1) % opts.length);
     saveSettings(); repLabel();
   };
 }

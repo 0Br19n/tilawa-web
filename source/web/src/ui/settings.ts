@@ -98,7 +98,7 @@ export function settingsSheet() {
 
     <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات الكاملة</button></div>
     <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ برواية حفص، ولا يحكم على أحكام التجويد. محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
-    <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d])}` : ""}</p>
+    <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
     g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
@@ -145,7 +145,7 @@ export function settingsSheet() {
     settingsSheet();
   };
   document.getElementById("full-rm")?.addEventListener("click", async () => {
-    if (live || starting) return toast("أوقف التلاوة أولاً");
+    if (live || starting) return void toast("أوقف التلاوة أولاً");
     if (!(await ask("حذف النموذج الكامل", "يُحذف من الجوال ويُستعمل النموذج الخفيف. وتقدر تحمّله من جديد متى شئت.", "احذفه", { danger: true }))) return;
     fullShell()?.fullRemove();
     if (settings.tier === "full") { settings.tier = "auto"; saveSettings(); }

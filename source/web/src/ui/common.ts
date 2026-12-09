@@ -108,7 +108,7 @@ export const secs = (ms: number) => `${arNum(Math.floor(ms / 1000))}٫${arNum(Ma
  * numerals, while everything that reads its value still gets plain digits.
  */
 export const INPUT_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
-export const toArDigits = (s: string) => s.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+export const toArDigits = (s: string) => s.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d));
 export const toLatDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 export function numFields(root: ParentNode) {
   if (usesLatinDigits()) return;
@@ -152,12 +152,12 @@ export function undoToast(html: string, undo: () => void, ms = 5000) {
 /** What a mistake or a record changes, as it is now: put back by the function returned. */
 export function snapshot(): () => void {
   const keys = ["sessions", "wscore", "covered"].map((k) => "tasmee." + k);
-  const saved = keys.map((k) => localStorage.getItem(k));
+  const saved = keys.map((k) => [k, localStorage.getItem(k)] as const);
   const pend = S.pending ? JSON.parse(JSON.stringify(S.pending)) as typeof S.pending : null;
   const marks = new Map(mushaf.marks), ex = new Map(extra);
   const conf = new Map(S.confirmed), ign = new Set(ignored);
   return () => {
-    keys.forEach((k, i) => { const v = saved[i]; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
+    saved.forEach(([k, v]) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
     S.pending = pend;
     for (const k of [...mushaf.marks.keys()]) if (!marks.has(k)) mushaf.setMark(k, null);
     for (const [k, c] of marks) mushaf.setMark(k, c);
@@ -295,11 +295,13 @@ export function init() {
       const t = e.target as HTMLElement;
       if (!t.closest(".grab, .sheet-head") && $("sheet-body").scrollTop > 0) return;
       if (t.closest("input, select")) return;
-      y0 = e.touches[0].clientY; dragging = true; dy = 0;
+      const f = e.touches[0]; if (!f) return;
+      y0 = f.clientY; dragging = true; dy = 0;
     }, { passive: true });
     sh.addEventListener("touchmove", (e) => {
       if (!dragging) return;
-      dy = Math.max(0, e.touches[0].clientY - y0);
+      const f = e.touches[0]; if (!f) return;
+      dy = Math.max(0, f.clientY - y0);
       if (dy > 6) sh.style.transform = `translateY(${dy}px)`;
     }, { passive: true });
     sh.addEventListener("touchend", () => {

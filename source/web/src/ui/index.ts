@@ -68,9 +68,10 @@ export function searchSheet(initial = "") {
     });
     const wantsJuz = /^(جز|جزء|الجزء)/.test(words);
     const nav: string[] = [];
-    if (num && sm.length === 1 && words && words !== "سوره" && !wantsJuz && num <= sm[0].s.n) {
-      const id = ayahId(sm[0].i + 1, num);
-      nav.push(`<li><button class="row" data-go="${id}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>سورة ${sm[0].s.name} · آية ${arNum(num)}</b><small>صفحة ${arNum(pageOf(id))}</small></span></button></li>`);
+    const one = sm.length === 1 ? sm[0] : undefined;
+    if (num && one && words && words !== "سوره" && !wantsJuz && num <= one.s.n) {
+      const id = ayahId(one.i + 1, num);
+      nav.push(`<li><button class="row" data-go="${id}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>سورة ${one.s.name} · آية ${arNum(num)}</b><small>صفحة ${arNum(pageOf(id))}</small></span></button></li>`);
     }
     if (num && !wantsJuz && (!words || /^(صفح|ص$|الصفح)/.test(words)) && num <= TOTAL_PAGES)
       nav.push(`<li><button class="row" data-page="${num}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>صفحة ${arNum(num)}</b><small>${surahName(surahOfPage(num))}</small></span></button></li>`);

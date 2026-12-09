@@ -1,5 +1,5 @@
 // إعداد ورد الحفظ: the setup steps of the memorization plan.
-import { arNum, pageOf, ayahId, surahs, surahFirstPage, surahOfPage, TOTAL_PAGES, surahName } from "../data";
+import { arNum, pageOf, ayahId, surahs, surahFirstPage, surahOfPage, TOTAL_PAGES, surahName, surahAt, itemAt } from "../data";
 import { loadPlan, DEFAULT_PLAN, pagesN, previewReview, firstFree, setupPlan, savePlan, type TestMode } from "../hifz";
 import { foldsOpen, hifzSheet, memPicker } from "./wird";
 import { openSheet, ICON, $, toast, S, ask } from "./common";
@@ -13,8 +13,10 @@ import { syncReminder } from "./widget";
 /** pages as short ranges: «الصفحات ٥٨٢–٦٠٤، ٥٦٢–٥٨١» */
 export function memRanges(pgs: number[]): string {
   const a = [...new Set(pgs)].sort((x, y) => x - y), out: string[] = [];
-  for (let i = 0; i < a.length; ) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(i === j ? arNum(a[i]) : `${arNum(a[i])}–${arNum(a[j])}`); i = j + 1; }
-  return `${out.length === 1 && !out[0].includes("–") ? "الصفحة" : "الصفحات"} ${out.slice(0, 6).join("، ")}${out.length > 6 ? "، وغيرها" : ""}`;
+  const runs: [number, number][] = [];
+  for (const x of a) { const r = runs[runs.length - 1]; if (r && x === r[1] + 1) r[1] = x; else runs.push([x, x]); }
+  for (const [f, t] of runs) out.push(f === t ? arNum(f) : `${arNum(f)}–${arNum(t)}`);
+  return `${runs.length === 1 && !out.join("").includes("–") ? "الصفحة" : "الصفحات"} ${out.slice(0, 6).join("، ")}${out.length > 6 ? "، وغيرها" : ""}`;
 }
 export function hifzSetup(edit = false) {
   const cur = loadPlan();
@@ -22,14 +24,14 @@ export function hifzSetup(edit = false) {
   let o: { start: number; startBy: "surah" | "page"; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy: "pages" | "days"; farDays: number; before: number; gate: boolean; strict: boolean; revReps: number; nearReps: number; method: "page" | "link"; talqin: boolean; partReps: number; joinReps: number; tnew: boolean; tnear: TestMode; tfar: TestMode; tmaxNew: number; tmaxNear: number; tmaxFar: number; qnNear: number; qnFar: number; qlenNear: number; qlenFar: number } = { talqin: !!base.talqin, partReps: base.method === "link" ? base.partReps ?? 5 : 5, joinReps: base.joinReps ?? 2, tnew: !!base.test?.new, tnear: base.test?.near ?? "off", tfar: base.test?.far ?? "off", tmaxNew: base.test?.maxNew ?? -1, tmaxNear: base.test?.maxNear ?? -1, tmaxFar: base.test?.maxFar ?? -1, qnNear: base.test?.qnNear ?? 0, qnFar: base.test?.qnFar ?? 0, qlenNear: base.test?.qlenNear ?? 2, qlenFar: base.test?.qlenFar ?? 2, method: base.method ?? "page", gate: !!base.gate, strict: !!base.strict, revReps: base.revReps ?? 1, nearReps: base.nearReps ?? 1, start: base.start, startBy: base.startBy ?? "surah", dir: base.dir, perDay: base.perDay, reps: base.reps, near: base.near, far: base.far, farBy: base.farBy ?? "pages", farDays: base.farDays ?? 7, before: 0 };
   // the surah the plan was started from: a page can hold the end of one surah and the start of the next,
   // so look for the surah that begins (or, backwards, ends) on the start page — saving unchanged must not move the plan
-  const lastPage = (i: number) => pageOf(ayahId(i + 1, surahs[i].n));
+  const lastPage = (i: number) => pageOf(ayahId(i + 1, surahAt(i + 1).n));
   // backwards: each surah is memorized from its first page, so look for the last surah beginning on the start page
   // (older plans kept the surah's last page as the start)
   const startSurah = (() => {
     // the surah that was picked, when several begin on the start page (the short surahs at the end)
     if (base.startSurah && surahFirstPage(base.startSurah) === o.start) return base.startSurah;
     const begins = surahs.map((_, i) => i + 1).filter((su) => surahFirstPage(su) === o.start);
-    if (begins.length) return o.dir === 1 ? begins[0] : begins[begins.length - 1];
+    if (begins.length) return itemAt(begins, o.dir === 1 ? 0 : begins.length - 1);
     const ends = surahs.findIndex((_, i) => lastPage(i) === o.start) + 1;
     return (o.dir === -1 && ends) || surahOfPage(o.start);
   })();
@@ -108,7 +110,7 @@ export function hifzSetup(edit = false) {
   const scPages = () => [...picked].sort((a, b) => a - b);
   // what the plan will count as memorized: the recorded pages (unless chosen afresh) and those picked here
   const memNow = () => new Set<number>([...(edit ? cur.memorized : msrc === "app" ? recorded : []), ...picked]);
-  const lastPg = (su: number) => pageOf(ayahId(su, surahs[su - 1].n));
+  const lastPg = (su: number) => pageOf(ayahId(su, surahAt(su).n));
   // where the plan would start with what is chosen now, and how many pages come before it in this direction
   const startNow = () => {
     if (o.startBy === "page") { const pg = Math.round(Number($<HTMLInputElement>("pg").value)); return pg >= 1 && pg <= TOTAL_PAGES ? pg : 0; }
@@ -216,7 +218,7 @@ export function hifzSetup(edit = false) {
   };
   if (!edit) {
     $("wz-next").onclick = () => {
-      if (step === 2 && !startNow()) return toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
+      if (step === 2 && !startNow()) return void toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
       if (step === 1) { takePending(); fitStart(); }
       step = Math.min(STEPS, step + 1); draw(); body.scrollTop = 0;
     };
@@ -247,10 +249,11 @@ export function hifzSetup(edit = false) {
     const was = Number(sel.value);
     const list = [...new Set([...free, ...(edit ? [startSurah] : [])])].sort((a, b) => a - b);
     if (!list.length) return;
-    sel.innerHTML = list.map((su) => { const n = left(su), all = lastPg(su) - surahFirstPage(su) + 1; return `<option value="${su}">${arNum(su)}. ${surahs[su - 1].name}${!n ? " · بداية خطتك" : n < all ? ` · بقي منها ${pagesN(n)}` : ""}</option>`; }).join("");
+    sel.innerHTML = list.map((su) => { const n = left(su), all = lastPg(su) - surahFirstPage(su) + 1; return `<option value="${su}">${arNum(su)}. ${surahAt(su).name}${!n ? " · بداية خطتك" : n < all ? ` · بقي منها ${pagesN(n)}` : ""}</option>`; }).join("");
     const keep = !choose && list.includes(was);
     sel.value = String(keep ? was : free[0] ?? list[0]);
-    if (!keep && free.length) $<HTMLInputElement>("pg").value = String(firstFree(o.dir, surahFirstPage(free[0]), m) || surahFirstPage(free[0]));
+    const f0 = free[0];
+    if (!keep && f0 !== undefined) $<HTMLInputElement>("pg").value = String(firstFree(o.dir, surahFirstPage(f0), m) || surahFirstPage(f0));
   };
   const pick = memPicker($("m-pick"), (pg) => memNow().has(pg), (pgs, on) => { for (const x of pgs) if (on) picked.add(x); else picked.delete(x); if (edit) fitStart(false); draw(); pick.redraw(); });
   // (what was ticked and not yet added counts as chosen when going on)
@@ -277,10 +280,10 @@ export function hifzSetup(edit = false) {
   let wait = 0, tick = 0;
   const release = () => { clearTimeout(wait); clearInterval(tick); };
   body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => {
-    const step = () => { const [k, dv] = b.dataset.st!.split(":");
+    const step = () => { const [k = "", dv] = b.dataset.st!.split(":");
       // pages a day: half a page, then whole pages
       if (k === "perDay") { const v = o.perDay; o.perDay = Number(dv) > 0 ? (v < 1 ? 1 : Math.min(20, v + 1)) : v <= 1 ? 0.5 : v - 1; draw(); return; }
-      const [lo, hi] = LIM[k]; (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, (o as unknown as Record<string, number>)[k] + Number(dv))); draw(); };
+      const lim = LIM[k]; if (!lim) return; const [lo, hi] = lim; (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, ((o as unknown as Record<string, number>)[k] ?? 0) + Number(dv))); draw(); };
     b.onclick = step;
     b.onpointerdown = () => { release(); wait = window.setTimeout(() => (tick = window.setInterval(() => (b.isConnected ? step() : release()), 70)), 400); };
     b.onpointerup = b.onpointerleave = b.onpointercancel = release;
