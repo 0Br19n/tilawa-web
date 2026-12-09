@@ -1,4 +1,4 @@
-import { dayKey } from "./data";
+import { dayKey, surahs } from "./data";
 export type Theme = "auto" | "light" | "dark";
 export interface Settings {
   theme: Theme;
@@ -122,6 +122,13 @@ if (!get<boolean>("v4", false)) { settings.theme = "dark"; saveSettings(); put("
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x) => Number.isInteger(x) && x >= 1 && x <= 6236) : []);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** a mistake that points at a real word (an entry from an old version or a damaged backup is left out when reading,
+ *  so it cannot stop the screens that list mistakes from opening) */
+const validMistake = (m: unknown): m is Mistake => {
+  if (!isObj(m)) return false;
+  const { s, a, w } = m, su = typeof s === "number" ? surahs[s - 1] : undefined;
+  return !!su && Number.isInteger(a) && (a as number) >= 1 && (a as number) <= su.n && Number.isInteger(w) && (w as number) >= 0 && typeof m.text === "string";
+};
 const validSession = (s: unknown): s is SessionRec => isObj(s) && typeof s.start === "number" && typeof s.ms === "number" && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
 export const state = {
   get page() { const p = get<number>("page", 1); return Number.isInteger(p) && p >= 1 && p <= 604 ? p : 1; },
@@ -130,7 +137,7 @@ export const state = {
   set bookmarks(b: number[]) { put("bookmarks", b); },
   get sessions() {
     const v = get<unknown>("sessions", []);
-    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter((m) => isObj(m) && typeof m.s === "number") }));
+    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake) }));
   },
   set sessions(s: SessionRec[]) { put("sessions", s.slice(-400)); },
   get covered() { return ids(get<unknown>("covered", [])); }, // ayah ids ever recited

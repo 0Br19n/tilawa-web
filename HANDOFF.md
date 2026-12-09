@@ -5,7 +5,7 @@
 ## الوضع الآن
 
 - **المنشور للناس: 7.0** (فرع `main` = الموقع + الكود المنشور، وفرع `downloads` = ملف `tilawa.apk`).
-- **هذا الفرع `dev`: 7.08** (versionCode 89): 7.07 مع البنود 37 و38 و48 (تقسيم main.ts، الفحصان الصارمان، التحميل عند الحاجة). نسخة تجريبية **لم يقل فيها «اعتمد»**، فهي غير منشورة. لا تدمج في `main` ولا تغيّر `downloads`. (7.07 جرّبها وقال إنها جيدة.)
+- **هذا الفرع `dev`: 7.09** (versionCode 90): 7.07 مع البنود 37 و38 و48 (تقسيم main.ts، الفحصان الصارمان، التحميل عند الحاجة)، وإصلاحا المراجعة الشاملة في 7.09: خطأ تالف في السجل (من نسخة قديمة أو نسخة احتياطية) كان يمنع فتح السجل والأخطاء والخريطة (موجود منذ قبل 7.07)، وزر «حمّله الآن» لمصحف المدينة في أول فتح كان يضغط زر التحميل بعد مهلة ثابتة قد تسبق ظهور الشاشة. نسخة تجريبية **لم يقل فيها «اعتمد»**، فهي غير منشورة. لا تدمج في `main` ولا تغيّر `downloads`. (7.07 جرّبها وقال إنها جيدة.)
 - التطبيق: ويب (TypeScript + Vite، بلا إطار) في `source/web`، وغلاف أندرويد WebView في `source/android` يُبنى بلا Gradle (`build.sh`).
 - المحرك: `@tilawa/core` 2.1.0 بلا تعديل. نماذجه لا تُحفظ في المستودع (تُنزَّل من tilawa.dev).
 
@@ -56,6 +56,7 @@ pkill -f coi_server.py; (COI=1 nohup python3 coi_server.py /home/claude/app/web2
 - **اختبارات الوحدة**: `cd unit && npx esbuild entry.ts --bundle --format=esm --platform=node --outfile=bundle.mjs '--define:import.meta.env={}' '--define:__APP_VERSION__="t"'` ثم `node X.test.mjs` لكل من: plan quiz gate restore thabit revreps rules review khatmdays fuzz.
 - **اختبارات المتصفح** (كلها ناجحة على 7.07): tasmee widget widgetdone quizask pick walk gateui thabitui rev652 rev652b rev652c rev652d feat5 look plainwird notwird mem2 mem3 mem4 memfirst drill talqin small chip recshare cue2 inject overlap scrub wk ab tour hz702 plan703 feat704 ix705 v707. آخر سطر في كل واحد يقول «all passed» أو «no page errors» أو يطبع النتيجة.
 - تحت Playwright يكون `navigator.webdriver` صحيحاً فتُفتح الطيّات (`foldsOpen`). السكربت الذي يحتاج رؤية القارئ الحقيقي يعيده إلى false.
+- `corrupt.mjs`: بيانات تالفة أو قديمة يجب ألا تمنع فتح أي شاشة. `monkey.mjs`: ضغط عشوائي على التطبيق كله (`SEED`، `STEPS`) ويطبع كل خطأ مع آخر الضغطات قبله.
 - `perf3.mjs`: مثل `perf2.mjs` على منفذ يُختار (`PORT`)، والورقة تُحسب حتى يظهر عنوانها (`WAIT` لانتظار هدوء التطبيق). للمقارنة: ابنِ النسختين في مجلدين وشغّل `coi_server.py` لكل واحد على منفذ.
 - `chk702` و`uireview` يصوّران الشاشات. **انظر الصور بعينك** قبل الإرسال.
 - اختبارات الدقة بالصوت الحقيقي (`ev.mjs` و`batch.sh`) تحتاج ملفات صوت كبيرة غير مرفوعة. تُصنع من تلاوات EveryAyah بـffmpeg عند الحاجة.

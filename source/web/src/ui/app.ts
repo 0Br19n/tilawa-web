@@ -69,7 +69,10 @@ export async function askMadina() {
   const yes = await ask("خط مصحف المدينة", "صفحات المصحف بخط مجمع الملك فهد، كما في المصحف الورقي، وهو أوضح وأجمل. حمّلها مرة واحدة (<strong>قرابة ٩٨ ميجا</strong>) ليعمل المصحف بلا إنترنت. وإن أجّلت، تُجلب كل صفحة من الإنترنت حين تفتحها.", "حمّله الآن", { no: "لاحقاً" });
   if (!yes) return;
   downloadsView();
-  setTimeout(() => document.querySelector<HTMLElement>('#ms-list [data-msg="madina"]')?.click(), 700);
+  // its button is there once the screen and its list are drawn (the screen's code may still be loading): wait for it
+  const t0 = Date.now();
+  const tap = () => { const b = document.querySelector<HTMLElement>('#ms-list [data-msg="madina"]'); if (b) b.click(); else if (Date.now() - t0 < 8000) setTimeout(tap, 150); };
+  setTimeout(tap, 150);
 }
 // ---------- the bars above and below: a tap on the page hides them (the page takes the whole screen), another brings them back ----------
 export let longHintShown = false;
