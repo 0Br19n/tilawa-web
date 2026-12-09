@@ -1,0 +1,25 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" } });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, ignoreHTTPSErrors: true });
+const p = await ctx.newPage();
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(1000);
+await p.evaluate(() => { localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.page", "121"); });
+await p.reload(); await p.waitForTimeout(2500);
+console.log("app: page", await p.textContent("#w-meta"));
+await p.click('[data-open="settings"]'); await p.waitForTimeout(300);
+await p.selectOption("#ms", "madina"); await p.waitForTimeout(3500);
+await p.screenshot({ path: "sm1.png" });
+console.log("toast:", await p.textContent("#toast"));
+await p.click("#sheet-x"); await p.waitForTimeout(2500);
+console.log("madina: page", await p.textContent("#w-meta"), "| first word on page:", await p.locator('.slide[data-p="' + (await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.page")))) + '"] .w').first().getAttribute("data-k"));
+await p.screenshot({ path: "sm2.png" });
+await p.click('#dock [data-open="features"]'); await p.click('[data-f="downloads"]'); await p.waitForTimeout(1500);
+await p.screenshot({ path: "sm3.png" });
+// back to app mushaf, biggest font
+await p.click("#sheet-x"); await p.click('[data-open="settings"]'); await p.selectOption("#ms", "app"); await p.waitForTimeout(800);
+for (let i = 0; i < 16; i++) await p.click('[data-fs="1"]');
+console.log("font:", await p.textContent("#fs"));
+await p.click("#sheet-x"); await p.waitForTimeout(800);
+await p.screenshot({ path: "sm4.png" });
+await b.close();

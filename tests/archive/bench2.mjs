@@ -1,0 +1,22 @@
+import { chromium } from "playwright-core";
+const [port, rate, wav] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/${wav}%noloop`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+p.on("console", m => m.type()==="error" && console.log("console:", m.text().slice(0,200)));
+await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(2500);
+const cdp = await p.context().newCDPSession(p);
+await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(rate) });
+await p.click("#mic");
+const t0 = Date.now();
+await p.waitForFunction(() => document.querySelector("#mic").classList.contains("live"), null, { timeout: 240000, polling: 200 });
+console.log("ready after", Date.now()-t0, "ms");
+for (let i=0;i<6;i++){ await p.waitForTimeout(5000); const r0=Date.now(); const t = await p.textContent("#live-txt"); console.log((i+1)*5+"s", t, await p.textContent("#live-count"), "ui-latency", Date.now()-r0, "ms"); }
+await p.screenshot({ path: "b-live.png" });
+const s0 = Date.now(); await p.click("#mic");
+await p.waitForFunction(() => !document.querySelector("#mic").classList.contains("live"), null, { timeout: 60000, polling: 50 });
+console.log("button idle after", Date.now() - s0, "ms");
+await p.waitForSelector("#sheet:not([hidden])", { timeout: 60000 });
+console.log("summary after", Date.now() - s0, "ms:", (await p.textContent("#sheet-body")).replace(/\s+/g," ").slice(0,160));
+await p.screenshot({ path: "b-sum.png" });
+await b.close();

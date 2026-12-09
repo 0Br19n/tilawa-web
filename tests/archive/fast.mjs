@@ -1,0 +1,12 @@
+import { chromium } from "playwright-core";
+const [wav, secs] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/${wav}%noloop`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+await p.evaluate(() => { window.__log=[]; new MutationObserver(ms=>{for(const m of ms){const t=m.target; if(t.classList?.contains("cur")) window.__log.push(t.dataset.k);}}).observe(document.querySelector("#pager"),{subtree:true,attributes:true,attributeFilter:["class"]}); });
+await p.click("#mic"); await p.waitForTimeout(Number(secs)*1000);
+const log = await p.evaluate(()=>[...new Set(window.__log)]);
+await p.click("#mic"); await p.waitForTimeout(2000);
+console.log(wav, "words followed:", log.length, "of 29 |", log.join(" "));
+console.log("summary:", (await p.textContent("#sheet-body")).replace(/\s+/g," ").slice(0,120));
+await b.close();

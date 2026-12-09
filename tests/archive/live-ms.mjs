@@ -1,0 +1,22 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" }, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/skip.wav%noloop`] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, ignoreHTTPSErrors: true });
+const p = await ctx.newPage();
+p.on("pageerror", e => console.log("pageerror:", e.message));
+p.on("console", m => { if (m.type() === "warning") console.log("warn:", m.text()); });
+p.on("response", r => { if (r.status() === 404) console.log("404:", r.url()); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(1000);
+await p.evaluate(() => { localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.settings", JSON.stringify({ mushaf: "madina", veil: true, theme: "light" })); });
+await p.reload(); await p.waitForTimeout(4000);
+await p.click("#mic"); await p.waitForTimeout(20000);
+// mark a word as my own mistake during the take
+await p.locator('.slide[data-p="1"] .w[data-k="1:7:2"]').click(); await p.waitForTimeout(300);
+await p.screenshot({ path: "lm1.png" });
+await p.waitForTimeout(26000); await p.click("#mic");
+await p.waitForSelector("#sheet:not([hidden])", { timeout: 10000 }); await p.waitForTimeout(800);
+await p.screenshot({ path: "lm2.png" });
+console.log("summary chips:", (await p.locator("#sheet-body .chip").allTextContents()).join(" | "));
+await p.click("#keep"); await p.waitForTimeout(500);
+await p.screenshot({ path: "lm3.png" });
+console.log("sessions:", await p.evaluate(() => localStorage.getItem("tasmee.sessions")?.slice(0, 400)));
+await b.close();

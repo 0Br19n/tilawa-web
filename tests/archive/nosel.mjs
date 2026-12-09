@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+await p.addInitScript(() => { localStorage.setItem("tasmee.v4","true"); localStorage.setItem("tasmee.tour","1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(3000);
+const r = await p.evaluate(() => { const g = document.getElementById("pager").getBoundingClientRect(); for (let y = g.top + 30; y < g.bottom; y += 12) { const el = document.elementFromPoint(g.left + g.width / 2, y)?.closest(".w"); if (el) { const e = el.getBoundingClientRect(); return [e.left+e.width/2, e.top+e.height/2]; } } });
+await p.mouse.move(r[0], r[1]); await p.mouse.down(); await p.waitForTimeout(800);
+console.log("held: sheet open", await p.evaluate(()=>!document.getElementById("sheet").hidden), "nosel", await p.evaluate(()=>document.body.classList.contains("nosel")));
+await p.mouse.move(r[0]+40, r[1]+10); await p.mouse.up(); await p.waitForTimeout(600);
+console.log("released: nosel", await p.evaluate(()=>document.body.classList.contains("nosel")), "selection:", JSON.stringify(await p.evaluate(()=>String(getSelection()))), errs.length?errs:"no errors");
+await b.close();

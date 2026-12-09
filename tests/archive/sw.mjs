@@ -1,0 +1,10 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 3 });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(1800);
+await p.click('[data-open="settings"]'); await p.waitForTimeout(400);
+await p.locator('[data-sw="vibrate"]').screenshot({ path: "sw-on.png" });
+await p.click('[data-sw="vibrate"]'); await p.waitForTimeout(400);
+await p.locator('[data-sw="vibrate"]').screenshot({ path: "sw-off.png" });
+await p.click('[data-sw="vibrate"]');
+await b.close();

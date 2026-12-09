@@ -1,0 +1,22 @@
+import { chromium } from "playwright-core";
+const N = +(process.argv[2] || 3000);
+const b = await chromium.launch({ executablePath: process.env.CH });
+const ctx = await b.newContext({ viewport: { width: 360, height: 780 } }); const p = await ctx.newPage();
+const cdp = await ctx.newCDPSession(p); await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+await p.addInitScript((N) => {
+  window.Shell = { night: () => true, theme() {}, setReminders() {}, takeOpen: () => "" };
+  if (sessionStorage.x) return; sessionStorage.x = 1; localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.askedMadina", "1");
+  const ss = []; for (let k = 0; k < N; k++) ss.push({ id: "s" + k, start: Date.now() - k * 3600000, ms: 900000, mode: "free", kind: "tasmee", ayahs: Array.from({ length: 40 }, (_, i) => 1000 + k + i), mistakes: [{ s: 2, a: 1 + (k % 200), w: 1, cls: "wrong_word", text: "x" }] });
+  localStorage.setItem("tasmee.sessions", JSON.stringify(ss));
+}, N);
+await p.goto("http://127.0.0.1:8766/", { waitUntil: "load" });
+await p.waitForTimeout(3500);
+await p.evaluate(async () => { document.querySelector('[data-open="hifzhub"]').click(); await new Promise((r) => setTimeout(r, 500)); });
+await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 200 }); await cdp.send("Profiler.start");
+const ms = await p.evaluate(async () => { const a = performance.now(); document.querySelector('[data-f="history"]').click(); const s = performance.now() - a; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); return [Math.round(s), Math.round(performance.now() - a), document.querySelectorAll("#sheet-body .hs").length]; });
+const { profile } = await cdp.send("Profiler.stop");
+const self = new Map(); const dt = profile.timeDeltas; const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+profile.samples.forEach((id, i) => { const n = byId.get(id); const k = `${n.callFrame.functionName || "(anon)"}:${n.callFrame.lineNumber}:${n.callFrame.columnNumber}`; self.set(k, (self.get(k) || 0) + dt[i] / 1000); });
+console.log("sync,total,rows", ms);
+console.log([...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${v.toFixed(0)}ms ${k}`).join("\n"));
+await b.close();

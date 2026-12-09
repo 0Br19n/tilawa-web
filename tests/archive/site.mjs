@@ -1,0 +1,17 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" }, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/skip.wav%noloop`] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, ignoreHTTPSErrors: true });
+const p = await ctx.newPage();
+p.on("pageerror", e => console.log("pageerror:", e.message));
+p.on("response", r => { if (r.status() >= 400) console.log(r.status(), r.url()); });
+await p.goto("http://127.0.0.1:8767/"); await p.waitForTimeout(1500);
+await p.screenshot({ path: "site-top.png" });
+await p.screenshot({ path: "site-full.png", fullPage: true });
+await p.click('a[href="app/"] >> nth=0'); await p.waitForTimeout(4000);
+console.log("app meta:", await p.textContent("#w-meta"));
+await p.click("#mic"); await p.waitForTimeout(46000); await p.click("#mic");
+await p.waitForSelector("#sheet:not([hidden])", { timeout: 15000 }); await p.waitForTimeout(600);
+console.log("summary:", (await p.textContent("#sheet-body")).replace(/\s+/g, " ").slice(0, 140));
+await p.setViewportSize({ width: 1280, height: 860 }); await p.goto("http://127.0.0.1:8767/"); await p.waitForTimeout(1200);
+await p.screenshot({ path: "site-desk.png" });
+await b.close();

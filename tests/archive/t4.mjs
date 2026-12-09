@@ -1,0 +1,13 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream"] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+p.on("console", m => m.type()==="error" && console.log("console:", m.text().slice(0,200)));
+await p.goto("http://localhost:8765/");
+await p.waitForTimeout(2500);
+await p.screenshot({ path: "m1.png" });
+await p.evaluate(() => document.querySelector("#pager").scrollTo({left: -1*document.querySelector("#pager").clientWidth}));
+await p.waitForTimeout(800); await p.screenshot({ path: "m2.png" });
+await p.click("#where"); await p.waitForTimeout(400); await p.screenshot({ path: "m3.png" });
+await p.click('[data-page="50"]'); await p.waitForTimeout(800); await p.screenshot({ path: "m4.png" });
+await b.close();

@@ -1,0 +1,15 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", deviceScaleFactor: 1.5 })).newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+await p.addInitScript(() => { if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x","1"); localStorage.clear(); localStorage.setItem("tasmee.v4","true"); localStorage.setItem("tasmee.tour","1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(3000);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
+await p.selectOption("#su","18"); await p.click("#wz-next"); await p.waitForTimeout(300);
+console.log("default:", await p.evaluate(()=>document.querySelector("#bmode .on").dataset.v), "row shown:", await p.isVisible("#row-before"));
+await p.click('#bmode [data-v="all"]'); console.log("all:", await p.textContent("#bm-all"));
+await p.screenshot({path:"walk/bmode.png"});
+await p.click('#bmode [data-v="some"]'); await p.fill("#o-before","50"); console.log("some typed 50 → row shown", await p.isVisible("#row-before"));
+await p.click("#wz-next"); await p.click("#wz-next"); console.log("summary prev:", (await p.textContent("#wz-sum")).match(/محفوظك السابق(.*)/)[1]);
+await p.click("#wz-prev"); await p.click("#wz-prev"); await p.click('#bmode [data-v="all"]'); await p.click("#wz-next"); await p.click("#wz-next"); await (async () => { for (let i = 0; i < 6 && await p.locator("#hz-save").isHidden(); i++) { await p.click("#wz-next"); await p.waitForTimeout(150); } })(); await p.click("#hz-save"); await p.waitForTimeout(500);
+const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
+console.log("saved all: memorized", pl.memorized.length, "today", pl.day.newPages, errs.length?errs:"no errors"); await b.close();

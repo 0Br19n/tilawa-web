@@ -1,0 +1,12 @@
+import { chromium } from "playwright-core";
+import fs from "fs";
+import { execSync } from "child_process";
+const use = (d) => { try { fs.unlinkSync("/tmp/site_cur"); } catch {} fs.symlinkSync(d, "/tmp/site_cur"); };
+const b = await chromium.launch({ executablePath: process.env.CH });
+const c = await b.newContext(); const p = await c.newPage();
+use("/tmp/siteA"); await p.goto("http://localhost:8771/"); await p.waitForTimeout(6000);
+use("/tmp/siteB");
+console.log("curl:", execSync("curl -s http://localhost:8771/sw.js | grep -o 'const BUILD = \"[a-z0-9]*\"'").toString().trim());
+console.log("page fetch:", await p.evaluate(async () => (await (await fetch("sw.js", { cache: "no-store" })).text()).match(/const BUILD = "(\w+)"/)[1]));
+console.log("update:", await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); const x = await r.update().catch((e) => "ERR " + e.message); await new Promise((z) => setTimeout(z, 3000)); return JSON.stringify({ x: String(x), installing: r.installing?.state, waiting: r.waiting?.state, active: r.active?.state }); }));
+await b.close();

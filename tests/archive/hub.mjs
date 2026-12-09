@@ -1,0 +1,16 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2000);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400);
+console.log("الحفظ:", (await p.locator("#sheet-body .frow b").allTextContents()).join(" | "));
+await p.screenshot({ path: "hub1.png" });
+await p.click('[data-f="progress"]'); await p.waitForTimeout(300); await p.click("#sheet-back"); await p.waitForTimeout(300);
+console.log("back from تقدّمي →", await p.textContent("#sheet-title"));
+await p.click("#sheet-x");
+await p.click('#dock [data-open="features"]'); await p.waitForTimeout(400);
+console.log("المزايا:", (await p.locator("#sheet-body .frow b").allTextContents()).join(" | "));
+await p.click("#sheet-x"); await p.waitForTimeout(300);
+await p.screenshot({ path: "hub2.png" });
+await b.close();

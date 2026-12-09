@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+import fs from "fs";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 2 })).newPage();
+const img = (n) => "data:image/png;base64," + fs.readFileSync(`/tmp/mock/${n}.png`).toString("base64");
+const page = (title, items, w) => `<html dir="rtl"><body style="margin:0;background:#0b0f0e;color:#ECE5D3;font:600 17px system-ui,'Noto Sans Arabic',sans-serif"><div id="c" style="display:inline-block;padding:18px"><h2 style="margin:0 0 14px;font-size:20px;color:#D6B36A">${title}</h2><div style="display:flex;gap:18px;${items.length && items[0].col ? "flex-direction:column" : ""}">${items.map((i) => `<figure style="margin:0"><figcaption style="margin:0 0 8px;color:#8C9A95">${i.cap}</figcaption><img src="${img(i.n)}" style="width:${w}px;display:block;border-radius:14px;border:1px solid #24302D"></figure>`).join("")}</div></div></body></html>`;
+const out = async (name, html) => { await p.setContent(html); await p.waitForTimeout(400); await p.locator("#c").screenshot({ path: `/tmp/mock/${name}.png` }); };
+await out("نموذج-1-أسماء-الشريط-السفلي", page("13 · أسماء تحت أيقونات الشريط السفلي", [{ n: "dock-before", cap: "الحالي", col: 1 }, { n: "dock-after", cap: "المقترح", col: 1 }], 360));
+await out("نموذج-2-صفحة-ورد-الحفظ", page("19 · صفحة ورد الحفظ", [{ n: "hifz-before", cap: "الحالي (وتحته شاشتان أخريان)" }, { n: "hifz-after", cap: "المقترح (الصفحة كلها)" }], 360));
+await out("نموذج-3-زر-العين", page("16 · زر العين: اختيار ظاهر بدل الضغطة الثالثة", [{ n: "eye-hidden", cap: "ضغطة على العين: تختفي الآيات ويظهر الاختيار" }, { n: "eye-blind", cap: "ضغطة على «بلا مصحف»" }], 360));
+await b.close();

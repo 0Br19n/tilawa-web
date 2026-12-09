@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/skip.wav%noloop`] });
+const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+const p = await c.newPage(); const urls = new Map();
+p.on("requestfinished", async r => { const res = await r.response(); const s = (await r.sizes().catch(()=>({responseBodySize:0}))).responseBodySize; urls.set(r.url(), [res?.status(), s]); });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("https://0br19n.github.io/tilawa-web/app/"); await p.waitForTimeout(5000);
+await p.click("#mic"); await p.waitForTimeout(30000); await p.click("#mic"); await p.waitForTimeout(2000);
+for (const [u, [st, s]] of urls) console.log(st, (s/1e6).toFixed(2)+"MB", u.slice(0,140));
+console.log("isolated:", await p.evaluate(() => crossOriginIsolated));
+await b.close();

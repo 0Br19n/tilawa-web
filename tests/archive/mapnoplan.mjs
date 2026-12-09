@@ -1,0 +1,15 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(5000);
+const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.addInitScript(() => { if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1"); localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="map"]'); await p.waitForTimeout(400);
+await p.screenshot({ path: "walk/map-noplan.png" });
+await p.click("#mp-edit"); await p.click('#map [data-juz="30"] .jn'); for (const pg of [582, 583, 600]) await p.click(`#map [data-page="${pg}"]`);
+console.log("count:", await p.textContent("#mp-n"), "| note:", await p.textContent("#mp-note"));
+await p.click("#sheet-x"); await p.waitForTimeout(300);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400); await (async () => { for (let i = 0; i < 6 && await p.locator("#hz-save").isHidden(); i++) { await p.click("#wz-next"); await p.waitForTimeout(150); } })(); await p.click("#hz-save"); await p.waitForTimeout(400);
+const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
+console.log("plan:", pl.enabled, "memorized:", JSON.stringify(pl.memorized), "today:", pl.day.newPages);
+console.log(errs.length ? "ERRORS " + errs : "no errors"); await b.close();

@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+const bad = []; p.on("response", r => { if (r.status() >= 400) bad.push(r.url()); }); p.on("pageerror", e => bad.push("ERR " + e.message));
+await p.goto("http://127.0.0.1:8790/"); await p.waitForTimeout(1500);
+await p.evaluate(() => document.querySelectorAll("img").forEach(i => i.loading = "eager")); await p.waitForTimeout(1200);
+console.log("broken imgs", await p.evaluate(() => [...document.images].filter(i => !i.naturalWidth).map(i => i.src)), "bad", bad);
+await p.screenshot({ path: "/tmp/landing.png", fullPage: true });
+await p.goto("http://127.0.0.1:8790/app/"); await p.waitForTimeout(4000);
+console.log("app title", await p.title(), "ver", await (await p.request.get("http://127.0.0.1:8790/app/version.json")).text(), "bad", bad);
+await b.close();

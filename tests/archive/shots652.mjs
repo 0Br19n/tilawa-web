@@ -1,0 +1,31 @@
+// screenshots of what 6.52 added, on a small phone (360×740), to look at
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
+const p = await (await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, colorScheme: "dark" })).newPage(); p.setDefaultTimeout(8000);
+await p.addInitScript(() => {
+  const W = window.Worker; window.__w = [];
+  window.Worker = class extends W { constructor(...a) { super(...a); window.__w.push(this); } };
+  window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
+  if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
+  localStorage.clear(); localStorage.setItem("tasmee.page", "3"); localStorage.setItem("tasmee.settings", JSON.stringify({ showSummary: false })); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
+  const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  localStorage.setItem("tasmee.hifz", JSON.stringify({ enabled: true, strict: true, start: 3, dir: 1, perDay: 1, reps: 1, near: 2, far: 0, memorized: [1, 2], cursor: 4, lastRev: {}, method: "page", test: { new: true, near: "tasmee", far: "off", maxNew: -1, maxNear: -1, maxFar: -1, qnNear: 0, qnFar: 0, qlenNear: 2, qlenFar: 2 }, day: { key, late: true, newPages: [3], reps: { 3: 1 }, nearDone: [1, 2], farPages: [], farDone: [], tested: [1, 2] } }));
+});
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+const W = (s, a, w) => ({ surah: s, ayah: a, word: w }); let t = 1000;
+const recite = async (keys, n = keys.length) => { for (const k of keys.slice(0, n)) { const [s, a, w] = k.split(":").map(Number); await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(s, a, w), span: { start: W(...keys[0].split(":").map(Number)), end: W(s, a, w) } }] }); } };
+const sheet = async () => { await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(300); await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(500); };
+await sheet(); await p.screenshot({ path: "/tmp/shots652/1-wird-late.png" });
+await p.click('[data-tasmee="3"]'); await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(600);
+const keys = await p.evaluate(() => window.pageKeys(3));
+await p.waitForTimeout(4200);
+await recite(keys, 40); await p.evaluate(() => { window.markOwn("2:7:2"); window.markOwn("2:8:3"); window.markOwn("2:9:1"); }); await p.waitForTimeout(500);
+await p.screenshot({ path: "/tmp/shots652/2-exam-live.png" });
+await recite(keys.slice(40)); await p.waitForFunction(() => !document.getElementById("mic").classList.contains("live"), null, { timeout: 20000 }); await p.waitForTimeout(700);
+await p.screenshot({ path: "/tmp/shots652/3-exam-result.png" });
+await p.click(".exres [data-ok]"); await p.waitForTimeout(900);
+await p.screenshot({ path: "/tmp/shots652/4-after-fail.png" });
+const bk = JSON.stringify({ app: "tasmee", v: 1, at: "2026-11-20T08:00:00.000Z", data: { hifz: { enabled: false, memorized: [10, 11, 12] }, sessions: [{}, {}] } });
+await p.evaluate((x) => { window.onBackupFile(x); }, bk); await p.waitForTimeout(400);
+await p.screenshot({ path: "/tmp/shots652/5-restore-ask.png" });
+await b.close(); console.log("done");

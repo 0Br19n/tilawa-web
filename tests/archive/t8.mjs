@@ -1,0 +1,14 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark" });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("http://localhost:8765/"); await p.waitForTimeout(1800);
+await p.evaluate(() => document.querySelector("#pager").scrollTo({left: -1*document.querySelector("#pager").clientWidth}));
+await p.waitForTimeout(700);
+await p.screenshot({ path: "d1.png" });
+await p.locator('.w[data-k="2:5:3"]').click(); await p.waitForTimeout(400); await p.screenshot({ path: "d2.png" });
+await p.click("#a-play"); await p.waitForTimeout(3000); await p.screenshot({ path: "d3.png" });
+await p.click("#pl-close");
+await p.click('[data-open="more"]'); await p.waitForTimeout(400); await p.screenshot({ path: "d4.png" });
+await p.click("#where"); await p.fill("#q", "الصراط المستقيم"); await p.waitForTimeout(700); await p.screenshot({ path: "d5.png" });
+await b.close();

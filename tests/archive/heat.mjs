@@ -1,0 +1,15 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/skip.wav%noloop`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(1500);
+await p.evaluate(() => { localStorage.setItem("tasmee.wscore", JSON.stringify({ "1:2:1": 3, "1:2:2": 1, "1:3:1": 5, "1:6:2": 2, "1:7:4": 4 }));
+  const s = JSON.parse(localStorage.getItem("tasmee.settings") || "{}"); s.veil = false; s.heat = false; localStorage.setItem("tasmee.settings", JSON.stringify(s)); });
+await p.reload(); await p.waitForTimeout(2000);
+await p.click("#heat"); await p.waitForTimeout(600);
+await p.screenshot({ path: "heat1.png" });
+await p.click("#mic"); await p.waitForTimeout(46000); await p.click("#mic"); await p.waitForTimeout(3000);
+console.log("scores after a session:", await p.evaluate(() => localStorage.getItem("tasmee.wscore")));
+await p.click("#keep"); await p.waitForTimeout(500);
+await p.screenshot({ path: "heat2.png" });
+await b.close();

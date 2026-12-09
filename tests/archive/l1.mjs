@@ -1,0 +1,17 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/skip.wav%noloop`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(300); await p.screenshot({ path: "l0.png" });
+await p.waitForTimeout(2000);
+await p.screenshot({ path: "l1.png" });
+await p.evaluate(() => document.querySelector("#pager").scrollTo({left: -1*document.querySelector("#pager").clientWidth})); await p.waitForTimeout(600);
+await p.screenshot({ path: "l2.png" });
+await p.evaluate(() => document.querySelector("#pager").scrollTo({left: 0})); await p.waitForTimeout(600);
+await p.click("#veil"); await p.click("#mic"); await p.waitForTimeout(18000); await p.screenshot({ path: "l3.png" });
+await p.waitForTimeout(16000); await p.click("#mic"); await p.waitForTimeout(1500); await p.screenshot({ path: "l4.png" });
+await p.click("#keep"); await p.click('[data-open="features"]'); await p.waitForTimeout(400); await p.screenshot({ path: "l5.png" });
+await p.click('[data-f="review"]'); await p.waitForTimeout(400); await p.screenshot({ path: "l6.png" });
+await p.click('[data-forget]'); await p.waitForTimeout(400); console.log("after forget:", (await p.textContent("#sheet-body")).replace(/\s+/g," ").slice(0,80));
+await p.click("#sheet-x"); await p.click('[data-open="settings"]'); await p.waitForTimeout(400); await p.screenshot({ path: "l7.png" });
+await b.close();

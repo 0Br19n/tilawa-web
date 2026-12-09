@@ -1,0 +1,13 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+await p.addInitScript(() => { if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x","1"); localStorage.clear(); localStorage.setItem("tasmee.v4","true"); localStorage.setItem("tasmee.tour","1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(3000);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
+const note = () => p.textContent("#far-note");
+console.log("new, nothing:", await note());
+await p.click('#farby [data-v="days"]'); console.log("days, nothing:", await note());
+await p.click('#sheet [data-k="dir"] [data-v="-1"]'); await p.selectOption('#su', '67'); await p.evaluate(() => { for (let i = 0; i < 30; i++) document.querySelector('[data-st="before:1"]')?.click(); });
+console.log("days, 30 before:", await p.textContent("#o-far"), await note());
+await p.click('#farby [data-v="pages"]'); console.log("pages:", await p.textContent("#o-far"), await note());
+console.log(errs.length?errs:"no errors"); await b.close();

@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.addInitScript(() => { localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+await p.click("[data-open=hifzhub]"); await p.waitForTimeout(300); await p.click('[data-f="map"]'); await p.waitForTimeout(400);
+await p.screenshot({ path: "/tmp/mp1.png" });
+await p.click("#mp-open"); await p.click('#mp-pick [data-v="j"]'); await p.click('[data-j="30"]'); await p.waitForTimeout(200);
+await p.screenshot({ path: "/tmp/mp2.png" });
+await b.close();

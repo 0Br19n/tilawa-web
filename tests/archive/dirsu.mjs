@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); p.setDefaultTimeout(5000);
+await p.addInitScript(() => { if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x","1"); localStorage.clear(); localStorage.setItem("tasmee.v4","true"); localStorage.setItem("tasmee.tour","1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(3000);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
+const su = () => p.inputValue("#su");
+await p.click('.pick2 [data-v="-1"]'); console.log("من الناس →", await su());
+await p.click('.pick2 [data-v="1"]'); console.log("من الفاتحة →", await su());
+await p.selectOption("#su","67"); await p.click('.pick2 [data-v="-1"]'); console.log("picked الملك then من الناس →", await su());
+await b.close();

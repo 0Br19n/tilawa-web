@@ -1,0 +1,23 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.5, colorScheme: "dark" }); const p = await ctx.newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+await p.addInitScript(() => { window.Shell = { night: () => true, theme() {}, setReminders() {}, takeOpen: () => "" }; if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x","1"); localStorage.clear(); localStorage.setItem("tasmee.v4","true"); localStorage.setItem("tasmee.tour","1"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(3000);
+const shot = (n) => p.screenshot({ path: `walk/u-${n}.png` });
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(500); await shot("hub0");
+await p.click('[data-f="hifz"]'); await p.waitForTimeout(500); await shot("w1");
+await p.click('.pick2 [data-v="-1"]'); await p.selectOption("#su", "67");
+await p.click("#wz-next"); await p.waitForTimeout(300); await p.evaluate(() => { for (let i = 0; i < 22; i++) document.querySelector('[data-st="before:1"]').click(); }); await p.waitForTimeout(200); await shot("w2");
+await p.click("#wz-next"); await p.waitForTimeout(300); await shot("w3");
+await p.click("#wz-next"); await p.waitForTimeout(300); await p.click('#farby [data-v="days"]'); await p.waitForTimeout(200); await shot("w4");
+console.log("step4: save visible", await p.isVisible("#hz-save"), "next hidden", !(await p.isVisible("#wz-next")), "| summary:", (await p.textContent("#wz-sum")).replace(/\s+/g, " "));
+await p.click("#wz-prev"); await p.waitForTimeout(200); console.log("back → step", await p.textContent("#wz-n")); await p.click("#wz-next");
+await (async () => { for (let i = 0; i < 6 && await p.locator("#hz-save").isHidden(); i++) { await p.click("#wz-next"); await p.waitForTimeout(150); } })(); await p.click("#hz-save"); await p.waitForTimeout(600);
+const pl = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
+console.log("saved:", JSON.stringify({ start: pl.start, dir: pl.dir, perDay: pl.perDay, farBy: pl.farBy, mem: pl.memorized.length, today: pl.day.newPages, far: pl.day.farPages.length }));
+await p.click("#hz-edit"); await p.waitForTimeout(500); await shot("edit");
+console.log("edit: groups visible", await p.locator(".grp:visible").count(), "| wizard nav:", await p.locator("#wz-next").count());
+await (async () => { for (let i = 0; i < 6 && await p.locator("#hz-save").isHidden(); i++) { await p.click("#wz-next"); await p.waitForTimeout(150); } })(); await p.click("#hz-save"); await p.waitForTimeout(400); await p.click("#sheet-x"); await p.waitForTimeout(300);
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(500); await shot("hub1");
+for (const f of ["khatm","map","progress","review","rem","quiz"]) { await p.click(`.wgrid [data-f="${f}"], .wcard[data-f="${f}"]`); await p.waitForTimeout(500); console.log(f, "→", await p.evaluate(() => document.getElementById("sheet").hidden ? "(closed)" : document.getElementById("sheet-title").textContent)); if (f==="quiz") break; await p.evaluate(()=>document.getElementById("sheet-x").click()); await p.waitForTimeout(300); await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); }
+console.log(errs.length?errs:"no errors"); await b.close();

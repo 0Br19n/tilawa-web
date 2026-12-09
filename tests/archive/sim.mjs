@@ -1,0 +1,22 @@
+import { chromium } from "playwright-core";
+const [wav, secs] = [process.argv[2], +process.argv[3]];
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/jump/${wav}.wav%noloop`] });
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+p.on("pageerror", e => console.log("pageerror:", e.message));
+await p.addInitScript(() => { localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.settings", JSON.stringify({ showSummary: false })); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+await p.click("#mic"); await p.waitForTimeout(secs * 1000);
+await p.click("#mic"); await p.waitForTimeout(1500);
+console.log("similar:", await p.evaluate(() => localStorage.getItem("tasmee.similar")));
+// open the review sheet's third tab
+await p.click("[data-open=hifzhub]"); await p.waitForTimeout(500);
+await p.evaluate(() => document.querySelector("[data-f=review]")?.click()); await p.waitForTimeout(600);
+console.log("sheet:", await p.evaluate(() => document.getElementById("sheet-title")?.textContent));
+await p.click('#rv-tab button[data-v="similar"]'); await p.waitForTimeout(500);
+console.log("tab:", (await p.textContent("#sheet-body")).replace(/\s+/g," ").slice(0, 300));
+await p.screenshot({ path: "/tmp/sim.png" });
+await p.click("[data-unsim]"); await p.waitForTimeout(400);
+console.log("after delete:", await p.evaluate(() => localStorage.getItem("tasmee.similar")));
+await p.click(".t.undo-t button, #toast button"); await p.waitForTimeout(400);
+console.log("after undo:", await p.evaluate(() => localStorage.getItem("tasmee.similar")));
+await b.close();
