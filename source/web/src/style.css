@@ -472,6 +472,10 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 
 /* the bars slide away and the page takes the whole screen; a tap on the page brings them back */
 #top, #dock, #player { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+/* a long press anywhere does not select words or open the system's copy menu: the app is not a page of text.
+   (only the boxes the reader types into keep it) */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #pager { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.bare #top { transform: translateY(-100%); }
 body.bare #dock, body.bare #player { transform: translateY(calc(100% + 90px + var(--safe-b))); }
