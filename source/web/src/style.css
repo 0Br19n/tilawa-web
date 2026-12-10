@@ -377,6 +377,8 @@ body.has-player #pager { bottom: calc(var(--dock-h) + 66px + var(--safe-b)); }
 
 /* ---------- printed mushaf (page fonts): fixed lines, one size per page ---------- */
 .qpc .pg-body { align-items: center; justify-content: center; font-family: inherit; }
+/* (a letter at a line's edge may draw a little past the line's width: the clip is moved out into the margin) */
+.qpc .pg-body:not(.scroll) { overflow: clip; overflow-clip-margin: 8px; }
 .qlines { direction: rtl; visibility: hidden; line-height: 1; color: var(--ink); font-feature-settings: normal; }
 .qpc.ready .qlines { visibility: visible; }
 .ql { display: flex; justify-content: space-between; align-items: center; height: var(--lh, 1.8em); white-space: nowrap; }

@@ -283,7 +283,14 @@ export function* wordsBetween(a: { id: number; w: number }, b: { id: number; w: 
 export function onEvent(e: EngineEvent) {
   if (!live && !starting) return;
   if (e.type === "position") onPosition(e);
-  else if (e.type === "checker") onChecker(e);
+  else if (e.type === "checker") { if (!impossible(e)) onChecker(e); }
+}
+/** a note the word itself rules out: «ترك الشدّة» on a word written with no shadda. (Engine 2.4.0 gave one on
+ *  «وَهُوَ» in 47:2 when a reciter read «وهو الحقّ من ربهم» twice: the next word's shadda, on the wrong word.) */
+function impossible(e: Extract<EngineEvent, { type: "checker" }>) {
+  if (e.errorClass !== "missing_shadda") return false;
+  const word = ayahOr(ayahId(e.location.surah, e.location.ayah))?.w[e.location.word - 1];
+  return !!word && !word.includes("\u0651");
 }
 // ---------- jumps: forgetting an ayah, or moving to another place ----------
 export type Pos = { id: number; w: number };
@@ -445,7 +452,13 @@ export function onPosition(e: PositionEvent) {
   } else if (lastPos && run >= SETTLED && e.state === "locked" && !(repeatPage && Date.now() < S.quietUntil)) {
     // once settled, the reciter stays in this place until the microphone is stopped: never follow a move
     const kind = jumpKind(lastPos, here, fresh);
-    if (kind && readOn(lastPos, 12, lastOrigin)) caughtUp = true;
+    // The reciter went back to read some words again (or the engine heard a like phrase earlier on the page for a
+    // moment) and is now where they had reached: every word between was already read in this take, so nothing is
+    // skipped. (Found with a reciter who repeats phrases: «وأنّ الذين آمنوا» in 47:3 was heard for a moment as
+    // «والذين آمنوا» of 47:2, and going on was then called a forgotten ayah.)
+    const gapW = ord(here) - ord(lastPos);
+    const reread = kind === "forgot" && gapW <= 78 && [...wordsBetween(lastPos, here)].slice(1, -1).every((k) => mushaf.said.has(k));
+    if (kind && (reread || readOn(lastPos, 12, lastOrigin))) caughtUp = true;
     else if (kind) {
       // a far place heard once can be the engine's own mistake: a second word there confirms the move
       if (!(cand && ord(here) !== ord(cand) && nearAnchor(cand, here))) { cand = here; return; }
