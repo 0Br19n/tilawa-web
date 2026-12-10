@@ -2,8 +2,8 @@
 // الصفحة نفسها: من الشبكة أولاً (لتصل التحديثات)، وإلا من النسخة المحفوظة.
 // باقي الملفات: من المحفوظ أولاً.
 // قائمة كل ملفات التطبيق ومحرك التلاوة، يملؤها precache.mjs بعد البناء، حتى يعمل التطبيق بلا إنترنت من أول فتحة
-const BUILD = "1ae2ff9ac6";
-const PRECACHE = ["./assets/downloads-DyFvmYFH.js","./assets/history-CXpavwjq.js","./assets/index-BdUAp1Cg.js","./assets/index-BrOo1RxC.css","./assets/memmap-Qy8laNAA.js","./assets/setup-BalHBg3o.js","./assets/tour-Gb9u9lWb.js","./assets/worker-DOSXu98g.js","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./fonts/uthmanic-hafs.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","https://tilawa.dev/v3/reference/ref-v3.json","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
+const BUILD = "1977d6a2e6";
+const PRECACHE = ["./assets/downloads-DRaYG2Fo.js","./assets/history-VnWhQpCB.js","./assets/index-BlCzv4AO.css","./assets/index-CV-vpaKT.js","./assets/memmap-7HN7zvzj.js","./assets/setup-O8TDEBXj.js","./assets/tour-vDSHjhcP.js","./assets/worker-DOSXu98g.js","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./fonts/uthmanic-hafs.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","https://tilawa.dev/v3/reference/ref-v3.json","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
 // ملفات هذه النسخة (تتغير مع كل تحديث)
 const SHELL = "tilawa-shell-" + BUILD;
 // ملفات لا تتغير (الخطوط، بيانات المصحف، مشغّل محرك التلاوة): تبقى بين التحديثات فلا تُنزَّل من جديد ولا تضيع

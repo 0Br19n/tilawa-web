@@ -6,7 +6,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 7.14** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.15** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
@@ -34,6 +34,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 ## Changes
 
+- **7.15** — a long press on text anywhere in the app no longer selects it and opens the system's copy/translate menu (typing boxes keep it).
 - **7.14** — Tilawa 2.4.0 (changed word endings such as مؤمنون/مؤمنين are caught; a much quieter pronunciation mode); mistakes in harakat, shadda and makharij are always checked with the memorization mistakes, and «التجويد» adds the rules of tajweed, now with the obligatory madd; a button opposite «افتح عليّ» switches between hidden ayahs and no mushaf while reciting; going back to repeat a phrase and reading on is no longer taken for a forgotten ayah (a phrase like one in an earlier ayah could be heard there for a moment); a «ترك الشدّة» note on a word with no shadda is dropped; a line's last word is no longer cut at the page's edge.
 - **7.10** — Tilawa 2.3.0 with the v3 models (more precise mistake detection and word timing, engine start about 9× faster by the engine's own measurements; its telemetry is turned off); «التجويد» in the bottom bar: an experimental check of makharij, harakat, shadda, ghunna, qalqalah and tafkheem (the natural madd is left out until the engine's thresholds are calibrated); past mistakes on the pages are hidden by default, with a switch in «أخطائي»; the app's start file is about a quarter of its size and rarely opened screens load on first use; `main.ts` split into `src/ui/`, `noUncheckedIndexedAccess` and `noImplicitReturns` on; a damaged mistake record no longer keeps the history, mistakes and map screens from opening; widget «أتممت» counts reading only; pickers and the time picker in the app's own look; the memorization wird sheet rebuilt and the plan wizard in five steps; Arabic or English numerals.
 - **7.0** — home-screen widget rebuilt (one self-fitting layout, start/«أتممت» actions, theming); tests no longer name the surah or the end and hide the mushaf, and resume where they were left; consolidation wird; one-tap finish of a wird with confirmation and undo; khatma by days (30/60); link method reads a new part 5 times by default; a colour key for the tajweed mushaf and night colours for it; first-run cards rewritten; the APK is about 30 MB instead of 84 (the Madina mushaf fonts and the full listener model are downloaded in the app on demand; in the app the models are read from app files instead of being copied into Cache Storage); many fixes from a full review.

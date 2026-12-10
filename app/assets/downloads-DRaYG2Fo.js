@@ -1,4 +1,4 @@
-import{aa as P,o as D,ab as R,ac as k,Y as j,ad as y,d as g,I as f,ae as J,af as d,P as T,$ as w,ag as A,ah as q,ai as E,C as Z,aj as _,ak as K,al as O,am as U,t as C,an as V,ao as W,ap as Y,aq as G,ar as I,as as Q,at as X,au as M,a as L,Z as tt,av as at}from"./index-BdUAp1Cg.js";let m=null,B=()=>P();function F(n){n&&(B=n);const e=D("التحميلات",`
+import{aa as P,o as D,ab as R,ac as k,Y as j,ad as y,d as g,I as f,ae as J,af as d,P as T,$ as w,ag as A,ah as q,ai as E,C as Z,aj as _,ak as K,al as O,am as U,t as C,an as V,ao as W,ap as Y,aq as G,ar as I,as as Q,at as X,au as M,a as L,Z as tt,av as at}from"./index-CV-vpaKT.js";let m=null,B=()=>P();function F(n){n&&(B=n);const e=D("التحميلات",`
     <h3 style="margin-top:0">المصاحف</h3>
     <p class="note">المصاحف المطبوعة تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة لتقرأ بلا إنترنت.</p>
     <ul class="list" id="ms-list"></ul>
