@@ -1,3 +1,4 @@
+import type { PronunciationErrorClass } from "@tilawa/core";
 import { prepareMicrophone, startMicrophone } from "@tilawa/core/web";
 import { Recorder } from "./rec";
 import type { Microphone } from "@tilawa/core/web";
@@ -50,6 +51,11 @@ spawn();
  * almost the same), the full one on computers with enough memory. Whoever wants the full model on a phone can choose
  * it in the settings. A computer that proves too slow for the full model is remembered (tasmee.autoTier).
  */
+/** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
+ *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
+ *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
+const LAHN_CLASSES = ["short_vowel", "missing_shadda", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
+  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin"] as const satisfies readonly PronunciationErrorClass[];
 export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
@@ -124,7 +130,7 @@ export class Live {
     const prepared = prepareMicrophone(); // inside the tap, for the audio permission
     try {
       await loadEngine(onProgress);
-      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, ...(settings.pron ? { pronunciation: true } : {}) };
+      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
       const s = await started;

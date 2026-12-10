@@ -114,7 +114,7 @@ export function init() {
   $("pron").onclick = async () => {
     // the first time: what it checks, and that it is still being tuned
     if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
-      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "مع أخطاء الحفظ، يكشف أخطاء مخارج الحروف والحركات والشدّة والمدّ الواجب والغنّة والقلقلة والتفخيم. قد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
+      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "يكشف أخطاء أحكام التجويد: المدّ الواجب والغنّة والقلقلة والتفخيم. أخطاء الحركات والشدّة والمخارج تُكشف دائماً بدونه. قد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
       localStorage.setItem("tasmee.pronAsked", "1");
     }
     settings.pron = !settings.pron; saveSettings(); syncPron();
