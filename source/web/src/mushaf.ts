@@ -1,4 +1,4 @@
-import { TOTAL_PAGES, arNum, ayahAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahs } from "./data";
+import { TOTAL_PAGES, arNum, quNum, ayahAt, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahAt } from "./data";
 import { settings } from "./store";
 import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 
@@ -6,6 +6,8 @@ import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 const MERGED: Record<string, number> = { "2:181": 3, "8:6": 4, "13:37": 8, "37:130": 3 };
 
 export const wkey = (s: number, a: number, w: number) => `${s}:${a}:${w}`;
+/** a word's key back to [surah, ayah, word]: the inverse of wkey (a part that is not there is NaN) */
+export const unkey = (k: string): [number, number, number] => { const [s = NaN, a = NaN, w = NaN] = k.split(":").map(Number); return [s, a, w]; };
 
 type Listener = (p: number) => void;
 
@@ -24,6 +26,8 @@ const surahBand = (sm: { name: string; mk: boolean; n: number }, cls: string) =>
 export class Mushaf {
   readonly el: HTMLElement;
   private slides: HTMLElement[] = [];
+  /** the slide of page p (all 604 are made at the start) */
+  private slide(p: number) { return itemAt(this.slides, p - 1); }
   private rendered = new Set<number>();
   private cur = 1;
   private listeners: Listener[] = [];
@@ -78,6 +82,7 @@ export class Mushaf {
       lp = window.setTimeout(() => {
         longDone = true;
         const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
+        if (s === undefined || a === undefined || i === undefined) return; // (every word has surah:ayah:word)
         navigator.vibrate?.(30);
         // the finger is still down, and what opens under it (the ayah's sheet) has text: the phone would start
         // selecting it. Nothing can be selected until the finger is lifted
@@ -103,6 +108,7 @@ export class Mushaf {
       const w = (e.target as HTMLElement).closest<HTMLElement>(".w, .am, .qe");
       if (!w) return this.onBlankTap();
       const [s, a, i] = (w.dataset.k ?? "").split(":").map(Number);
+      if (s === undefined || a === undefined) return;
       this.onWordTap(s, a, i || 0); // 0: the ayah-number ring
     });
     // refit once the size has settled, and only when it really changed: a phone fires this again and again while
@@ -151,7 +157,7 @@ export class Mushaf {
   private ensure(p: number) {
     for (let q = p - 2; q <= p + 2; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
     for (const q of [...this.rendered]) if (Math.abs(q - p) > 4) {
-      this.slides[q - 1].innerHTML = "";
+      this.slide(q).innerHTML = "";
       this.rendered.delete(q);
     }
   }
@@ -192,8 +198,8 @@ export class Mushaf {
   }
 
   private renderPrinted(p: number) {
-    const slide = this.slides[p - 1];
-    const lines = this.layout!.pages[p - 1];
+    const slide = this.slide(p);
+    const lines = itemAt(this.layout!.pages, p - 1);
     const [from, to] = pageRange(p);
     const out: string[] = [];
     out.push(`<div class="page qpc${p <= 2 ? " opening" : ""}"><div class="pg-body"><div class="qlines" style="font-family:'${family(this.kind, p)}'">`);
@@ -203,7 +209,7 @@ export class Mushaf {
       if (typeof line === "string") {
         out.push(line === "b"
           ? `<div class="ql qb">${BASMALA}</div>`
-          : surahBand(surahs[Number(line.slice(1)) - 1], "ql qh"));
+          : surahBand(surahAt(Number(line.slice(1))), "ql qh"));
         continue;
       }
       out.push(`<div class="ql">`);
@@ -243,7 +249,7 @@ export class Mushaf {
 
   /** printed pages keep their lines: one size that fits the widest line and all 15 lines on the screen */
   private fitPrinted(p: number) {
-    const page = this.slides[p - 1].querySelector<HTMLElement>(".page.ready");
+    const page = this.slide(p).querySelector<HTMLElement>(".page.ready");
     const body = page?.querySelector<HTMLElement>(".pg-body");
     const box = body?.querySelector<HTMLElement>(".qlines");
     if (!page || !body || !box) return;
@@ -254,7 +260,7 @@ export class Mushaf {
     const wide = this.el.clientWidth > this.el.clientHeight * 1.15 && this.el.clientHeight < 560;
     page.classList.toggle("wide", wide);
     const H = body.clientHeight, W = body.clientWidth;
-    if (!H) return requestAnimationFrame(() => this.fitPrinted(p));
+    if (!H) return void requestAnimationFrame(() => this.fitPrinted(p));
     const rows = [...box.querySelectorAll<HTMLElement>(".ql")];
     const opening = page.classList.contains("opening");
     box.style.fontSize = "100px";
@@ -273,12 +279,12 @@ export class Mushaf {
     box.style.setProperty("--lh", lh + "px");
     const boxW = (maxW * fs) / 100;
     box.style.width = boxW + "px";
-    rows.forEach((r, i) => r.classList.toggle("c", opening || (nat[i] > 0 && (nat[i] * fs) / 100 < boxW * 0.8)));
+    rows.forEach((r, i) => { const w = nat[i] ?? 0; r.classList.toggle("c", opening || (w > 0 && (w * fs) / 100 < boxW * 0.8)); }); // (nat: one per row)
   }
 
   render(p: number) {
     if (this.kind !== "app" && this.layout) return this.renderPrinted(p);
-    const slide = this.slides[p - 1];
+    const slide = this.slide(p);
     const [from, to] = pageRange(p);
     const out: string[] = [];
     // the words as the Madina mushaf writes them (its own page font), when that page's font is on the phone or
@@ -289,7 +295,7 @@ export class Mushaf {
     for (let id = from; id <= to; id++) {
       const ay = ayahAt(id);
       if (ay.a === 1) {
-        const sm = surahs[ay.s - 1];
+        const sm = surahAt(ay.s);
         out.push(`</div>${surahBand(sm, "sh")}`);
         if (ay.s !== 1 && ay.s !== 9) out.push(`<div class="basmala">${BASMALA}</div>`);
         out.push(txt);
@@ -312,7 +318,7 @@ export class Mushaf {
       const seg = `${ay.s}:${ay.a}:0` === this.segEnd ? " seg-end" : "";
       out.push(end
         ? `<span class="qe${seg}" data-k="${ay.s}:${ay.a}:0">${end}</span></span> `
-        : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${arNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
+        : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${quNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
     }
     out.push(`</div></div>${pageFoot(p)}</div>`);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
@@ -335,7 +341,7 @@ export class Mushaf {
   private plainPages = new Set<number>();
   /** the printed page's glyph for each word of page p, and for each ayah's end */
   private pageGlyphs(p: number): { words: Map<string, string>; ends: Map<number, string> } | null {
-    const lines = this.layout!.pages[p - 1];
+    const lines = itemAt(this.layout!.pages, p - 1);
     const [from, to] = pageRange(p);
     const words = new Map<string, string>(), ends = new Map<number, string>();
     let id = from, pos = 1;
@@ -356,11 +362,11 @@ export class Mushaf {
 
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
   fit(p: number) {
-    if (this.kind !== "app") return this.fitPrinted(p);
-    const body = this.slides[p - 1].querySelector<HTMLElement>(".pg-body");
+    if (this.kind !== "app") return void this.fitPrinted(p);
+    const body = this.slide(p).querySelector<HTMLElement>(".pg-body");
     if (!body) return;
     const H = body.clientHeight;
-    if (!H) return requestAnimationFrame(() => this.fit(p));
+    if (!H) return void requestAnimationFrame(() => this.fit(p));
     const W = body.clientWidth;
     let lo = 14, hi = Math.min(40, W / 11);
     for (let i = 0; i < 7; i++) {

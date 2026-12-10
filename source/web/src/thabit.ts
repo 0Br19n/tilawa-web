@@ -2,6 +2,7 @@
  * ورد التثبيت: pages already memorized, read a set number of times each, a few pages a day, going round all of them
  * (or a chosen stretch) and starting over. For anyone with something memorized, not only those who finished.
  */
+import { safeSet } from "./store";
 import { TOTAL_PAGES, dayKey } from "./data";
 
 export interface ThabitDay { key: string; pages: number[]; reps: Record<number, number>; tested?: number[]; quizOk?: boolean }
@@ -51,7 +52,7 @@ export function cleanThabit(raw: Partial<Thabit>): Thabit {
 export function loadThabit(): Thabit {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return cleanThabit(v && typeof v === "object" ? v : {}); } catch { return cleanThabit({}); }
 }
-export function saveThabit(t: Thabit) { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch {} }
+export function saveThabit(t: Thabit) { try { safeSet(KEY, JSON.stringify(t)); } catch {} }
 
 export const thabitMax = (t: Thabit) => (t.max >= 0 ? t.max : 2);
 /** a page of today is done: read its times, and recited from memory when that is asked */
@@ -89,7 +90,7 @@ export function ensureThabit(t: Thabit, memorized: number[], key = dayKey(), sav
     let i = pool.findIndex((p) => p > t.at);
     if (i < 0) i = 0;
     for (let n = 0; n < pool.length && out.length < Math.max(t.perDay, carry.length); n++) {
-      const p = pool[(i + n) % pool.length];
+      const p = pool[(i + n) % pool.length]!; // (pool is not empty here)
       if (out.includes(p)) continue;
       if (t.at > 0 && p <= t.at) t.rounds++; // back at the start of the pool: one round done
       out.push(p);

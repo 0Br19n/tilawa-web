@@ -34,7 +34,7 @@ async function surahFile(slug: string, s: number) {
 export async function tafsirOf(id: string, ayahId: number, s: number, a: number): Promise<{ text: string; from?: number }> {
   if (id === "muyassar") {
     if (!muyassar) muyassar = await (await fetch(ASSET_BASE + "tafsir/muyassar.json")).json();
-    return { text: muyassar![ayahId - 1] };
+    return { text: muyassar![ayahId - 1] ?? "" };
   }
   const t = TAFSIRS.find((x) => x.id === id)!;
   const rows = await surahFile(t.slug!, s);

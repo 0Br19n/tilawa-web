@@ -1,4 +1,4 @@
-import { dayKey } from "./data";
+import { dayKey, surahs } from "./data";
 export type Theme = "auto" | "light" | "dark";
 export interface Settings {
   theme: Theme;
@@ -15,7 +15,9 @@ export interface Settings {
   jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
   showMistakes: boolean; // (older versions: off = follow quietly; now `plain`)
   autoBackup: boolean; // a backup file written once a week (Android)
+  digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
+  pron: boolean; // فحص النطق والتجويد: the engine also judges makharij, harakat, shadda, madd and tajweed
   plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
   tafsir: string; // last tafsir tab
   hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
@@ -53,7 +55,7 @@ export function deleteSession(id: string) {
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
   tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, widget: { ...WIDGET_DEFAULT } };
+ recordTakes: false, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -61,8 +63,24 @@ function get<T>(k: string, d: T): T {
     return v ? (JSON.parse(v) as T) : d;
   } catch { return d; }
 }
+/**
+ * A value written to the phone's storage. If the storage is full, the oldest takes of the log are dropped (the
+ * newest 80 stay) and the write is tried again, so that a wird or a setting is never the thing lost; only if
+ * that fails too is the reader told (once, by the page).
+ */
+export function safeSet(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; } catch {}
+  try {
+    const ss = JSON.parse(localStorage.getItem("tasmee.sessions") || "[]");
+    if (Array.isArray(ss) && ss.length > 80) localStorage.setItem("tasmee.sessions", JSON.stringify(ss.slice(-80)));
+    localStorage.setItem(key, value);
+    return true;
+  } catch {}
+  try { window.dispatchEvent(new Event("tasmee-save-failed")); } catch {}
+  return false;
+}
 function put(k: string, v: unknown) {
-  try { localStorage.setItem("tasmee." + k, JSON.stringify(v)); } catch {}
+  safeSet("tasmee." + k, JSON.stringify(v));
 }
 
 const saved = get<unknown>("settings", {});
@@ -77,11 +95,12 @@ function cleanSettings(v: unknown): Settings {
   s.tier = one(s.tier, ["auto", "full", "lite"] as const, DEFAULTS.tier);
   s.hint = one(s.hint, ["word", "ayah"] as const, DEFAULTS.hint);
   s.jump = one(s.jump, ["hold", "follow"] as const, DEFAULTS.jump);
+  s.digits = one(s.digits, ["ar", "en"] as const, DEFAULTS.digits);
   s.fontScale = num(s.fontScale, 0.8, 2.5, DEFAULTS.fontScale);
   s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
-  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
   // «إظهار الأخطاء» turned off in an older version was the quiet reading: it is «قراءة فقط» now
   if (!s.showMistakes) { s.plain = true; s.showMistakes = true; }
   {
@@ -104,6 +123,13 @@ if (!get<boolean>("v4", false)) { settings.theme = "dark"; saveSettings(); put("
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x) => Number.isInteger(x) && x >= 1 && x <= 6236) : []);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** a mistake that points at a real word (an entry from an old version or a damaged backup is left out when reading,
+ *  so it cannot stop the screens that list mistakes from opening) */
+const validMistake = (m: unknown): m is Mistake => {
+  if (!isObj(m)) return false;
+  const { s, a, w } = m, su = typeof s === "number" ? surahs[s - 1] : undefined;
+  return !!su && Number.isInteger(a) && (a as number) >= 1 && (a as number) <= su.n && Number.isInteger(w) && (w as number) >= 0 && typeof m.text === "string";
+};
 const validSession = (s: unknown): s is SessionRec => isObj(s) && typeof s.start === "number" && typeof s.ms === "number" && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
 export const state = {
   get page() { const p = get<number>("page", 1); return Number.isInteger(p) && p >= 1 && p <= 604 ? p : 1; },
@@ -112,7 +138,7 @@ export const state = {
   set bookmarks(b: number[]) { put("bookmarks", b); },
   get sessions() {
     const v = get<unknown>("sessions", []);
-    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter((m) => isObj(m) && typeof m.s === "number") }));
+    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake) }));
   },
   set sessions(s: SessionRec[]) { put("sessions", s.slice(-400)); },
   get covered() { return ids(get<unknown>("covered", [])); }, // ayah ids ever recited
@@ -158,8 +184,7 @@ export function clearAll() {
 }
 
 // ---------- stats ----------
-export function stats() {
-  const all = state.sessions;
+export function stats(all: SessionRec[] = state.sessions) {
   // a mistake marked by hand on a day with no recitation is kept in a record of its own: it is not a recitation
   const ss = all.filter((s) => s.ms > 0);
   const byDay = new Map<string, number>();
@@ -189,10 +214,12 @@ export function stats() {
 export function addManualMistake(m: Mistake, sessionId: string | null): { old: number; sid: string } {
   const ss = state.sessions;
   let i = sessionId ? ss.findIndex((s) => s.id === sessionId) : -1;
-  if (i < 0 && ss.length && dayKey(ss[ss.length - 1].start) === dayKey(Date.now())) i = ss.length - 1;
-  if (i >= 0) ss[i] = { ...ss[i], mistakes: [...ss[i].mistakes.filter((x) => !(x.s === m.s && x.a === m.a && x.w === m.w)), m] };
-  else { ss.push({ id: String(Date.now()), start: Date.now(), ms: 0, mode: "free", ayahs: [], mistakes: [m] }); i = ss.length - 1; }
-  const sid = ss[i].id;
+  const last = ss[ss.length - 1];
+  if (i < 0 && last && dayKey(last.start) === dayKey(Date.now())) i = ss.length - 1;
+  const cur = ss[i];
+  let sid: string;
+  if (cur) { ss[i] = { ...cur, mistakes: [...cur.mistakes.filter((x) => !(x.s === m.s && x.a === m.a && x.w === m.w)), m] }; sid = cur.id; }
+  else { const n: SessionRec = { id: String(Date.now()), start: Date.now(), ms: 0, mode: "free", ayahs: [], mistakes: [m] }; ss.push(n); sid = n.id; }
   state.sessions = ss;
   const sc = { ...(state.wscore ?? {}) }; const k = `${m.s}:${m.a}:${m.w}`;
   const old = sc[k] ?? 0;
@@ -241,9 +268,16 @@ export function restoreJson(text: string): boolean {
   const d = o.data;
   const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "thabit", "wscore", "similar"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
-  for (const k of BACKUP_KEYS) {
-    if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
-    else localStorage.removeItem("tasmee." + k);
+  // all of it or none of it: what was there is put back if any part cannot be written
+  const old = BACKUP_KEYS.map((k) => localStorage.getItem("tasmee." + k));
+  try {
+    for (const k of BACKUP_KEYS) {
+      if (k in o.data) localStorage.setItem("tasmee." + k, JSON.stringify(o.data[k]));
+      else localStorage.removeItem("tasmee." + k);
+    }
+  } catch {
+    BACKUP_KEYS.forEach((k, i) => { try { if (old[i] == null) localStorage.removeItem("tasmee." + k); else localStorage.setItem("tasmee." + k, old[i]!); } catch {} });
+    return false;
   }
   return true;
 }

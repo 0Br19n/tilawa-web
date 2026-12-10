@@ -1,4 +1,4 @@
-import { ayahAt, surahs } from "./data";
+import { ayahAt, itemAt, surahAt } from "./data";
 import { settings } from "./store";
 
 export const RECITERS: [string, string][] = [
@@ -11,6 +11,12 @@ export const RECITERS: [string, string][] = [
   ["Saood_ash-Shuraym_128kbps", "سعود الشريم"],
   ["Yasser_Ad-Dussary_128kbps", "ياسر الدوسري"],
 ];
+/** the whole mushaf of each reciter, in bytes (measured from the source's own archives) */
+const RECITER_BYTES: Record<string, number> = {
+  Alafasy_128kbps: 1.71e9, Husary_128kbps: 2.47e9, Minshawy_Murattal_128kbps: 1.67e9, Abdul_Basit_Murattal_192kbps: 2.7e9,
+  MaherAlMuaiqly128kbps: 1.21e9, "Abdurrahmaan_As-Sudais_192kbps": 1.83e9, "Saood_ash-Shuraym_128kbps": 1.06e9, "Yasser_Ad-Dussary_128kbps": 1.5e9,
+};
+export const reciterBytes = (id: string) => RECITER_BYTES[id] ?? 1.5e9;
 export const reciterName = (id: string) => RECITERS.find(([v]) => v === id)?.[1] ?? id;
 
 const pad = (n: number) => String(n).padStart(3, "0");
@@ -42,12 +48,12 @@ export function download(rec: string, list: number[]) {
   if (!want.length) return;
   navigator.storage?.persist?.().catch(() => {});
   if (job && job.rec === rec && !job.cancelled) {
-    for (const s of want) if (!job.queue.includes(s)) { job.queue.push(s); job.total += surahs[s - 1].n; }
+    for (const s of want) if (!job.queue.includes(s)) { job.queue.push(s); job.total += surahAt(s).n; }
     emit();
     return;
   }
   if (job) job.cancelled = true;
-  job = { rec, queue: [...want], done: 0, total: want.reduce((n, s) => n + surahs[s - 1].n, 0), current: want[0], cancelled: false };
+  job = { rec, queue: [...want], done: 0, total: want.reduce((n, s) => n + surahAt(s).n, 0), current: itemAt(want, 0), cancelled: false };
   run(job);
 }
 export function cancelDownload() { if (job) { job.cancelled = true; job = null; emit(); } }
@@ -55,10 +61,10 @@ export function cancelDownload() { if (job) { job.cancelled = true; job = null; 
 async function run(j: Job) {
   const cache = await caches.open(cacheName(j.rec));
   while (j.queue.length && !j.cancelled) {
-    const s = j.queue[0];
+    const s = itemAt(j.queue, 0);
     j.current = s;
     emit();
-    const n = surahs[s - 1].n;
+    const n = surahAt(s).n;
     let bytes = 0, ok = true;
     let next = 1;
     const worker = async () => {

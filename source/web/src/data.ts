@@ -6,10 +6,10 @@ export type Ref = { ayahs: RefAyah[] };
 export type SurahMeta = { first: number; n: number; mk: boolean; order: number; name: string };
 
 export const ASSET_BASE = new URL("v1/", document.baseURI).href; // the app's own data (mushaf layout, tafsir)
-/** a mirror of tilawa.dev/v2/: the Tilawa 2.0 models, the reference and the ONNX runtime */
-// The web build sets VITE_ENGINE_BASE=https://tilawa.dev/v2/ (the engine author's CDN), so the site itself stays small;
+/** a mirror of tilawa.dev/v3/: the Tilawa v3 models, the reference and the ONNX runtime */
+// The web build sets VITE_ENGINE_BASE=https://tilawa.dev/v3/ (the engine author's CDN), so the site itself stays small;
 // the Android app bundles its own copy and works offline from the first run.
-export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE as string | undefined) || new URL("v2/", document.baseURI).href;
+export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE as string | undefined) || new URL("v3/", document.baseURI).href;
 export const TOTAL_PAGES = 604;
 export const surahs: SurahMeta[] = meta.surahs as SurahMeta[];
 let pageStart: number[] = meta.pageStart; // ayahId where each page starts (index = page-1)
@@ -51,15 +51,27 @@ export function madinaText(w: string): string {
     .replace(/\u06E3/g, "\u06DC");
 }
 
+/** an item of a table that must be there (an id or number out of its range is a fault, said plainly) */
+function must<T>(v: T | undefined, what: string, n: number): T {
+  if (v === undefined) throw new RangeError(`${what} ${n} out of range`);
+  return v;
+}
+/** a[i] where i is inside a by construction (a loop's bound, a list checked not to be empty): outside, a fault said plainly */
+export function itemAt<T>(a: readonly T[], i: number): T { return must(a[i], `item of ${a.length}:`, i); }
+/** a surah by its number (1–114) */
+export const surahAt = (s: number) => must(surahs[s - 1], "surah", s);
 /** 1-based ayah id from (surah, ayah) */
-export const ayahId = (s: number, a: number) => surahs[s - 1].first + a - 1;
-export const ayahAt = (id: number) => ref.ayahs[id - 1];
+export const ayahId = (s: number, a: number) => surahAt(s).first + a - 1;
+/** the ayah with this id (1–6236) */
+export const ayahAt = (id: number) => must(ref.ayahs[id - 1], "ayah", id);
+/** the ayah with this id, or nothing past either end of the mushaf (for walking up to an edge) */
+export const ayahOr = (id: number): RefAyah | undefined => ref.ayahs[id - 1];
 
 function bsearch(starts: number[], id: number) {
   let lo = 0, hi = starts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (starts[mid] <= id) lo = mid; else hi = mid - 1;
+    if (starts[mid]! <= id) lo = mid; else hi = mid - 1; // (lo <= mid <= hi: inside the table)
   }
   return lo + 1;
 }
@@ -68,15 +80,15 @@ export const juzOf = (id: number) => bsearch(juzStart, id);
 export const rubOf = (id: number) => bsearch(rubStart, id);
 export const isSajda = (id: number) => sajda.has(id);
 export const isRubStart = (id: number) => rubStart.includes(id);
-export const juzFirstPage = (j: number) => pageOf(juzStart[j - 1]);
-export const rubFirstPage = (r: number) => pageOf(rubStart[r - 1]);
+export const juzFirstPage = (j: number) => pageOf(must(juzStart[j - 1], "juz", j));
 /** the ayah a quarter of a hizb begins with */
-export const rubFirstAyah = (r: number) => rubStart[r - 1];
-export const surahFirstPage = (s: number) => pageOf(surahs[s - 1].first);
+export const rubFirstAyah = (r: number) => must(rubStart[r - 1], "quarter", r);
+export const rubFirstPage = (r: number) => pageOf(rubFirstAyah(r));
+export const surahFirstPage = (s: number) => pageOf(surahAt(s).first);
 
 export function pageRange(p: number): [number, number] {
-  const from = pageStart[p - 1];
-  const to = p < TOTAL_PAGES ? pageStart[p] - 1 : 6236;
+  const from = must(pageStart[p - 1], "page", p);
+  const to = p < TOTAL_PAGES ? must(pageStart[p], "page", p + 1) - 1 : 6236;
   return [from, to];
 }
 /**
@@ -110,8 +122,16 @@ export function surahOfPage(p: number) {
 }
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-export const arNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[+d]);
-export const surahName = (s: number) => surahs[s - 1].name;
+/** the reader's choice of numerals: ١٢٣ (the default) or 123 */
+let latinDigits = false;
+export const setLatinDigits = (v: boolean) => { latinDigits = v; };
+export const usesLatinDigits = () => latinDigits;
+/** a number of the mushaf itself (an ayah's number in its ring): always ١٢٣ */
+export const quNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS.charAt(+d));
+export const arNum = (n: number) => (latinDigits ? String(n) : quNum(n));
+/** fixed text with numerals written in it, in the numerals the reader chose */
+export const dg = (s: string) => (latinDigits ? s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, "%").replace(/٫/g, ".") : s);
+export const surahName = (s: number) => surahAt(s).name;
 
 // ---------- search ----------
 export function normalize(t: string) {
@@ -138,10 +158,10 @@ export function searchAyahs(q: string, limit = 60): number[] {
   if (k.replace(/ /g, "").length < 2) return [];
   const exact: number[] = [], words: number[] = [], loose: number[] = [];
   const kw = ` ${k} `;
-  for (let i = 0; i < skelIndex.length; i++) {
-    if (normIndex[i].includes(n)) exact.push(i + 1);
-    else if (` ${skelIndex[i]} `.includes(kw)) words.push(i + 1);
-    else if (skelIndex[i].includes(k)) loose.push(i + 1);
-  }
+  skelIndex.forEach((sk, i) => {
+    if (normIndex[i]!.includes(n)) exact.push(i + 1); // (both made from the same list of ayahs)
+    else if (` ${sk} `.includes(kw)) words.push(i + 1);
+    else if (sk.includes(k)) loose.push(i + 1);
+  });
   return [...exact, ...words, ...loose].slice(0, limit);
 }

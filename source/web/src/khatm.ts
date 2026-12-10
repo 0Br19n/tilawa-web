@@ -1,4 +1,5 @@
 // ورد الختمة: a set number of pages a day, read in order through the mushaf until it is finished, then again.
+import { safeSet } from "./store";
 import { TOTAL_PAGES } from "./data";
 import { todayKey } from "./hifz";
 
@@ -34,7 +35,7 @@ export function loadKhatm(): Khatm {
   } catch { return { ...DEFAULT_KHATM }; }
 }
 export function saveKhatm(k: Khatm) {
-  try { localStorage.setItem(KEY, JSON.stringify(k)); } catch {}
+  try { safeSet(KEY, JSON.stringify(k)); } catch {}
 }
 
 /** A new day starts where yesterday's reading stopped. */

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.tilawa.hifz" android:versionCode="81" android:versionName="7.0">
+    package="app.tilawa.hifz" android:versionCode="91" android:versionName="7.10">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -20,6 +20,8 @@
             </intent-filter>
         </activity>
         <provider android:name=".Shared" android:authorities="app.tilawa.hifz.shared" android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".Done" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
         <receiver android:name=".Wird" android:exported="false" android:label="@string/widget_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/wird_widget" />

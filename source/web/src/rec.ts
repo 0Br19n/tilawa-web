@@ -12,7 +12,7 @@ export class Recorder {
     if (rate) this.rate = rate;
     if (this.n >= Recorder.MAX_MIN * 60 * this.rate) return;
     const out = new Int16Array(pcm.length);
-    for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i]!)); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
     this.parts.push(out); this.n += out.length;
   }
   get seconds() { return this.n / this.rate; }

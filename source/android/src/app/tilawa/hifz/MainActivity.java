@@ -33,14 +33,15 @@ public class MainActivity extends Activity {
     private PermissionRequest pending;
 
     // ---- the full listening model (68 MB): not in the APK, downloaded when the reader asks for it ----
-    static final String FULL_PATH = "/v2/models/tilawa-v2-full-c16-l128-int8/";
+    static final String FULL_PATH = "/v3/models/tilawa-v3-full-c16-l256-int8/";
     static final String FULL_URL = "https://tilawa.dev" + FULL_PATH + "1/";
     volatile String fullState = "none";
-    java.io.File fullDir() { return new java.io.File(getFilesDir(), "full-model"); }
+    /** (the v3 model has a folder of its own: a v2 one downloaded before 7.10 is in "full-model", removed at start) */
+    java.io.File fullDir() { return new java.io.File(getFilesDir(), "full-model-v3"); }
     static void delTree(java.io.File f) { java.io.File[] k = f.listFiles(); if (k != null) for (java.io.File c : k) delTree(c); f.delete(); }
     /** what a file of the model must hash to, as the bundled engine manifest says */
     String shaOf(String rel) {
-        try (InputStream in = getAssets().open("www/v2/manifest.json")) {
+        try (InputStream in = getAssets().open("www/v3/manifest.json")) {
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
             while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
             org.json.JSONArray files = new org.json.JSONObject(b.toString("UTF-8")).getJSONArray("files");
@@ -62,12 +63,12 @@ public class MainActivity extends Activity {
                 String[] names = { "manifest.json", "model.onnx" };
                 long total = 0, done = 0;
                 for (String n : names) {
-                    String want = shaOf("models/tilawa-v2-full-c16-l128-int8/1/" + n);
+                    String want = shaOf("models/tilawa-v3-full-c16-l256-int8/1/" + n);
                     java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(FULL_URL + n).openConnection();
                     c.setConnectTimeout(20000); c.setReadTimeout(30000);
                     if (c.getResponseCode() != 200) throw new Exception("http " + c.getResponseCode());
                     long len = c.getContentLengthLong();
-                    if (n.equals("model.onnx")) total = len > 0 ? len : 67805289L;
+                    if (n.equals("model.onnx")) total = len > 0 ? len : 68114094L;
                     java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
                     java.io.File out = new java.io.File(tmp, n);
                     try (InputStream in = c.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(out)) {
@@ -98,6 +99,9 @@ public class MainActivity extends Activity {
         pendingOpen = fresh && li.getStringExtra("open") != null ? li.getStringExtra("open") : "";
         if (li != null) li.removeExtra("open");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // the v2 full model (before 7.10) does not work with the v3 engine: its 68 MB are freed
+        final java.io.File oldFull = new java.io.File(getFilesDir(), "full-model");
+        if (oldFull.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull); } }).start();
         checkFull();
         web = new WebView(this);
         setContentView(web);
@@ -189,6 +193,30 @@ public class MainActivity extends Activity {
                 Reminder.save(MainActivity.this, json);
             }
             /** what a tapped reminder asked to open ("quiz", "hifz", "khatm", "all"), once */
+            /** the phone's list of apps exempt from battery saving, where the reader can let the reminders through */
+            @android.webkit.JavascriptInterface
+            public void battery() {
+                runOnUiThread(new Runnable() { public void run() {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                    catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception e2) { } }
+                }});
+            }
+            /** the screen kept on or left to the phone's own timeout: the page asks for it while reciting, listening or just touched */
+            @android.webkit.JavascriptInterface
+            public void keepOn(final boolean on) {
+                runOnUiThread(new Runnable() { public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }});
+            }
+            /** the parts counted as read from the widget since the app last asked ("far@2026-12-8,khatm@…"), once */
+            @android.webkit.JavascriptInterface
+            public String takeDone() {
+                android.content.SharedPreferences sp = getSharedPreferences(Reminder.PREFS, 0);
+                String o = sp.getString("done", "");
+                if (o.length() > 0) sp.edit().remove("done").commit();
+                return o;
+            }
             @android.webkit.JavascriptInterface
             public String takeOpen() {
                 String o = pendingOpen; pendingOpen = ""; return o == null ? "" : o;
@@ -345,6 +373,15 @@ public class MainActivity extends Activity {
         if (o != null && web != null) { pendingOpen = o; web.evaluateJavascript("window.onOpenFrom && window.onOpenFrom()", null); }
     }
 
+    @Override protected void onPause() {
+        // the widget is seen only once the app is left: it is told now what each row becomes after «أتممت»
+        if (web != null) web.evaluateJavascript("window.onAppHide && window.onAppHide()", null);
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.onWidgetDone && window.onWidgetDone()", null);
+    }
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         if (web != null) web.evaluateJavascript("window.onSystemTheme && window.onSystemTheme()", null);

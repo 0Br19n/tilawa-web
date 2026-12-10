@@ -1,0 +1,101 @@
+// The app itself: the mushaf and the player, booting, and the bars above and below the page.
+import { downloadsView, tourSheet } from "./lazy";
+import { Mushaf, wkey } from "../mushaf";
+import { Player } from "../audio";
+import { loadData, setPageStarts, ayahId, ayahAt } from "../data";
+import { $, toast, opens, ask } from "./common";
+import { onPage, scrubOpen } from "./scrub";
+import { loadLayout, downloadedPages } from "../qpc";
+import { settings, saveSettings, state, ensureScores } from "../store";
+import { live, markOwnMistake, syncPlain } from "./live";
+import { ayahSheet, mistakeSheet } from "./shared";
+import { syncVeil, syncHeat } from "./veil";
+import { loadEngine } from "../engine";
+import { syncReminder, shell } from "./widget";
+import { autoBackup } from "./backup";
+
+export let bootMs = 0;
+export let engineMs = 0;
+export let booted = false;
+// ---------- app ----------
+export let mushaf: Mushaf;
+export const player = new Player();
+export async function boot() {
+  await loadData();
+  mushaf = new Mushaf($("pager"));
+  mushaf.onPage(onPage);
+  mushaf.onMissingFont = () => downloadsView();
+  mushaf.onScrub = scrubOpen;
+  // every mushaf here is the Madina mushaf's pages: the same page breaks, and its own glyphs for the words
+  try { const lay = await loadLayout(); setPageStarts(lay.pageStart); mushaf.setKind(settings.mushaf, lay); }
+  catch { if (settings.mushaf !== "app") { settings.mushaf = "app"; saveSettings(); } }
+  // a tap on the page (a word or not) only hides or brings back the bars; holding a word opens what is behind it:
+  // the ayah (tafsir, listening…) or the mistake marked on it, and while reciting it marks a mistake of one's own.
+  // The ayah number opens the ayah with a tap.
+  mushaf.onWordTap = (s, a, w) => {
+    if (!w) { if (!live) ayahSheet(ayahId(s, a)); return; } // the ayah-number ring
+    toggleBars();
+    if (live && !longHintShown) { longHintShown = true; toast("لتسجيل خطأ: اضغط مطوّلاً على الكلمة", "", 2200); }
+  };
+  mushaf.onWordLong = (s, a, w) => {
+    const k = wkey(s, a, w);
+    const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
+    if (live) { if (mushaf.marks.has(k)) mistakeSheet(k); else markOwnMistake(k); }
+    else if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
+    else ayahSheet(ayahId(s, a), w);
+  };
+  mushaf.onBlankTap = toggleBars;
+  mushaf.go(state.page, false);
+  onPage(mushaf.page);
+  syncVeil(); syncPlain();
+  ensureScores((id) => { const a = ayahAt(id); return a.w.map((_, i) => wkey(a.s, a.a, i + 1)); });
+  syncHeat();
+  requestAnimationFrame(() => $("splash").classList.add("gone"));
+  setTimeout(() => $("splash").remove(), 600);
+  setTimeout(() => { const t0 = performance.now(); loadEngine().then(() => { engineMs = performance.now() - t0; }).catch(() => {}); }, 1200); // warm up so the first tap is instant
+  booted = true; bootMs = performance.now();
+  syncReminder(); // refresh the notification text with today's ورد
+  setTimeout(() => autoBackup(), 6000);
+  setTimeout(() => (window as unknown as { onOpenFrom: () => void }).onOpenFrom(), 400);
+  // the first time: how the app works
+  if (!localStorage.getItem("tasmee.tour")) setTimeout(() => { if ($("sheet").hidden && !live) tourSheet(); }, 900);
+  else askMadina();
+}
+/** The app does not carry the Madina mushaf's pages (it would be ~100 MB bigger): the first time, it offers them. */
+export async function askMadina() {
+  if (!shell() || localStorage.getItem("tasmee.askedMadina") || opens < 2) return;
+  if ((await downloadedPages("madina")) >= 604) return;
+  localStorage.setItem("tasmee.askedMadina", "1");
+  const yes = await ask("خط مصحف المدينة", "صفحات المصحف بخط مجمع الملك فهد، كما في المصحف الورقي، وهو أوضح وأجمل. حمّلها مرة واحدة (<strong>قرابة ٩٨ ميجا</strong>) ليعمل المصحف بلا إنترنت. وإن أجّلت، تُجلب كل صفحة من الإنترنت حين تفتحها.", "حمّله الآن", { no: "لاحقاً" });
+  if (!yes) return;
+  downloadsView();
+  // its button is there once the screen and its list are drawn (the screen's code may still be loading): wait for it
+  const t0 = Date.now();
+  const tap = () => { const b = document.querySelector<HTMLElement>('#ms-list [data-msg="madina"]'); if (b) b.click(); else if (Date.now() - t0 < 8000) setTimeout(tap, 150); };
+  setTimeout(tap, 150);
+}
+// ---------- the bars above and below: a tap on the page hides them (the page takes the whole screen), another brings them back ----------
+export let longHintShown = false;
+export function setBars(shown: boolean) {
+  if (document.body.classList.contains("bare") === !shown) return;
+  // The page gets more (or less) room. It is laid out for it at once, then eased from where it was to where it is
+  // now, in one movement with the bars: no jump, and no second change after the bars have gone.
+  const box = () => document.querySelector<HTMLElement>(`#pager .slide[data-p="${mushaf.page}"] .qlines, #pager .slide[data-p="${mushaf.page}"] .txt`);
+  const el0 = box(), a = el0?.getBoundingClientRect();
+  document.body.classList.toggle("bare", !shown);
+  mushaf.refit();
+  const el = box(), b = el?.getBoundingClientRect();
+  if (!el || !a || !b || !a.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const printed = el.classList.contains("qlines");
+  // (the app's own font reflows its lines: it is only moved and faded)
+  const sc = printed ? `${a.width / b.width}, ${a.height / b.height}` : "1";
+  el.style.transition = "none";
+  el.style.transformOrigin = "0 0";
+  el.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${sc})`;
+  if (!printed) el.style.opacity = "0.35";
+  void el.offsetWidth;
+  el.style.transition = "transform .28s cubic-bezier(.2,.7,.2,1), opacity .28s ease";
+  el.style.transform = ""; el.style.opacity = "";
+  setTimeout(() => { el.style.transition = ""; el.style.transformOrigin = ""; }, 320);
+}
+export function toggleBars() { setBars(document.body.classList.contains("bare")); }

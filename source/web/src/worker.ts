@@ -31,11 +31,12 @@ async function load(m: { sid: number; base: string; tier: "full" | "lite"; threa
       assetBase: m.base,
       tier: m.tier,
       providers: ["wasm"],
+      telemetry: false, // nothing about the reader is sent anywhere
       threads: m.threads,
       ...(m.local ? { storage: noStore } : {}),
       onProgress: (p) => {
         done[p.stage] = p.fraction;
-        post({ t: "progress", sid: m.sid, f: Object.keys(W).reduce((n, k) => n + done[k] * W[k], 0) });
+        post({ t: "progress", sid: m.sid, f: Object.entries(W).reduce((n, [k, w]) => n + (done[k] ?? 0) * w, 0) });
       },
     });
     post({ t: "ready", sid: m.sid, tier: tilawa.model.tier });
