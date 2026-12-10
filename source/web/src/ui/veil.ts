@@ -62,7 +62,11 @@ export function syncPron() {
 }
 export function syncHint() {
   const h = document.getElementById("hint");
-  if (h) h.hidden = !(settings.veil && document.body.classList.contains("live"));
+  const on = settings.veil && document.body.classList.contains("live");
+  if (h) h.hidden = !on;
+  // (in a test the mushaf stays hidden: nothing to choose)
+  const v = document.getElementById("vmode");
+  if (v) { v.hidden = !on || hidePlace(); const t = settings.blind ? "بالمصحف" : "بلا مصحف"; v.setAttribute("aria-label", t); v.querySelector("span")!.textContent = t; }
 }
 // ---------- الفتح: reveal the next word or ayah while reciting from memory ----------
 export function nextHidden(): { id: number; w: number } | null {
@@ -114,13 +118,19 @@ export function init() {
   $("pron").onclick = async () => {
     // the first time: what it checks, and that it is still being tuned
     if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
-      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "مع أخطاء الحفظ، يكشف أخطاء مخارج الحروف والحركات والشدّة والغنّة والقلقلة والتفخيم. لا يفحص المدّ بعد، وقد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
+      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "يكشف أخطاء أحكام التجويد: المدّ الواجب والغنّة والقلقلة والتفخيم. أخطاء الحركات والشدّة والمخارج تُكشف دائماً بدونه. قد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
       localStorage.setItem("tasmee.pronAsked", "1");
     }
     settings.pron = !settings.pron; saveSettings(); syncPron();
     if (live) toast(settings.pron ? "يبدأ فحص التجويد من التلاوة التالية" : "يتوقف فحص التجويد من التلاوة التالية", "", 2400);
   };
   $("hint").onclick = () => giveHint();
+  // while reciting: between the page with its ayahs hidden and no page at all (the top bar's choice is not there then)
+  $("vmode").onclick = () => {
+    if (hidePlace()) return;
+    settings.veil = true; settings.blind = !settings.blind;
+    saveSettings(); syncVeil();
+  };
   // automatic الفتح after a stretch of silence
   setInterval(() => {
     if (!live || S.exam || !settings.veil || !settings.autoHint || !lastPos) return;

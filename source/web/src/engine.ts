@@ -51,11 +51,11 @@ spawn();
  * almost the same), the full one on computers with enough memory. Whoever wants the full model on a phone can choose
  * it in the settings. A computer that proves too slow for the full model is remembered (tasmee.autoTier).
  */
-/** فحص النطق والتجويد: every class the engine has except the natural madd. On correct recitations (Alafasy and
- *  Husary, al-Mulk 1–5) the madd gave 12–15 false marks while all the rest together gave 0–2 (engine 2.3.0, whose
- *  pronunciation thresholds are not yet calibrated). Add it back when the engine's madd is. */
-const PRON_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal", "consonant_ta_ta",
-  "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin", "missing_shadda", "tafkheem", "ghunna", "qalqalah"] as const satisfies readonly PronunciationErrorClass[];
+/** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
+ *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
+ *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
+const LAHN_CLASSES = ["short_vowel", "missing_shadda", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
+  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin"] as const satisfies readonly PronunciationErrorClass[];
 export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
@@ -130,7 +130,7 @@ export class Live {
     const prepared = prepareMicrophone(); // inside the tap, for the audio permission
     try {
       await loadEngine(onProgress);
-      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, ...(settings.pron ? { pronunciation: { classes: PRON_CLASSES } } : {}) };
+      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
       const s = await started;
