@@ -339,6 +339,15 @@ input.time, button.time { font: inherit; font-size: 14px; padding: 6px 8px; bord
   padding: 7px 14px 7px 12px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 20px rgba(0,0,0,.22); }
 #hint svg { width: 18px; height: 18px; }
 #hint:active { transform: scale(.96); }
+/* its twin on the other side, while reciting with the ayahs hidden: the page with hidden ayahs, or no page at all */
+#vmode { position: fixed; bottom: calc(96px + var(--safe-b)); inset-inline-start: 22px; z-index: 8; display: flex; align-items: center; gap: 6px;
+  background: var(--sheet); color: var(--gilt); border: 1px solid color-mix(in srgb, var(--gilt) 45%, transparent); border-radius: 999px;
+  padding: 7px 12px 7px 14px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 20px rgba(0,0,0,.22); }
+/* the two are one size, whatever their words */
+#hint, #vmode { width: 116px; justify-content: center; padding-inline: 0; white-space: nowrap; }
+#vmode svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#vmode:active { transform: scale(.96); }
+#vmode[hidden] { display: none; }
 
 /* مواضع الأخطاء السابقة: the more often a word was missed, the deeper the red; it fades as it is read correctly */
 #pron[aria-pressed="true"] { color: var(--gilt); background: color-mix(in srgb, var(--gilt) 14%, transparent); }
@@ -466,7 +475,7 @@ body.bare #top { transform: translateY(-100%); }
 body.bare #dock, body.bare #player { transform: translateY(calc(100% + 90px + var(--safe-b))); }
 body.bare #pager, body.bare #blind { top: env(safe-area-inset-top); bottom: calc(6px + var(--safe-b)); }
 body.bare #live-chip { top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
-body.bare #hint { bottom: calc(16px + var(--safe-b)); }
+body.bare #hint, body.bare #vmode { bottom: calc(16px + var(--safe-b)); }
 /* the printed mushaf on a wide screen: full width, scrolled down */
 .qpc.wide { max-width: none; }
 .qpc.wide .pg-body.scroll { justify-content: flex-start; padding-bottom: 24px; }
@@ -558,6 +567,9 @@ body.toasting #live-chip { visibility: hidden; }
 /* our own mushaf in the Madina mushaf's glyphs: each word one glyph of its page's font, flowing at any size */
 .page.gl .txt { visibility: hidden; line-height: 1.68; word-spacing: -.06em; font-feature-settings: normal; }
 .page.gl.ready .txt { visibility: visible; }
+/* a word at a line's end may draw past its own width in the page fonts (a waqf mark over its last letter): the
+   body's clip is moved out into the page's margin so that the ink is not cut */
+.page.gl .pg-body { margin-inline: -9px; padding-inline: 9px; }
 .page.gl .txt .w { border-radius: .12em; }
 .page.gl .txt .qe { margin: 0 .04em; }
 
