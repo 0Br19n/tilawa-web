@@ -34,6 +34,17 @@ let q = await p.evaluate(() => window.quizNow()); const q1 = q.keys.join();
 let cue = await txt("#cue");
 ok(/السؤال ١ من ٣/.test(cue) && /ابدأ من «/.test(cue) && !SUR.test(cue) && !/إلى آخر/.test(cue), "the question: no surah, no end: " + cue.slice(0, 110));
 ok(await p.evaluate(() => getComputedStyle(document.getElementById("w-surah")).visibility === "hidden"), "the surah's name at the top is hidden");
+// 7.21: a message appearing does not take the question away, nor cover it
+const cueBox = () => p.evaluate(() => { const c = document.getElementById("cue"), r = c.getBoundingClientRect(), tt = document.getElementById("toast").getBoundingClientRect(); return { shown: getComputedStyle(c).display !== "none" && r.height > 20, top: Math.round(r.top), toastBottom: Math.round(tt.bottom), toasting: document.body.classList.contains("toasting") }; });
+const c0 = await cueBox();
+await p.evaluate(() => { const d = document.createElement("div"); d.className = "t"; d.id = "t-test"; d.innerHTML = "رسالة تجريبية<br><small>سطر ثانٍ</small>"; document.getElementById("toast").appendChild(d); }); await p.waitForTimeout(300);
+const c1 = await cueBox();
+ok(c0.shown && c1.toasting && c1.shown && c1.top - c0.top < 30 && c1.toastBottom < c1.top, `a two-line message shows: the question stays, just under it (question top ${c0.top} → ${c1.top}, message bottom ${c1.toastBottom})`);
+await p.evaluate(() => { document.getElementById("t-test").innerHTML = "رسالة قصيرة"; }); await p.evaluate(() => { const d = document.getElementById("t-test"); d.remove(); document.getElementById("toast").appendChild(d); }); await p.waitForTimeout(300);
+await p.screenshot({ path: "/tmp/cue_toast.png", clip: { x: 0, y: 0, width: 390, height: 330 } });
+const c2 = await cueBox(); ok(c2.shown && c2.top === c0.top && c2.toastBottom < c2.top, `a one-line message: the question does not move (${c2.top}, message bottom ${c2.toastBottom})`);
+await p.evaluate(() => document.getElementById("t-test").remove()); await p.waitForTimeout(300);
+ok((await cueBox()).top === c0.top, "the message gone: the question back in its place");
 await recite(q.keys.slice(0, 8));
 ok(!SUR.test(await txt("#live-chip")) && !SUR.test(await txt("#bl-where")), "the place is not named while reciting: " + (await txt("#bl-where")));
 await recite(q.keys.slice(8)); await idle(); await p.waitForTimeout(700);

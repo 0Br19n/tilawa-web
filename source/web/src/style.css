@@ -677,7 +677,9 @@ body.talqin.has-player #pager, body.talqin.has-player #blind { bottom: calc(var(
 #mp-bar.editing { position: sticky; top: 0; z-index: 2; background: var(--sheet); padding: 8px 0; margin: 0 !important; }
 #cue { position: fixed; top: calc(env(safe-area-inset-top) + 6px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: 62vw; z-index: 6; display: grid; justify-items: center; gap: 1px; padding: 4px 16px; border-radius: 14px; background: color-mix(in srgb, var(--gilt) 20%, var(--paper)); border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); pointer-events: none; }
 #cue b { color: var(--ink); font-weight: 600; font-size: 13.5px; line-height: 1.35; } #cue small { color: var(--soft); font-size: 12px; line-height: 1.3; }
-body.toasting #cue, body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
+/* (a message at the top covers the small line, so that gives way to it; the question of a quiz sits under the bar, clear of
+   the message, and stays: it is what the reciter is reading) */
+body.toasting #cue:not(.big), body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
 body.live.has-part #live-chip:not(.held) { display: none; }
 body.has-part .w.in-part { --pc: color-mix(in srgb, var(--gilt) 22%, var(--paper)); background: var(--pc); border-radius: .1em; }
 body.has-part .page .w:not(.in-part), body.has-part .qlines .w:not(.in-part), body.has-part .qe, body.has-part .am { opacity: .32; }
@@ -694,7 +696,7 @@ body.has-part .w.in-part.cur { background: var(--gilt-fill); color: var(--paper)
 #cue b, #cue small, #cue span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 body.live:has(#cue:not([hidden])) #live-chip:not(.held) { display: none; }
 /* a recital from memory: the mushaf is hidden, so its line is large and under the header, saying where to begin */
-#cue.big { top: calc(env(safe-area-inset-top) + var(--top-h) + 14px); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
+#cue.big { top: max(calc(env(safe-area-inset-top) + var(--top-h) + 14px), calc(var(--toast-b, 0px) + 8px)); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
 #cue.big b { font-size: 16px; white-space: normal; } #cue.big span { font-size: 15px; color: var(--ink); white-space: normal; line-height: 1.7; } #cue.big small { font-size: 12.5px; }
 .exres .ex-v { font-size: 20px; font-weight: 700; margin: 2px 0 6px; } .exres .ex-v.ok { color: var(--teal); } .exres .ex-v.bad { color: var(--carmine); }
 .ex-errs { list-style: none; margin: 10px 0; padding: 0; max-height: 34vh; overflow-y: auto; display: grid; gap: 4px; }

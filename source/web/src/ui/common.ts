@@ -278,7 +278,9 @@ export function init() {
   (window as unknown as { onSystemTheme?: () => void }).onSystemTheme = applyTheme;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && settings.theme === "auto") applyTheme(); });
   // a message sits where the recitation bar is: the bar steps aside while one shows, so the two are never read through each other
-  new MutationObserver(() => document.body.classList.toggle("toasting", $("toast").childElementCount > 0)).observe($("toast"), { childList: true });
+  // (how far down the messages reach: a quiz's question under the bar moves below a tall one instead of being covered)
+  const reach = () => document.body.style.setProperty("--toast-b", $("toast").childElementCount ? `${Math.ceil($("toast").getBoundingClientRect().bottom)}px` : "0px");
+  new MutationObserver(() => { document.body.classList.toggle("toasting", $("toast").childElementCount > 0); reach(); requestAnimationFrame(reach); }).observe($("toast"), { childList: true });
   document.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest?.("#ask")) return;
     for (const sel of document.querySelectorAll<HTMLSelectElement>("select.sel")) {
