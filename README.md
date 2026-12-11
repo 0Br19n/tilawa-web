@@ -6,7 +6,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 7.15** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.21** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
@@ -34,6 +34,7 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 ## Changes
 
+- **7.21** — review by juz (an advanced option: one to four juz a day in turn, only what is memorized of each); pages read several times are gone through the reciter's own way (rounds over all the pages, or each page all its times), detected from how he reads, with an advanced override; the pages of الجوار and المراجعة as full-width rows with − and +; each page is named as at the top of the printed mushaf of Madinah (checked against its 51 pages that hold more than one surah); a passed quiz can be retaken as a trial without touching the result; a wird's reading stays inside the wird, and a similar ayah on another page is marked as a mistake instead of being followed; hiding the page is one smooth cross-fade; a quiz's question stays when a message appears; a missing shadda is now part of «التجويد».
 - **7.15** — a long press on text anywhere in the app no longer selects it and opens the system's copy/translate menu (typing boxes keep it).
 - **7.14** — Tilawa 2.4.0 (changed word endings such as مؤمنون/مؤمنين are caught; a much quieter pronunciation mode); mistakes in harakat, shadda and makharij are always checked with the memorization mistakes, and «التجويد» adds the rules of tajweed, now with the obligatory madd; a button opposite «افتح عليّ» switches between hidden ayahs and no mushaf while reciting; going back to repeat a phrase and reading on is no longer taken for a forgotten ayah (a phrase like one in an earlier ayah could be heard there for a moment); a «ترك الشدّة» note on a word with no shadda is dropped; a line's last word is no longer cut at the page's edge.
 - **7.10** — Tilawa 2.3.0 with the v3 models (more precise mistake detection and word timing, engine start about 9× faster by the engine's own measurements; its telemetry is turned off); «التجويد» in the bottom bar: an experimental check of makharij, harakat, shadda, ghunna, qalqalah and tafkheem (the natural madd is left out until the engine's thresholds are calibrated); past mistakes on the pages are hidden by default, with a switch in «أخطائي»; the app's start file is about a quarter of its size and rarely opened screens load on first use; `main.ts` split into `src/ui/`, `noUncheckedIndexedAccess` and `noImplicitReturns` on; a damaged mistake record no longer keeps the history, mistakes and map screens from opening; widget «أتممت» counts reading only; pickers and the time picker in the app's own look; the memorization wird sheet rebuilt and the plan wizard in five steps; Arabic or English numerals.

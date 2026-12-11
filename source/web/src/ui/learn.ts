@@ -1,5 +1,5 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
-import { ensureDay, loadPlan, savePlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget } from "../hifz";
+import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
 import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
@@ -97,9 +97,10 @@ export function wirdNext(p: number, role: "new" | "near" | "far") {
   if (liveKind !== "hifz" || !live) return;
   const plan = ensureDay(loadPlan()), d = plan.day;
   if (!d) return;
-  const t = target(plan), asc = (a: number[]) => [...a].sort((x, y) => x - y);
-  const left = role === "new" ? d.newPages.filter((x) => (d.reps[x] ?? 0) < t) : role === "near" ? asc(nearPages(plan).filter((x) => !d.nearDone.includes(x))) : asc(d.farPages.filter((x) => !d.farDone.includes(x)));
-  const next = left.find((x) => x > p) ?? left[0];
+  const t = target(plan);
+  const left = role === "new" ? d.newPages.filter((x) => (d.reps[x] ?? 0) < t) : [];
+  // (المراجعة والجوار: the page after this one that still has readings left; page by page, one begun before comes first)
+  const next = role === "new" ? left.find((x) => x > p) ?? left[0] : revNext(plan, role, p);
   if (next === p + 1) return; // it follows by itself: the page turns and the reading goes on
   S.leaving = p;
   const l = live;
@@ -158,7 +159,12 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   }
   if (th?.again) return th; // a review page that is also one of today's to consolidate: stay for its next time
   const rt = revTarget(plan, r.role), name = r.role === "near" ? "الجوار" : "المراجعة";
-  if (!r.done) { toast(`${name}: صفحة ${arNum(p)} · القراءة ${arNum(r.reps!)} من ${arNum(rt)}`, "", 2200); return { again: true }; }
+  if (!r.done) {
+    toast(`${name}: صفحة ${arNum(p)} · القراءة ${arNum(r.reps!)} من ${arNum(rt)}`, "", 2200);
+    // all the pages once and then again (the reciter's way, or as chosen): on to the next page, this one comes back in its turn
+    if (revStyle(plan, r.role) === "round" && revNext(plan, r.role, p) !== p) { wirdNext(p, r.role); return { again: false }; }
+    return { again: true };
+  }
   if (r.released) toast(`أتممت المراجعة ✓<br>الجديد اليوم: صفحة ${plan.day!.newPages.map(arNum).join(" و")}`, "", 4000);
   else toast(`${name}: صفحة ${arNum(p)} ✓${rt > 1 ? ` (${timesN(rt)})` : ""}`, "", 2200);
   wirdNext(p, r.role);

@@ -1,5 +1,5 @@
 // The index (surahs, juz, bookmarks) and search.
-import { surahOfPage, surahs, surahFirstPage, arNum, juzFirstPage, ayahAt, pageRange, surahName, skeleton, normalize, ayahId, pageOf, TOTAL_PAGES, searchAyahs } from "../data";
+import { surahOfPage, pageNames, surahs, surahFirstPage, arNum, juzFirstPage, ayahAt, pageRange, surahName, skeleton, normalize, ayahId, pageOf, TOTAL_PAGES, searchAyahs } from "../data";
 import { mushaf } from "./app";
 import { openSheet, $, esc } from "./common";
 import { bookmarksHtml } from "./listen";
@@ -74,7 +74,7 @@ export function searchSheet(initial = "") {
       nav.push(`<li><button class="row" data-go="${id}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>سورة ${one.s.name} · آية ${arNum(num)}</b><small>صفحة ${arNum(pageOf(id))}</small></span></button></li>`);
     }
     if (num && !wantsJuz && (!words || /^(صفح|ص$|الصفح)/.test(words)) && num <= TOTAL_PAGES)
-      nav.push(`<li><button class="row" data-page="${num}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>صفحة ${arNum(num)}</b><small>${surahName(surahOfPage(num))}</small></span></button></li>`);
+      nav.push(`<li><button class="row" data-page="${num}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>صفحة ${arNum(num)}</b><small>${pageNames(num)}</small></span></button></li>`);
     if (num && num <= 30 && (wantsJuz || !words))
       nav.push(`<li><button class="row" data-page="${juzFirstPage(num)}"><span class="num"><span>${arNum(num)}</span></span><span class="main"><b>الجزء ${arNum(num)}</b><small>يبدأ من صفحة ${arNum(juzFirstPage(num))}</small></span></button></li>`);
     const ay = n.length >= 2 && !num ? searchAyahs(term, 200) : [];

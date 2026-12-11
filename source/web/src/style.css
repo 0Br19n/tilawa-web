@@ -40,7 +40,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   display: grid; grid-template-columns: 92px 1fr 92px; align-items: center; z-index: 5; background: var(--paper); }
 .tops { display: flex; } .tops:last-child { justify-content: flex-end; }
 .where { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
-.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; }
+.where { min-width: 0; max-width: 100%; }
+.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; }
 .where small { color: var(--soft); font-size: 12px; margin-top: 8px; display: flex; gap: 6px; justify-content: center; line-height: 1.2; }
 .where small i { font-style: normal; opacity: .6; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); }
@@ -91,6 +92,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 
 .w { cursor: pointer; border-radius: 5px; transition: color .45s ease, text-shadow .45s ease, background .2s; }
 .w.cur { background: linear-gradient(transparent 18%, var(--gilt-wash) 18%, var(--gilt-wash) 86%, var(--gilt) 86%, var(--gilt) 90%, transparent 90%); }
+/* (the whole page hiding or showing: one cross-fade of two pictures, and the words do not animate under it) */
+body.veil-x .w { transition: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
 /* veil: words are ink-blots until recited */
 body.veiled .w:not(.said):not(.m):not(.cur):not(.hint) { color: transparent; text-shadow: 0 0 .45em var(--veil); }
 .w.m { position: relative; }
@@ -300,15 +304,15 @@ select.sel, input.sel { font: inherit; font-size: 14px; padding: 7px 10px; borde
 .nc-count output { min-width: 48px; text-align: center; font-size: 20px; font-weight: 600; color: var(--ink); }
 .nc-count output small { font-size: 12px; color: var(--soft); }
 .newcard.done .nc-count output { color: var(--live); }
-.pchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.pchip { display: flex; align-items: stretch; background: var(--tile); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
-.pc-go { flex: 1; min-width: 0; padding: 8px 10px; text-align: start; display: flex; flex-direction: column; }
-.pc-go b { font-size: 16px; } .pc-go small { color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc-tick { width: 34px; display: grid; place-items: center; color: var(--hair); border-inline-start: 1px solid var(--hair); }
-.pc-tick svg { width: 18px; height: 18px; stroke-width: 2.4; }
+/* the pages of الجوار and المراجعة one under another, each the width of the sheet: the page, its surah, and − n/t + */
+.pchips { display: flex; flex-direction: column; gap: 8px; }
+.pchip { display: flex; align-items: center; gap: 8px; background: var(--tile); border: 1px solid var(--hair); border-radius: 14px; padding-inline-end: 8px; }
+.pc-go { flex: 1; min-width: 0; padding: 10px 14px; text-align: start; display: flex; align-items: baseline; gap: 10px; }
+.pc-go b { font-size: 18px; min-width: 2.2em; } .pc-go small { color: var(--soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pchip .nc-count { flex: none; }
+.pchip .nc-count button:disabled { opacity: .3; }
 .pchip.done { border-color: color-mix(in srgb, var(--live) 45%, transparent); }
-.pchip.done .pc-tick { color: var(--live); background: color-mix(in srgb, var(--live) 12%, transparent); }
-.pchip.done .pc-go b { color: var(--live); }
+.pchip.done .pc-go b, .pchip.done .pc-n { color: var(--live); }
 input.time, button.time { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--hair); background: var(--tile); color: var(--ink); color-scheme: inherit; }
 
 /* خريطة الحفظ */
@@ -453,6 +457,8 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 #go-here { display: none; pointer-events: auto; font: inherit; font-size: 12px; font-weight: 600; height: 26px; padding: 0 12px; border-radius: 13px;
   border: 1px solid currentColor; background: var(--paper); color: inherit; cursor: pointer; }
 #live-chip.held #go-here { display: inline-block; }
+/* (out of the wird: there is no going on from there) */
+#live-chip.held.out #go-here { display: none; }
 /* a toast with a button in it */
 .t.act { pointer-events: auto; }
 .t.act .linkbtn { margin-top: 4px; }
@@ -482,6 +488,17 @@ body.bare #dock, body.bare #player { transform: translateY(calc(100% + 90px + va
 body.bare #pager, body.bare #blind { top: env(safe-area-inset-top); bottom: calc(6px + var(--safe-b)); }
 body.bare #live-chip { top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
 body.bare #hint, body.bare #vmode { bottom: calc(16px + var(--safe-b)); }
+/* full screen while a wird's line is shown: the line has a row of its own above the page, and covers none of it */
+body.bare.cue-room #pager { top: calc(env(safe-area-inset-top) + 34px); }
+/* there it is one row (its two lines side by side), so the page keeps more of the screen */
+body.bare.cue-room #cue:not(.big) { grid-auto-flow: column; align-items: baseline; gap: 10px; padding: 3px 14px; max-width: calc(100vw - 24px); top: calc(env(safe-area-inset-top) + 3px); }
+body.bare.cue-room #cue:not(.big) b { font-size: 13px; }
+/* a recital from memory with no mushaf: the words read are written under its card, and end above the two buttons */
+body:has(#cue.big:not([hidden])) #blind { padding-top: calc(var(--cue-h, 120px) + 26px); }
+body:has(#cue.big:not([hidden])) .bl-head { display: none; }
+body:has(#hint:not([hidden])) #blind { padding-bottom: 58px; }
+/* hidden ayahs show nothing of past mistakes either */
+body.veiled.show-heat .w:not(.said):not(.m):not(.cur):not(.hint) { background: none; }
 /* the printed mushaf on a wide screen: full width, scrolled down */
 .qpc.wide { max-width: none; }
 .qpc.wide .pg-body.scroll { justify-content: flex-start; padding-bottom: 24px; }
@@ -660,7 +677,9 @@ body.talqin.has-player #pager, body.talqin.has-player #blind { bottom: calc(var(
 #mp-bar.editing { position: sticky; top: 0; z-index: 2; background: var(--sheet); padding: 8px 0; margin: 0 !important; }
 #cue { position: fixed; top: calc(env(safe-area-inset-top) + 6px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: 62vw; z-index: 6; display: grid; justify-items: center; gap: 1px; padding: 4px 16px; border-radius: 14px; background: color-mix(in srgb, var(--gilt) 20%, var(--paper)); border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); pointer-events: none; }
 #cue b { color: var(--ink); font-weight: 600; font-size: 13.5px; line-height: 1.35; } #cue small { color: var(--soft); font-size: 12px; line-height: 1.3; }
-body.toasting #cue, body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
+/* (a message at the top covers the small line, so that gives way to it; the question of a quiz sits under the bar, clear of
+   the message, and stays: it is what the reciter is reading) */
+body.toasting #cue:not(.big), body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
 body.live.has-part #live-chip:not(.held) { display: none; }
 body.has-part .w.in-part { --pc: color-mix(in srgb, var(--gilt) 22%, var(--paper)); background: var(--pc); border-radius: .1em; }
 body.has-part .page .w:not(.in-part), body.has-part .qlines .w:not(.in-part), body.has-part .qe, body.has-part .am { opacity: .32; }
@@ -677,7 +696,7 @@ body.has-part .w.in-part.cur { background: var(--gilt-fill); color: var(--paper)
 #cue b, #cue small, #cue span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 body.live:has(#cue:not([hidden])) #live-chip:not(.held) { display: none; }
 /* a recital from memory: the mushaf is hidden, so its line is large and under the header, saying where to begin */
-#cue.big { top: calc(env(safe-area-inset-top) + var(--top-h) + 14px); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
+#cue.big { top: max(calc(env(safe-area-inset-top) + var(--top-h) + 14px), calc(var(--toast-b, 0px) + 8px)); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
 #cue.big b { font-size: 16px; white-space: normal; } #cue.big span { font-size: 15px; color: var(--ink); white-space: normal; line-height: 1.7; } #cue.big small { font-size: 12.5px; }
 .exres .ex-v { font-size: 20px; font-weight: 700; margin: 2px 0 6px; } .exres .ex-v.ok { color: var(--teal); } .exres .ex-v.bad { color: var(--carmine); }
 .ex-errs { list-style: none; margin: 10px 0; padding: 0; max-height: 34vh; overflow-y: auto; display: grid; gap: 4px; }
@@ -687,7 +706,6 @@ body.live:has(#cue:not([hidden])) #live-chip:not(.held) { display: none; }
 .set.exrow { margin-top: 8px; } .linkbtn.bump { display: inline-flex; gap: 6px; align-items: center; margin: 8px 0 2px; color: var(--gilt); font-size: 13.5px; }
 .linkbtn.bump svg { width: 16px; height: 16px; }
 body:has(#cue.big:not([hidden])) #bl-empty { display: none; }
-.pchip .pc-n { display: block; color: var(--gilt); font-size: 12px; margin-top: 2px; } .pchip.done .pc-n { color: var(--teal); }
 details.pbp { margin: 4px 0 10px; } details.pbp .pchips { margin-top: 8px; }
 .go3 { display: flex; gap: 8px; } .go3 .btn { flex: 1; min-width: 0; justify-content: center; padding-inline: 8px; } .go3 .btn:not(.primary) { color: var(--teal); }
 .go3-n { margin-top: 8px; }

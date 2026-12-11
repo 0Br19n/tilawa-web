@@ -3,11 +3,11 @@ import { downloadsView, tourSheet } from "./lazy";
 import { Mushaf, wkey } from "../mushaf";
 import { Player } from "../audio";
 import { loadData, setPageStarts, ayahId, ayahAt } from "../data";
-import { $, toast, opens, ask } from "./common";
+import { $, toast, opens, ask, snapshot, undoToast } from "./common";
 import { onPage, scrubOpen } from "./scrub";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
-import { live, markOwnMistake, syncPlain } from "./live";
+import { live, markOwnMistake, syncPlain, dismissMistake } from "./live";
 import { ayahSheet, mistakeSheet } from "./shared";
 import { syncVeil, syncHeat } from "./veil";
 import { loadEngine } from "../engine";
@@ -40,7 +40,9 @@ export async function boot() {
   mushaf.onWordLong = (s, a, w) => {
     const k = wkey(s, a, w);
     const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
-    if (live) { if (mushaf.marks.has(k)) mistakeSheet(k); else markOwnMistake(k); }
+    // a mistake marked in this take is taken off at once (the owner's wish: no sheet in the way; «تراجع» brings it back)
+    if (mushaf.marks.has(k)) { const back = snapshot(); dismissMistake(k, "take"); if (settings.vibrate) navigator.vibrate?.(20); undoToast("حُذف الخطأ", back, 2600); }
+    else if (live) markOwnMistake(k);
     else if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
     else ayahSheet(ayahId(s, a), w);
   };

@@ -1,7 +1,7 @@
 // The Android shell bridge, reminders, and the home-screen widget's rows and its «أتممت».
-import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, surahOfPage } from "../data";
+import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs } from "../data";
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
-import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName } from "../hifz";
+import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
 import { syncSeg, live, starting } from "./live";
 import { khatmToday, loadKhatm, khatmDay, khatmGoal, khatmPass } from "../khatm";
 import { ensureThabit, loadThabit, thabitProgress, thabitOwes, thabitQuizOwed, saveThabit, thabitTested, thabitQuizPassed, type Thabit } from "../thabit";
@@ -14,7 +14,7 @@ import { hifzSheet } from "./wird";
 import { booted } from "./app";
 
 // ---------- ورد الحفظ ----------
-export const pageLabel = (p: number) => { const a = ayahAt(pageRange(p)[0]); return `${surahName(a.s)} ${arNum(a.a)}`; };
+export const pageLabel = (p: number) => { const a = pageHead(p); return pageSurahs(p).length > 1 ? pageNames(p) : `${surahName(a.s)} ${arNum(a.a)}`; };
 export const pageFirstWords = (p: number) => esc(ayahAt(pageRange(p)[0]).w.slice(0, 4).join(" "));
 /** first words after a half-page split */
 export const wordsAfter = (sp: { id: number; w: number }) => {
@@ -174,9 +174,9 @@ export function widgetRows(plan: ReturnType<typeof loadPlan>, th: Thabit, k: Ret
       const pgs = r === "near" ? nearPages(plan) : d.farPages;
       if (!pgs.length) continue;
       const read = readDone(plan, r), left = tasmeeOf(plan, r).left.length, quiz = hasQuiz(plan, r) && !quizOk(plan, r);
-      const doneP = pgs.filter((x) => (r === "near" ? d.nearDone : d.farDone).includes(x)).length;
+      const doneP = pgs.filter((x) => (r === "near" ? d.nearDone : d.farDone).includes(x)).length, begun = pgs.some((x) => revCount(plan, x) > 0);
       rows.push({ t: r === "near" ? "الجوار" : "المراجعة", s: memRanges(pgs).replace(/^الصفحات? /, "ص "),
-        n: read ? "" : `${arNum(doneP)}/${arNum(pgs.length)}`, a: !read ? (doneP ? "أكمل" : "اقرأ") : left ? "سمّع" : quiz ? "اختبار" : "", done: read && !left && !quiz, go: `go:${r}`, x: !read, k: "hifz" });
+        n: read ? "" : `${arNum(doneP)}/${arNum(pgs.length)}`, a: !read ? (begun ? "أكمل" : "اقرأ") : left ? "سمّع" : quiz ? "اختبار" : "", done: read && !left && !quiz, go: `go:${r}`, x: !read, k: "hifz" });
     }
   }
   if (th.enabled && th.day?.pages.length) {
@@ -187,7 +187,7 @@ export function widgetRows(plan: ReturnType<typeof loadPlan>, th: Thabit, k: Ret
   }
   if (k.enabled) {
     const kd = khatmDay(k);
-    rows.push({ t: "الختمة", s: `من صفحة ${arNum(k.pos)} · ${surahName(surahOfPage(k.pos))}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: "go:khatm", x: !kd.met, k: "khatm" });
+    rows.push({ t: "الختمة", s: `من صفحة ${arNum(k.pos)} · ${pageNames(k.pos)}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: "go:khatm", x: !kd.met, k: "khatm" });
   }
   return rows;
 }

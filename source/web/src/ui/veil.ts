@@ -7,10 +7,25 @@ import { hidePlace } from "./exam";
 import { lastPos, live, extra, mistakeOf, liveCount, lastMoveAt, lastVoiceAt } from "./live";
 import { wkey, unkey } from "../mushaf";
 
-export function syncVeil() {
+/**
+ * The page hides and shows in one soft dissolve of the whole picture (a view transition: two pictures cross-faded by
+ * the compositor), not by every word animating its own blur, which stutters on a phone. Where the WebView has no view
+ * transitions the words change as before. Words revealed one by one in a recitation keep their own short fade.
+ * Only when the reciter himself presses to hide or show, and not while reciting: a view transition holds the picture
+ * still for a moment, which must not happen to a recitation being followed, nor when a quiz starts or stops.
+ */
+function veilClasses(fade: boolean) {
+  const b = document.body, apply = () => { b.classList.toggle("veiled", settings.veil); b.classList.toggle("blind", settings.blind); };
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } };
+  const same = b.classList.contains("veiled") === settings.veil && b.classList.contains("blind") === settings.blind;
+  if (same || !fade || live || document.hidden || !doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply();
+  b.classList.add("veil-x");
+  const end = () => b.classList.remove("veil-x");
+  try { doc.startViewTransition(apply).finished.then(end, end); } catch { apply(); end(); }
+}
+export function syncVeil(fade = false) {
   if (settings.blind) settings.veil = true;
-  document.body.classList.toggle("veiled", settings.veil);
-  document.body.classList.toggle("blind", settings.blind);
+  veilClasses(fade);
   $("veil-seg").querySelectorAll<HTMLElement>("[data-v]").forEach((b) => b.classList.toggle("on", (b.dataset.v === "blind") === settings.blind));
   $("blind").hidden = !settings.blind;
   $("veil").setAttribute("aria-pressed", String(settings.veil));
@@ -124,6 +139,17 @@ export function init() {
     settings.pron = !settings.pron; saveSettings(); syncPron();
     if (live) toast(settings.pron ? "يبدأ فحص التجويد من التلاوة التالية" : "يتوقف فحص التجويد من التلاوة التالية", "", 2400);
   };
+  // the wird's line: its height (for what is written under its large form), and a row of its own in full screen
+  const cue = $("cue");
+  let room = false;
+  const cueRoom = () => {
+    const b = document.body.classList, need = b.contains("bare") && b.contains("live") && !cue.hidden && !cue.classList.contains("big");
+    if (need === room) return;
+    room = need; b.toggle("cue-room", need); mushaf.refit();
+  };
+  new MutationObserver(cueRoom).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
+  new MutationObserver(cueRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new ResizeObserver(() => { if (cue.offsetHeight) document.body.style.setProperty("--cue-h", cue.offsetHeight + "px"); }).observe(cue);
   $("hint").onclick = () => giveHint();
   // while reciting: between the page with its ayahs hidden and no page at all (the top bar's choice is not there then)
   $("vmode").onclick = () => {

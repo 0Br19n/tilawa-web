@@ -3,7 +3,7 @@ import { loadKhatm, khatmDay, khatmToday, khatmPass, daysLeft, saveKhatm, khatmG
 import { mushaf } from "./app";
 import { syncReminder, pageLabel, confirmDone } from "./widget";
 import { toast, closeSheet, openSheet, ICON, $, undoToast, ask } from "./common";
-import { arNum, pageRange, TOTAL_PAGES, surahName, surahOfPage } from "../data";
+import { arNum, pageRange, TOTAL_PAGES, pageNames } from "../data";
 import { startLive, passageFrom } from "./live";
 import { plural } from "./shared";
 import { hifzHub } from "./hub";
@@ -79,7 +79,7 @@ export function khatmSetup(edit = false) {
     from = Math.round(Number($<HTMLInputElement>("kh-from").value));
     const ok = from >= 1 && from <= TOTAL_PAGES;
     $("kh-per").textContent = arNum(per);
-    $("kh-from-su").textContent = ok ? surahName(surahOfPage(from)) : "من ١ إلى ٦٠٤";
+    $("kh-from-su").textContent = ok ? pageNames(from) : "من ١ إلى ٦٠٤";
     body.querySelectorAll<HTMLElement>("#kh-days button").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === days));
     const plan0 = { perDay: per, days: days || undefined, pos: from };
     const left = ok ? daysLeft(plan0) : 0, extra = days ? TOTAL_PAGES - per * days : 0;
