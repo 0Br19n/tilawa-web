@@ -485,7 +485,10 @@ body.bare #pager, body.bare #blind { top: env(safe-area-inset-top); bottom: calc
 body.bare #live-chip { top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
 body.bare #hint, body.bare #vmode { bottom: calc(16px + var(--safe-b)); }
 /* full screen while a wird's line is shown: the line has a row of its own above the page, and covers none of it */
-body.bare.cue-room #pager { top: calc(env(safe-area-inset-top) + 54px); }
+body.bare.cue-room #pager { top: calc(env(safe-area-inset-top) + 34px); }
+/* there it is one row (its two lines side by side), so the page keeps more of the screen */
+body.bare.cue-room #cue:not(.big) { grid-auto-flow: column; align-items: baseline; gap: 10px; padding: 3px 14px; max-width: calc(100vw - 24px); top: calc(env(safe-area-inset-top) + 3px); }
+body.bare.cue-room #cue:not(.big) b { font-size: 13px; }
 /* a recital from memory with no mushaf: the words read are written under its card, and end above the two buttons */
 body:has(#cue.big:not([hidden])) #blind { padding-top: calc(var(--cue-h, 120px) + 26px); }
 body:has(#cue.big:not([hidden])) .bl-head { display: none; }
