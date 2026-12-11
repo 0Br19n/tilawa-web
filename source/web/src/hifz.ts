@@ -537,6 +537,12 @@ export function setMemorized(p: Plan, pgs: number[], on: boolean): number {
     }
     d.farPages = d.farPages.filter((x) => !near.includes(x));
     d.nearDone = d.nearDone.filter((x) => near.includes(x));
+    // pages taken out were often today's المراجعة itself (that is where one notices a page is not really known):
+    // the day's amount is filled again from the pages that have waited longest, as when the day was made
+    if (!on && n && !held) {
+      const more = farWindow(p).filter((x) => !d.farPages.includes(x));
+      d.farPages = [...d.farPages, ...more].slice(0, Math.max(farCount(p), d.farPages.length)).sort((a, b) => a - b);
+    }
     setCursor(p);
   }
   return n;

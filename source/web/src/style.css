@@ -453,6 +453,8 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 #go-here { display: none; pointer-events: auto; font: inherit; font-size: 12px; font-weight: 600; height: 26px; padding: 0 12px; border-radius: 13px;
   border: 1px solid currentColor; background: var(--paper); color: inherit; cursor: pointer; }
 #live-chip.held #go-here { display: inline-block; }
+/* (out of the wird: there is no going on from there) */
+#live-chip.held.out #go-here { display: none; }
 /* a toast with a button in it */
 .t.act { pointer-events: auto; }
 .t.act .linkbtn { margin-top: 4px; }
@@ -482,6 +484,14 @@ body.bare #dock, body.bare #player { transform: translateY(calc(100% + 90px + va
 body.bare #pager, body.bare #blind { top: env(safe-area-inset-top); bottom: calc(6px + var(--safe-b)); }
 body.bare #live-chip { top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
 body.bare #hint, body.bare #vmode { bottom: calc(16px + var(--safe-b)); }
+/* full screen while a wird's line is shown: the line has a row of its own above the page, and covers none of it */
+body.bare.cue-room #pager { top: calc(env(safe-area-inset-top) + 54px); }
+/* a recital from memory with no mushaf: the words read are written under its card, and end above the two buttons */
+body:has(#cue.big:not([hidden])) #blind { padding-top: calc(var(--cue-h, 120px) + 26px); }
+body:has(#cue.big:not([hidden])) .bl-head { display: none; }
+body:has(#hint:not([hidden])) #blind { padding-bottom: 58px; }
+/* hidden ayahs show nothing of past mistakes either */
+body.veiled.show-heat .w:not(.said):not(.m):not(.cur):not(.hint) { background: none; }
 /* the printed mushaf on a wide screen: full width, scrolled down */
 .qpc.wide { max-width: none; }
 .qpc.wide .pg-body.scroll { justify-content: flex-start; padding-bottom: 24px; }

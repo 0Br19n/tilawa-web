@@ -124,6 +124,17 @@ export function init() {
     settings.pron = !settings.pron; saveSettings(); syncPron();
     if (live) toast(settings.pron ? "يبدأ فحص التجويد من التلاوة التالية" : "يتوقف فحص التجويد من التلاوة التالية", "", 2400);
   };
+  // the wird's line: its height (for what is written under its large form), and a row of its own in full screen
+  const cue = $("cue");
+  let room = false;
+  const cueRoom = () => {
+    const b = document.body.classList, need = b.contains("bare") && b.contains("live") && !cue.hidden && !cue.classList.contains("big");
+    if (need === room) return;
+    room = need; b.toggle("cue-room", need); mushaf.refit();
+  };
+  new MutationObserver(cueRoom).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
+  new MutationObserver(cueRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new ResizeObserver(() => { if (cue.offsetHeight) document.body.style.setProperty("--cue-h", cue.offsetHeight + "px"); }).observe(cue);
   $("hint").onclick = () => giveHint();
   // while reciting: between the page with its ayahs hidden and no page at all (the top bar's choice is not there then)
   $("vmode").onclick = () => {

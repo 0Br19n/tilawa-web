@@ -54,7 +54,8 @@ spawn();
 /** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
  *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
  *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
-const LAHN_CLASSES = ["short_vowel", "missing_shadda", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
+// («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».)
+const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
   "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin"] as const satisfies readonly PronunciationErrorClass[];
 export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
