@@ -7,10 +7,25 @@ import { hidePlace } from "./exam";
 import { lastPos, live, extra, mistakeOf, liveCount, lastMoveAt, lastVoiceAt } from "./live";
 import { wkey, unkey } from "../mushaf";
 
-export function syncVeil() {
+/**
+ * The page hides and shows in one soft dissolve of the whole picture (a view transition: two pictures cross-faded by
+ * the compositor), not by every word animating its own blur, which stutters on a phone. Where the WebView has no view
+ * transitions the words change as before. Words revealed one by one in a recitation keep their own short fade.
+ * Only when the reciter himself presses to hide or show, and not while reciting: a view transition holds the picture
+ * still for a moment, which must not happen to a recitation being followed, nor when a quiz starts or stops.
+ */
+function veilClasses(fade: boolean) {
+  const b = document.body, apply = () => { b.classList.toggle("veiled", settings.veil); b.classList.toggle("blind", settings.blind); };
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } };
+  const same = b.classList.contains("veiled") === settings.veil && b.classList.contains("blind") === settings.blind;
+  if (same || !fade || live || document.hidden || !doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply();
+  b.classList.add("veil-x");
+  const end = () => b.classList.remove("veil-x");
+  try { doc.startViewTransition(apply).finished.then(end, end); } catch { apply(); end(); }
+}
+export function syncVeil(fade = false) {
   if (settings.blind) settings.veil = true;
-  document.body.classList.toggle("veiled", settings.veil);
-  document.body.classList.toggle("blind", settings.blind);
+  veilClasses(fade);
   $("veil-seg").querySelectorAll<HTMLElement>("[data-v]").forEach((b) => b.classList.toggle("on", (b.dataset.v === "blind") === settings.blind));
   $("blind").hidden = !settings.blind;
   $("veil").setAttribute("aria-pressed", String(settings.veil));

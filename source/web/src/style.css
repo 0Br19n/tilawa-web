@@ -92,6 +92,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 
 .w { cursor: pointer; border-radius: 5px; transition: color .45s ease, text-shadow .45s ease, background .2s; }
 .w.cur { background: linear-gradient(transparent 18%, var(--gilt-wash) 18%, var(--gilt-wash) 86%, var(--gilt) 86%, var(--gilt) 90%, transparent 90%); }
+/* (the whole page hiding or showing: one cross-fade of two pictures, and the words do not animate under it) */
+body.veil-x .w { transition: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
 /* veil: words are ink-blots until recited */
 body.veiled .w:not(.said):not(.m):not(.cur):not(.hint) { color: transparent; text-shadow: 0 0 .45em var(--veil); }
 .w.m { position: relative; }

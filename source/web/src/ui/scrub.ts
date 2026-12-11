@@ -115,7 +115,7 @@ export function init() {
     // the eye hides and shows; how it hides (the ayahs only, or the whole mushaf) is chosen in the top bar while hidden
     settings.veil = !settings.veil; settings.blind = false;
     saveSettings();
-    syncVeil();
+    syncVeil(true);
   };
   $("veil-seg").onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-v]");
@@ -123,6 +123,6 @@ export function init() {
     if (S.veilWas) { S.veilWas = null; holdVeil(null); }
     settings.veil = true; settings.blind = b.dataset.v === "blind";
     saveSettings();
-    syncVeil();
+    syncVeil(true);
   };
 }

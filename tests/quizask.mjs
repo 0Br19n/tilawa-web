@@ -48,8 +48,9 @@ ok(/اختبار لم يكتمل/.test(await txt("#ask")) && /السؤال ٢ م
 await p.click('#ask [data-a="no"]'); await liveOn(); await p.waitForTimeout(600);
 q = await p.evaluate(() => window.quizNow());
 ok(q.i === 1 && /السؤال ٢ من ٣/.test(await txt("#cue")), "goes on from question 2: " + (await txt("#cue")).slice(0, 40));
-await recite(q.keys.slice(0, 5)); await p.click("#mic"); await idle(); await p.waitForTimeout(800);
-ok(/ما أنهيته من الأسئلة محفوظ/.test(await p.evaluate(() => document.body.innerText)), "stopped by the mic in question 2: question 1 still kept");
+await recite(q.keys.slice(0, 5)); await p.click("#mic"); await idle();
+// (the take is closed a moment after the mic goes idle, sooner or later by how busy the machine is: wait for its word)
+ok(await p.waitForFunction(() => /ما أنهيته من الأسئلة محفوظ/.test(document.body.innerText), null, { timeout: 10000 }).then(() => true, () => false), "stopped by the mic in question 2: question 1 still kept");
 await sheet(); await p.click('[data-quiz="near"]'); await p.waitForTimeout(500); await p.click('#ask [data-a="yes"]'); await liveOn(); await p.waitForTimeout(600);
 q = await p.evaluate(() => window.quizNow()); ok(q.i === 0 && /السؤال ١ من ٣/.test(await txt("#cue")), "«اختبار جديد»: the old run dropped, from question 1");
 for (let n = 0; n < 2; n++) { await recite(q.keys); await idle(); await p.waitForTimeout(700); await p.click('#ask [data-a="yes"]'); await liveOn(); await p.waitForTimeout(600); q = await p.evaluate(() => window.quizNow()); }
@@ -58,5 +59,32 @@ await recite(q.keys); await idle(); await p.waitForTimeout(700);
 ok(/حسبك · انتهى اختبار الجوار/.test(await txt(".exres")) && /اجتزت/.test(await txt(".ex-v")), "the end: «حسبك», passed");
 await p.click(".exres [data-ok]"); await p.waitForTimeout(600);
 ok((await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")).day.quizOk))?.includes("near") && (await p.evaluate(() => localStorage.getItem("tasmee.quizrun"))) === null, "passed, and nothing kept of the run");
+// 7.20: once passed, it can be taken again to try oneself, and the day's pass stands whatever comes of it
+const hz = () => p.evaluate(() => { const h = JSON.parse(localStorage.getItem("tasmee.hifz")); return JSON.stringify([h.day.quizOk, h.mustRead ?? [], h.day.nearDone]); });
+await sheet(); const before = await hz();
+ok(await p.evaluate(() => { const b = document.querySelector('[data-quiz="near"]'); return !!b && b.dataset.again === "1" && /أعد/.test(b.textContent) && /اجتزته ✓/.test(b.closest(".set").textContent); }), "after passing: the row says passed, with «أعد»");
+await p.screenshot({ path: "/tmp/requiz.png" });
+await p.click('[data-quiz="near"]'); await liveOn(); await p.waitForTimeout(600);
+q = await p.evaluate(() => window.quizNow());
+ok(/تجربة/.test(await txt("#cue")) && /السؤال ١ من ٣/.test(await txt("#cue")) && q.i === 0, "the retake: a trial, from question 1: " + (await txt("#cue")).slice(0, 60));
+await recite(q.keys.slice(0, 4)); await p.click("#mic"); await idle();
+await p.waitForFunction(() => /أُوقف/.test(document.body.innerText), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300);
+ok(await hz() === before && (await p.evaluate(() => localStorage.getItem("tasmee.quizrun"))) === null, "left midway: nothing kept of it, the pass as it was");
+await sheet(); await p.click('[data-quiz="near"]'); await p.waitForTimeout(500);
+ok(!/اختبار لم يكتمل/.test(await p.evaluate(() => document.getElementById("ask")?.hidden === false ? document.getElementById("ask").textContent : "")), "again: starts fresh, no «لم يكتمل»");
+await liveOn(); await p.waitForTimeout(600); q = await p.evaluate(() => window.quizNow());
+// a retake with mistakes over the limit: said so, and nothing of the day changes
+await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(...q.keys[0].split(":").map(Number)), span: { start: W(...q.keys[0].split(":").map(Number)), end: W(...q.keys[0].split(":").map(Number)) } }] });
+for (let n = 0; n < 3; n++) { await recite(q.keys); await idle(); await p.waitForTimeout(700); if (n < 2) { await p.click('#ask [data-a="yes"]'); await liveOn(); await p.waitForTimeout(600); q = await p.evaluate(() => window.quizNow()); } }
+ok(/اجتزت/.test(await txt(".ex-v")), "the retake to its end: " + (await txt(".ex-v")).slice(0, 40));
+await p.click(".exres [data-ok]"); await p.waitForTimeout(600);
+ok(await hz() === before && /اجتزت التجربة/.test(await p.evaluate(() => document.body.innerText)), "after it: «اجتزت التجربة», the day unchanged");
+// 7.20: hiding the page is one cross-fade; the state is there at once and nothing is left behind
+await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(500);
+const was = await p.evaluate(() => document.body.classList.contains("veiled"));
+await p.click("#veil"); await p.waitForTimeout(150);
+ok(await p.evaluate((w) => document.body.classList.contains("veiled") !== w, was), "«إخفاء»: the page's state changes at once");
+await p.waitForTimeout(700);
+ok(await p.evaluate(() => !document.body.classList.contains("veil-x") && typeof document.startViewTransition === "function"), "and the cross-fade is over, nothing left of it");
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 await b.close();

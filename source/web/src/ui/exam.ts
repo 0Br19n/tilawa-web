@@ -284,7 +284,7 @@ export function quizParts(pages: number[], n: number, len: number): ExamPart[] {
 }
 /** القيود: the quiz that follows الجوار or المراجعة. Questions from today's pages of it, each from a different page
  * while there are any, each recited from memory for its length. */
-export async function revQuiz(role: "near" | "far") {
+export async function revQuiz(role: "near" | "far", again = false) {
   if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = ensureDay(loadPlan());
   if (!plan.day || !plan.test) return;
@@ -292,9 +292,13 @@ export async function revQuiz(role: "near" | "far") {
   if (!readDone(plan, role)) return void toast(`أتمّ قراءة ${name} أولاً، ثم يأتي اختبارها`, "", 3200);
   const pages = role === "near" ? nearPages(plan) : plan.day.farPages;
   if (!pages.length) return;
+  const sz = quizSize(plan, role);
+  // (once passed it can be taken again to try oneself: new questions, and whatever comes of it the day's pass stands)
+  if (again) return void examRun({ title: `اختبار ${name} · تجربة`, quiz: true, kind: "quiz", max: testMax(plan, role, true), i: 0, errs: [], parts: quizParts(pages, sz.n, sz.len),
+    done: (pass, bad) => { toast(pass ? `<b>اجتزت التجربة ✓</b>` : `لم تجتز التجربة: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}<br><small>اختبارك الأول محفوظ كما هو</small>`, "", 5000); hifzSheet(); } });
   const owed = mustRead(plan).filter((x) => pages.includes(x));
   if (!(await reviewedFirst(owed, () => setMustRead(plan, owed, false)))) return;
-  const sz = quizSize(plan, role), parts = quizParts(pages, sz.n, sz.len);
+  const parts = quizParts(pages, sz.n, sz.len);
   examRun({ title: `اختبار ${name}`, quiz: true, id: `hifz:${role}:${plan.day.key}`, kind: "hifz", max: testMax(plan, role, true), i: 0, errs: [], parts,
     done: (pass, bad) => {
       const pl = ensureDay(loadPlan());

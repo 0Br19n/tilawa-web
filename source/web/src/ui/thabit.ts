@@ -69,8 +69,10 @@ export function thabitTasmee(p: number) {
     } });
 }
 /** the quiz of ورد التثبيت: from the day's pages, after their readings */
-export function thabitQuiz() {
+export function thabitQuiz(again = false) {
   const t = ensureThabit(loadThabit(), loadPlan().memorized);
+  if (again && t.day?.quizOk) return void examRun({ title: "اختبار التثبيت · تجربة", quiz: true, kind: "quiz", max: thabitQuizMax(t), i: 0, errs: [], parts: quizParts(t.day.pages, thabitQuizN(t), 2),
+    done: (pass, bad) => { toast(pass ? "<b>اجتزت التجربة ✓</b>" : `لم تجتز التجربة: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}<br><small>اختبارك الأول محفوظ كما هو</small>`, "", 5000); thabitSheet(); } });
   if (!thabitQuizOwed(t)) return thabitSheet();
   examRun({ title: "اختبار التثبيت", quiz: true, id: `thabit:${t.day!.key}`, kind: "thabit", max: thabitQuizMax(t), i: 0, errs: [], parts: quizParts(t.day!.pages, thabitQuizN(t), 2),
     done: (pass, bad) => {
@@ -99,7 +101,7 @@ export function thabitSheet() {
         <div class="nc-count"><button data-rep="-1:${p}" aria-label="أنقص">−</button><output>${arNum(Math.min(n, t.reps))}<small>/${arNum(t.reps)}</small></output><button data-rep="1:${p}" aria-label="زد">+</button></div></div>`;
     }).join("")}
     ${thabitOwes(t).length ? `<div class="set exrow"><span>التسميع<small>${pagesN(thabitOwes(t).length)} غيباً والمصحف مخفي · أقصى الأخطاء ${arNum(thabitMax(t))} للصفحة</small></span><button class="btn" id="th-tasmee">${ICON.mic} ابدأ</button></div>` : ""}
-    ${t.quiz && d.pages.length ? `<div class="set exrow"><span>اختبار التثبيت<small>${d.quizOk ? "اجتزته ✓" : `${plural(thabitQuizN(t), "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال نصف صفحة · أقصى الأخطاء ${arNum(thabitQuizMax(t))}${thabitQuizOwed(t) ? "" : " · بعد إتمام القراءة"}`}</small></span>${thabitQuizOwed(t) ? `<button class="btn" id="th-quiz">${ICON.target} ابدأ</button>` : ""}</div>` : ""}
+    ${t.quiz && d.pages.length ? `<div class="set exrow"><span>اختبار التثبيت<small>${d.quizOk ? "اجتزته ✓ · الإعادة للتجربة ونتيجتك محفوظة" : `${plural(thabitQuizN(t), "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال نصف صفحة · أقصى الأخطاء ${arNum(thabitQuizMax(t))}${thabitQuizOwed(t) ? "" : " · بعد إتمام القراءة"}`}</small></span>${d.quizOk ? `<button class="btn" id="th-requiz">${ICON.target} أعد</button>` : thabitQuizOwed(t) ? `<button class="btn" id="th-quiz">${ICON.target} ابدأ</button>` : ""}</div>` : ""}
     <p class="note" style="margin-top:12px">يُعدّ التكرار حين تتلو الصفحة كاملة بالمايك. وما لم تكمله اليوم يبقى لك غداً.</p>
     ${t.rounds ? `<p class="note">دورات التثبيت التي أتممتها: ${arNum(t.rounds)}</p>` : ""}`
     : `<p class="note held">${t.src === "mem" ? "لا محفوظ معلَّماً بعد. علّم ما تحفظه في «المحفوظ»، أو اختر صفحات من الإعدادات." : "لا صفحات في هذا المدى."}</p>`}
@@ -111,7 +113,8 @@ export function thabitSheet() {
   wireGo(body);
   document.getElementById("th-go")?.addEventListener("click", startThabit);
   document.getElementById("th-alldone")?.addEventListener("click", () => confirmDone("thabit", "ورد التثبيت", thabitSheet));
-  document.getElementById("th-quiz")?.addEventListener("click", thabitQuiz);
+  document.getElementById("th-quiz")?.addEventListener("click", () => thabitQuiz());
+  document.getElementById("th-requiz")?.addEventListener("click", () => thabitQuiz(true));
   document.getElementById("th-tasmee")?.addEventListener("click", () => { const p = thabitOwes(t)[0]; if (p !== undefined) thabitTasmee(p); });
   $("th-map").onclick = () => mapView(thabitSheet);
   $("th-edit").onclick = () => thabitSetup(true);

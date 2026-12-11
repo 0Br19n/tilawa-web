@@ -105,7 +105,7 @@ export function hifzSheet() {
       for (const r of ["near", "far"] as const) {
         const nm = r === "near" ? "الجوار" : "المراجعة", ts = tasmeeOf(plan, r), ready = readDone(plan, r);
         if (ts.all.length) { const nx = ts.left.find((p) => needTest(plan, p)); row(r, `تسميع ${nm}`, !ts.left.length ? "اجتزته ✓" : `${ts.all.length > 1 ? `بقي ${pagesN(ts.left.length)} · ` : ""}صفحة صفحة، غيباً · أقصى الأخطاء ${arNum(testMax(plan, r))} للصفحة${nx ? again([nx]) : " · بعد قراءتها"}`, nx ? `<button class="btn" data-tasmee="${nx}">${ICON.mic} ابدأ</button>` : ""); }
-        if (hasQuiz(plan, r)) row(r, `اختبار ${nm}`, quizOk(plan, r) ? "اجتزته ✓" : `${plural(quizSize(plan, r).n, "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال ${qlenName(quizSize(plan, r).len)} · أقصى الأخطاء ${arNum(testMax(plan, r, true))}${ready ? again(r === "near" ? near : d.farPages) : ` · بعد إتمام قراءة ${nm}`}`, !quizOk(plan, r) && ready ? `<button class="btn" data-quiz="${r}">${ICON.target} ابدأ</button>` : "");
+        if (hasQuiz(plan, r)) row(r, `اختبار ${nm}`, quizOk(plan, r) ? "اجتزته ✓ · الإعادة للتجربة ونتيجتك محفوظة" : `${plural(quizSize(plan, r).n, "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال ${qlenName(quizSize(plan, r).len)} · أقصى الأخطاء ${arNum(testMax(plan, r, true))}${ready ? again(r === "near" ? near : d.farPages) : ` · بعد إتمام قراءة ${nm}`}`, quizOk(plan, r) ? `<button class="btn" data-quiz="${r}" data-again="1">${ICON.target} أعد</button>` : ready ? `<button class="btn" data-quiz="${r}">${ICON.target} ابدأ</button>` : "");
       }
       const wr = widgetRows(plan, ensureThabit(loadThabit(), plan.memorized), khatmToday(loadKhatm()));
       const newCards = d.newPages.length ? d.newPages.map((p) => {
@@ -140,7 +140,7 @@ export function hifzSheet() {
   body.querySelectorAll<HTMLElement>("[data-go3]").forEach((b) => (b.onclick = () => startWird(b.dataset.go3 as "new" | "near" | "far")));
   body.querySelectorAll<HTMLElement>("[data-done3]").forEach((b) => (b.onclick = () => { const k = b.dataset.done3!; confirmDone(k, k === "new" ? "الجديد" : k === "near" ? "الجوار" : "المراجعة", hifzSheet, true); }));
   document.getElementById("hz-today")?.addEventListener("click", () => { openToday(ensureDay(loadPlan())); syncSeg(); syncReminder(); hifzSheet(); });
-  body.querySelectorAll<HTMLElement>("[data-quiz]").forEach((b) => (b.onclick = () => revQuiz(b.dataset.quiz as "near" | "far")));
+  body.querySelectorAll<HTMLElement>("[data-quiz]").forEach((b) => (b.onclick = () => revQuiz(b.dataset.quiz as "near" | "far", !!b.dataset.again)));
   body.querySelectorAll<HTMLElement>("[data-tasmee]").forEach((b) => (b.onclick = () => tasmeePage(Number(b.dataset.tasmee))));
   body.querySelectorAll<HTMLDetailsElement>("[data-pbp]").forEach((el) => (el.ontoggle = () => { if (el.open) pbpOpen.add(el.dataset.pbp!); else pbpOpen.delete(el.dataset.pbp!); try { localStorage.setItem("tasmee.pbp", JSON.stringify([...pbpOpen])); } catch { /* full */ } }));
   body.querySelectorAll<HTMLElement>("[data-round]").forEach((b) => (b.onclick = () => {
