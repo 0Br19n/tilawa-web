@@ -1,5 +1,5 @@
 // The Android shell bridge, reminders, and the home-screen widget's rows and its «أتممت».
-import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, surahOfPage, pageHead } from "../data";
+import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs } from "../data";
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
 import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
 import { syncSeg, live, starting } from "./live";
@@ -14,7 +14,7 @@ import { hifzSheet } from "./wird";
 import { booted } from "./app";
 
 // ---------- ورد الحفظ ----------
-export const pageLabel = (p: number) => { const a = pageHead(p); return `${surahName(a.s)} ${arNum(a.a)}`; };
+export const pageLabel = (p: number) => { const a = pageHead(p); return pageSurahs(p).length > 1 ? pageNames(p) : `${surahName(a.s)} ${arNum(a.a)}`; };
 export const pageFirstWords = (p: number) => esc(ayahAt(pageRange(p)[0]).w.slice(0, 4).join(" "));
 /** first words after a half-page split */
 export const wordsAfter = (sp: { id: number; w: number }) => {
@@ -187,7 +187,7 @@ export function widgetRows(plan: ReturnType<typeof loadPlan>, th: Thabit, k: Ret
   }
   if (k.enabled) {
     const kd = khatmDay(k);
-    rows.push({ t: "الختمة", s: `من صفحة ${arNum(k.pos)} · ${surahName(surahOfPage(k.pos))}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: "go:khatm", x: !kd.met, k: "khatm" });
+    rows.push({ t: "الختمة", s: `من صفحة ${arNum(k.pos)} · ${pageNames(k.pos)}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: "go:khatm", x: !kd.met, k: "khatm" });
   }
   return rows;
 }

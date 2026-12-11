@@ -1,5 +1,5 @@
 // The strip to move by pages, juz or quarters (opened from the page's corners), and what happens when the page changes.
-import { juzFirstPage, rubFirstPage, pageRange, juzOf, rubOf, arNum, TOTAL_PAGES, ayahAt, rubFirstAyah, surahName, pageOf, surahOfPage } from "../data";
+import { juzFirstPage, rubFirstPage, pageRange, juzOf, rubOf, arNum, TOTAL_PAGES, ayahAt, rubFirstAyah, surahName, pageOf, pageNames } from "../data";
 import { RUB_AR } from "../mushaf";
 import { live, starting, syncSeg } from "./live";
 import { toast, $, S } from "./common";
@@ -88,7 +88,11 @@ export function onPage(p: number) {
   state.page = p;
   if (S.resumeAt && pageOf(S.resumeAt) !== p) S.resumeAt = 0; // left the page they were going to continue from
   syncSeg();
-  $("w-surah").textContent = `سورة ${surahName(surahOfPage(p))}`;
+  // (as at the top of the printed page: a page of two or three short surahs names them all, on one line, smaller if need be)
+  const ws = $("w-surah");
+  ws.textContent = `سورة ${pageNames(p)}`;
+  ws.style.fontSize = "";
+  for (let px = 22; px >= 11 && ws.scrollWidth > ws.clientWidth + 1; px--) ws.style.fontSize = `${px}px`;
   if (scrub && !scrubbing) scrubSync(p);
   $("bm").classList.toggle("on", state.bookmarks.some((id) => pageOf(id) === p));
 }

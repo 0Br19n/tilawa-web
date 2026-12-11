@@ -119,21 +119,37 @@ export function pageSplit(p: number): { id: number; w: number } | null {
 }
 /** the surah the page begins in */
 export const firstSurahOfPage = (p: number) => ayahAt(pageRange(p)[0]).s;
-const headMemo = new Map<number, { s: number; a: number }>();
-/** The page's surah as printed mushafs name it at the top: the one most of the page's words belong to (the first of
- *  them when equal), and the first ayah of it on the page. */
-export function pageHead(p: number): { s: number; a: number } {
+const headMemo = new Map<number, number[]>();
+let surahWords: number[] | null = null;
+/**
+ * The surahs named at the top of the page in the printed mushaf of Madinah (checked against the headers of all its 51
+ * pages that hold more than one surah): every surah whose larger part is on this page, in order; and when there is
+ * none, the surah that takes most of the page (the first of them when equal). So 604 is الإخلاص والفلق والناس,
+ * 587 is الانفطار alone (only the first ayahs of المطففين are on it), and 106 is المائدة.
+ */
+export function pageSurahs(p: number): number[] {
   let h = headMemo.get(p);
   if (h) return h;
+  // (the room an ayah takes in print: its letters and the spaces between its words. By words alone page 580 would be
+  // الإنسان, and it is headed المرسلات)
+  const room = (a: { w: string[] }) => a.w.reduce((t, x) => t + x.replace(/[^\u0621-\u064A\u0671]/g, "").length + 1, 0);
+  if (!surahWords) { surahWords = []; for (const a of ref.ayahs) surahWords[a.s] = (surahWords[a.s] ?? 0) + room(a); }
   const [from, to] = pageRange(p);
-  const n = new Map<number, number>(), first = new Map<number, number>();
-  for (let id = from; id <= to; id++) { const a = ayahAt(id); n.set(a.s, (n.get(a.s) ?? 0) + a.w.length); if (!first.has(a.s)) first.set(a.s, a.a); }
-  let s = ayahAt(from).s;
-  for (const [k, v] of n) if (v > n.get(s)!) s = k;
-  h = { s, a: first.get(s)! };
+  const n = new Map<number, number>();
+  for (let id = from; id <= to; id++) { const a = ayahAt(id); n.set(a.s, (n.get(a.s) ?? 0) + room(a)); }
+  h = [...n.keys()].filter((s) => n.get(s)! * 2 > (surahWords![s] ?? 0));
+  if (!h.length) { let s = ayahAt(from).s; for (const [k, v] of n) if (v > n.get(s)!) s = k; h = [s]; }
   headMemo.set(p, h);
   return h;
 }
+/** the first of the page's surahs (as named at its top), and the first ayah of it on the page */
+export function pageHead(p: number): { s: number; a: number } {
+  const s = itemAt(pageSurahs(p), 0), [from, to] = pageRange(p);
+  for (let id = from; id <= to; id++) { const a = ayahAt(id); if (a.s === s) return { s, a: a.a }; }
+  return { s, a: 1 };
+}
+/** the page's surah names as at its top: one, or several joined with و */
+export const pageNames = (p: number) => pageSurahs(p).map(surahName).join(" و");
 export function surahOfPage(p: number) {
   return pageHead(p).s;
 }

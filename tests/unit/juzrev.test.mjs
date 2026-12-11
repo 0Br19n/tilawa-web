@@ -8,12 +8,14 @@ await D.loadData();
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL:", m); } else console.log("ok  :", m); };
 // ---- the page's surah
 const bare = (s) => s.replace(/[\u064B-\u0652\u0670]/g, ""), nm = (p) => bare(D.surahName(D.surahOfPage(p)));
-// page 589 begins with the end of المطففين (83) and is mostly الانشقاق (84); 604 has three surahs, الفلق the longest
-ok(D.firstSurahOfPage(589) === 83 && D.surahOfPage(589) === 84 && D.pageHead(589).a === 1, `page 589: ${nm(589)} ${D.pageHead(589).a}`);
-ok(D.surahOfPage(604) === 113 && D.surahOfPage(590) === 85, `pages 590, 604: ${nm(590)}, ${nm(604)}`);
-ok(nm(2) === "البقرة" && nm(1) === "الفاتحة", `pages 1, 2: ${nm(1)}, ${nm(2)}`);
-let diff = 0; for (let p = 1; p <= 604; p++) { const h = D.pageHead(p), [a, b] = D.pageRange(p); let found = false; for (let i = a; i <= b; i++) { const y = D.ayahAt(i); if (y.s === h.s && y.a === h.a) found = true; } if (!found) fails++, console.log("FAIL: head not on page", p); if (h.s !== D.firstSurahOfPage(p)) diff++; }
-ok(diff > 20 && diff < 120, `pages named by a surah other than the one they begin in: ${diff}`);
+// the headers of the printed mushaf of Madinah (read off the King Fahd Complex's page images, hafs-wasat), for every page
+// that holds more than one surah
+const HEAD = "106:5 221:11 235:11 255:14 267:16 293:17 312:20 359:24 385:27 396:28 404:29 434:34 440:36 458:39 467:40 489:43 502:46 515:49 520:50 523:51 528:53 531:55 534:56 537:56 545:59 551:61 554:63 564:68 566:68 568:69 570:71 575:73 577:75 578:75 580:77 583:78 587:82 589:84 591:86,87 592:88 594:90 595:91,92 596:93,94 597:95,96 598:97,98 599:99,100 600:101,102 601:103,104,105 602:106,107,108 603:109,110,111 604:112,113,114";
+const head = new Map(HEAD.split(" ").map((x) => { const [p, s] = x.split(":"); return [Number(p), s]; }));
+let bad = [], multi = 0;
+for (let p = 1; p <= 604; p++) { const [a, b] = D.pageRange(p); const on = new Set(); for (let i = a; i <= b; i++) on.add(D.ayahAt(i).s); if (on.size > 1) multi++; const want = head.get(p) ?? (on.size === 1 ? String([...on][0]) : "?"); if (D.pageSurahs(p).join() !== want) bad.push(`${p}: ${D.pageSurahs(p)} ≠ ${want}`); }
+ok(multi === 51 && head.size === 51 && !bad.length, `all 604 pages named as printed (51 with more than one surah)${bad.length ? ": " + bad.join(" | ") : ""}`);
+ok(nm(604) === "الإخلاص" && D.pageNames(604).split(" و").length === 3 && D.pageHead(589).a === 1 && D.firstSurahOfPage(589) === 83, "604 names its three surahs; 589 is الانشقاق from its ayah 1");
 // ---- by juz: memorized from the end, juz 30 and 29 whole, half of 28 (pages 552..561), الجوار 3
 const mem = []; for (let p = 604; p >= 552; p--) mem.push(p);
 const mk = (o = {}) => { delete store["tasmee.hifz"]; H.setupPlan({ dir: -1, start: 551, perDay: 1, reps: 1, near: 3, far: 5, farBy: "juz", farJuz: 1, before: 0, extra: mem, fresh: true, ...o }); return H.ensureDay(H.loadPlan()); };
@@ -40,8 +42,8 @@ p = mk({ farBy: "pages" }); ok(p.day.farPages.length === 5 && !p.day.farJuz, "by
 // ---- the order
 const mk2 = (o = {}) => { delete store["tasmee.hifz"]; H.setupPlan({ dir: 1, start: 21, perDay: 1, reps: 1, near: 2, far: 4, revReps: 3, before: 20, ...o }); return H.ensureDay(H.loadPlan()); };
 p = mk2(); const f = [...p.day.farPages];
-ok(H.revStyle(p, "far") === "page" && H.revNext(p, "far") === f[0], "nothing read: page by page, from the first");
-H.recordPass(p, f[0]); ok(H.revStyle(p, "far") === "page" && H.revNext(p, "far") === f[0], "one page once: still page by page, the same page");
+ok(H.revStyle(p, "far") === "round" && H.revNext(p, "far") === f[0], "nothing read: rounds (the default), from the first");
+H.recordPass(p, f[0]); ok(H.revStyle(p, "far") === "round" && H.revNext(p, "far") === f[1], "one page once: rounds, the next page");
 H.recordPass(p, f[1]); ok(H.revStyle(p, "far") === "round" && H.loadPlan().revSeen === "round", "then the next page once: rounds");
 ok(H.revNext(p, "far") === f[2] && H.revNext(p, "far", f[1]) === f[2], "continue from the third page");
 H.recordPass(p, f[2]); H.recordPass(p, f[3]); ok(H.revNext(p, "far") === f[0] && H.revStyle(p, "far") === "round", "a round done: the first page again, still rounds");

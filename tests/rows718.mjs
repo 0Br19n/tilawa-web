@@ -12,7 +12,7 @@ const open = async (plan, extra = {}) => {
     window.Worker = class extends W { constructor(...a) { super(...a); window.__w.push(this); } };
     window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
     if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
-    localStorage.clear(); localStorage.setItem("tasmee.page", "589"); localStorage.setItem("tasmee.settings", JSON.stringify({ showSummary: false, ...(plan.light ? { theme: "light" } : {}) })); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
+    localStorage.clear(); localStorage.setItem("tasmee.page", String(plan.page ?? 589)); localStorage.setItem("tasmee.settings", JSON.stringify({ showSummary: false, ...(plan.light ? { theme: "light" } : {}) })); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
     const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
     localStorage.setItem("tasmee.hifz", JSON.stringify({ ...plan.p, day: { key, ...plan.day } }));
   }, plan);
@@ -28,6 +28,19 @@ const day = { newPages: [10], reps: {}, nearDone: [], farPages: [1,2,3,4], farDo
 let p = await open({ p: base, day });
 ok(/الانشِ?قَ?اق/.test(await p.textContent("#w-surah")), "page 589 is named: " + (await p.textContent("#w-surah")));
 
+// as printed: 604 names its three surahs, 591 its two, and the bar does not run over the buttons beside it
+for (const [pg, n] of [[604, 3], [591, 2], [603, 3]]) {
+  const q = await open({ p: base, day, page: pg });
+  const r = await q.evaluate(() => { const e = document.getElementById("w-surah"), b = e.getBoundingClientRect(); const others = [...e.parentElement.children].filter((x) => x !== e && x.getBoundingClientRect().width > 0).map((x) => x.getBoundingClientRect()); return { t: e.textContent, clip: e.scrollWidth > e.clientWidth + 1, over: others.some((o) => o.left < b.right - 1 && o.right > b.left + 1 && o.top < b.bottom && o.bottom > b.top), l: Math.round(b.left), r: Math.round(b.right) }; });
+  r.h = await q.evaluate(() => Math.round(document.getElementById("w-surah").getBoundingClientRect().height));
+  ok(r.t.split(" و").length === n && !r.clip && !r.over && r.l >= 0 && r.r <= 390 && r.h < 40, `page ${pg}: ${r.t} (${r.l}–${r.r}, one line: ${r.h}px)`);
+  await q.setViewportSize({ width: 320, height: 640 }); await q.waitForTimeout(200); await q.evaluate(() => window.dispatchEvent(new Event("resize"))); await q.reload(); await q.waitForTimeout(2500);
+  const s = await q.evaluate(() => { const e = document.getElementById("w-surah"); return { clip: e.scrollWidth > e.clientWidth + 1, h: Math.round(e.getBoundingClientRect().height), fs: getComputedStyle(e).fontSize }; });
+  ok(!s.clip && s.h < 40, `and at 320px: one line, whole (${s.fs})`);
+  await q.setViewportSize({ width: 390, height: 844 }); await q.reload(); await q.waitForTimeout(2500);
+  if (pg === 604) await q.screenshot({ path: "/tmp/top604.png", clip: { x: 0, y: 0, width: 390, height: 120 } });
+  await q.close();
+}
 // ---- wide rows with − and +
 await sheet(p);
 await p.click('details[data-pbp="far"] > summary'); await p.waitForTimeout(300);
@@ -101,6 +114,11 @@ await q.recite(1); await q.waitForTimeout(1500);
 pl = await plan(q); ok(pl.day.rrep[1] === 1 && await q.pg() === 1, `page by page: page 1 once → stays on page ${await q.pg()}`);
 await q.close();
 q = await live("page", { 1: 3, 2: 1 }, [1]); ok(await q.pg() === 2, `page by page, counts 3,1,0: continues at page ${await q.pg()}`); await q.close();
+// automatic, nothing read yet: rounds
+q = await live("auto");
+await q.recite(1); await q.waitForTimeout(1500);
+pl = await plan(q); ok(pl.day.rrep[1] === 1 && await q.pg() === 2, `automatic, nothing seen yet: page 1 once → page ${await q.pg()} (rounds are the default)`);
+await q.close();
 // automatic: as read
 q = await live("auto", { 1: 1, 2: 1 }); ok(await q.pg() === 3, `automatic, counts 1,1,0 (a round begun): continues at page ${await q.pg()}`);
 await q.recite(3); await q.liveOn(); await q.waitForTimeout(5000);

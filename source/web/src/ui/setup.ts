@@ -1,5 +1,5 @@
 // إعداد ورد الحفظ: the setup steps of the memorization plan.
-import { arNum, pageOf, ayahId, surahs, surahFirstPage, surahOfPage, firstSurahOfPage, TOTAL_PAGES, surahName, surahAt, itemAt } from "../data";
+import { arNum, pageOf, ayahId, surahs, surahFirstPage, pageNames, firstSurahOfPage, TOTAL_PAGES, surahName, surahAt, itemAt } from "../data";
 import { loadPlan, DEFAULT_PLAN, pagesN, previewReview, firstFree, setupPlan, savePlan, type TestMode } from "../hifz";
 import { foldsOpen, hifzSheet, memPicker } from "./wird";
 import { openSheet, ICON, $, toast, S, ask } from "./common";
@@ -184,7 +184,7 @@ export function hifzSetup(edit = false) {
       const moved = !edit || st0 !== cur.start || o.dir !== cur.dir;
       $("skip-note").textContent = !st0 || !moved ? ""
         : !first ? "كل الصفحات في محفوظك: لم يبقَ جديد."
-        : first !== st0 ? `${o.startBy === "page" ? `صفحة ${arNum(st0)}` : "أول هذه السورة"} في محفوظك، فيبدأ الجديد من صفحة ${arNum(first)} (${surahName(surahOfPage(first))}). لا يأتيك من محفوظك جديد أبداً.`
+        : first !== st0 ? `${o.startBy === "page" ? `صفحة ${arNum(st0)}` : "أول هذه السورة"} في محفوظك، فيبدأ الجديد من صفحة ${arNum(first)} (${pageNames(first)}). لا يأتيك من محفوظك جديد أبداً.`
         : m.size ? `يبدأ الجديد من صفحة ${arNum(first)}، ويتجاوز محفوظك (${pagesN(m.size)}) أينما كان.` : "";
     }
     const sc = scPages();
@@ -194,7 +194,7 @@ export function hifzSetup(edit = false) {
     $("row-su").hidden = o.startBy !== "surah";
     $("row-pg").hidden = o.startBy !== "page";
     const pg = Number($<HTMLInputElement>("pg").value);
-    $("pg-su").textContent = pg >= 1 && pg <= TOTAL_PAGES ? surahName(surahOfPage(pg)) : "من ١ إلى ٦٠٤";
+    $("pg-su").textContent = pg >= 1 && pg <= TOTAL_PAGES ? pageNames(pg) : "من ١ إلى ٦٠٤";
     if (edit) return;
     // a new plan: one step shown, and on the last one what was chosen, in a line each
     body.querySelectorAll<HTMLElement>(".grp").forEach((g) => (g.hidden = Number(g.dataset.g) !== step));

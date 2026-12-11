@@ -741,11 +741,11 @@ const revPages = (p: Plan, role: "near" | "far") => [...(role === "near" ? nearP
 /**
  * How pages read several times are gone through: "page" = each page all its times, then the next; "round" = all the
  * pages once, then all again. As chosen in the plan, or seen in today's counts: two pages each read part of its times
- * is a round; a page read twice or more beside one not read at all is page by page. Nothing to tell from → as last seen.
+ * is a round; a page read twice or more beside one not read at all is page by page. Nothing to tell from → as last seen, and before anything was seen: rounds (the owner's choice).
  */
 export function revStyle(p: Plan, role: "near" | "far"): "page" | "round" {
   if (p.revOrder === "page" || p.revOrder === "round") return p.revOrder;
-  return seenStyle(p, role) ?? p.revSeen ?? "page";
+  return seenStyle(p, role) ?? p.revSeen ?? "round";
 }
 function seenStyle(p: Plan, role: "near" | "far"): "page" | "round" | null {
   const t = revTarget(p, role), c = revPages(p, role).map((x) => revCount(p, x));

@@ -40,7 +40,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   display: grid; grid-template-columns: 92px 1fr 92px; align-items: center; z-index: 5; background: var(--paper); }
 .tops { display: flex; } .tops:last-child { justify-content: flex-end; }
 .where { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
-.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; }
+.where { min-width: 0; max-width: 100%; }
+.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; }
 .where small { color: var(--soft); font-size: 12px; margin-top: 8px; display: flex; gap: 6px; justify-content: center; line-height: 1.2; }
 .where small i { font-style: normal; opacity: .6; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); }
