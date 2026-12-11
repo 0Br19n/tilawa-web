@@ -300,15 +300,15 @@ select.sel, input.sel { font: inherit; font-size: 14px; padding: 7px 10px; borde
 .nc-count output { min-width: 48px; text-align: center; font-size: 20px; font-weight: 600; color: var(--ink); }
 .nc-count output small { font-size: 12px; color: var(--soft); }
 .newcard.done .nc-count output { color: var(--live); }
-.pchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.pchip { display: flex; align-items: stretch; background: var(--tile); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
-.pc-go { flex: 1; min-width: 0; padding: 8px 10px; text-align: start; display: flex; flex-direction: column; }
-.pc-go b { font-size: 16px; } .pc-go small { color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc-tick { width: 34px; display: grid; place-items: center; color: var(--hair); border-inline-start: 1px solid var(--hair); }
-.pc-tick svg { width: 18px; height: 18px; stroke-width: 2.4; }
+/* the pages of الجوار and المراجعة one under another, each the width of the sheet: the page, its surah, and − n/t + */
+.pchips { display: flex; flex-direction: column; gap: 8px; }
+.pchip { display: flex; align-items: center; gap: 8px; background: var(--tile); border: 1px solid var(--hair); border-radius: 14px; padding-inline-end: 8px; }
+.pc-go { flex: 1; min-width: 0; padding: 10px 14px; text-align: start; display: flex; align-items: baseline; gap: 10px; }
+.pc-go b { font-size: 18px; min-width: 2.2em; } .pc-go small { color: var(--soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pchip .nc-count { flex: none; }
+.pchip .nc-count button:disabled { opacity: .3; }
 .pchip.done { border-color: color-mix(in srgb, var(--live) 45%, transparent); }
-.pchip.done .pc-tick { color: var(--live); background: color-mix(in srgb, var(--live) 12%, transparent); }
-.pchip.done .pc-go b { color: var(--live); }
+.pchip.done .pc-go b, .pchip.done .pc-n { color: var(--live); }
 input.time, button.time { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--hair); background: var(--tile); color: var(--ink); color-scheme: inherit; }
 
 /* خريطة الحفظ */
@@ -700,7 +700,6 @@ body.live:has(#cue:not([hidden])) #live-chip:not(.held) { display: none; }
 .set.exrow { margin-top: 8px; } .linkbtn.bump { display: inline-flex; gap: 6px; align-items: center; margin: 8px 0 2px; color: var(--gilt); font-size: 13.5px; }
 .linkbtn.bump svg { width: 16px; height: 16px; }
 body:has(#cue.big:not([hidden])) #bl-empty { display: none; }
-.pchip .pc-n { display: block; color: var(--gilt); font-size: 12px; margin-top: 2px; } .pchip.done .pc-n { color: var(--teal); }
 details.pbp { margin: 4px 0 10px; } details.pbp .pchips { margin-top: 8px; }
 .go3 { display: flex; gap: 8px; } .go3 .btn { flex: 1; min-width: 0; justify-content: center; padding-inline: 8px; } .go3 .btn:not(.primary) { color: var(--teal); }
 .go3-n { margin-top: 8px; }

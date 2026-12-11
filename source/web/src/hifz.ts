@@ -1,6 +1,6 @@
 // ورد الحفظ: الجديد (new pages repeated N times), الجوار (the last N memorized pages), المراجعة (a rotating window over older memorized pages).
 import { safeSet } from "./store";
-import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, layoutVersion, pageOf, pageSplit, surahFirstPage, surahs, surahAt } from "./data";
+import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, juzOf, layoutVersion, pageOf, pageRange, pageSplit, surahFirstPage, surahs, surahAt } from "./data";
 
 export interface Day {
   key: string;
@@ -13,6 +13,8 @@ export interface Day {
   nearDone: number[];
   farPages: number[];
   farDone: number[];
+  /** المراجعة بالأجزاء: the juz that are today's (kept for the day, whatever is read of them) */
+  farJuz?: number[];
   /** half-page plans: 1 / 2 = which half of newPages[0] is today's; 0 = the page could not be halved, the whole page */
   half?: 0 | 1 | 2;
   /** «لا جديد قبل المراجعة»: today's new pages, held back until the review owed from an earlier day is done */
@@ -42,7 +44,11 @@ export interface Plan {
   test?: Test;
   near: number; // الجوار: how many of the latest memorized pages (0 = off)
   far: number; // المراجعة: pages per day from the older memorized ones (0 = off)
-  farBy?: "pages" | "days"; // المراجعة by a number of pages a day, or by how many days a full pass over the memorized takes
+  farBy?: "pages" | "days" | "juz"; // المراجعة by a number of pages a day, by how many days a full pass over the memorized takes, or juz by juz
+  farJuz?: number; // "juz": how many juz a day (1 to 4), each with only what is memorized of it
+  juzDone?: Record<number, number>; // "juz": juz → the day (counted from 1970) it was last read whole in المراجعة
+  revOrder?: "auto" | "page" | "round"; // pages read several times: each page all its times then the next, or all the pages then again
+  revSeen?: "page" | "round"; // "auto": the way last seen in how the pages were read
   farDays?: number; // "days": go through all of the older memorized pages once every so many days
   memorized: number[]; // in the order they were memorized
   cursor: number; // the next page that will be given as new (0: nothing is left). Worked out, never the source of truth.
@@ -74,7 +80,11 @@ function clean(raw: Partial<Plan> & Record<string, unknown>, own = false): Plan 
   p.reps = int(p.reps, 0, 200, 20);
   p.near = int(p.near, 0, 60, 5);
   p.far = int(p.far, 0, 60, 10);
-  p.farBy = p.farBy === "days" ? "days" : "pages";
+  p.farBy = p.farBy === "days" || p.farBy === "juz" ? p.farBy : "pages";
+  p.farJuz = int(p.farJuz, 1, 4, 1);
+  p.revOrder = p.revOrder === "page" || p.revOrder === "round" ? p.revOrder : "auto";
+  if (p.revSeen !== "page" && p.revSeen !== "round") delete p.revSeen;
+  if (p.juzDone) { const jd: Record<number, number> = {}; if (typeof p.juzDone === "object" && !Array.isArray(p.juzDone)) for (const [k, v] of Object.entries(p.juzDone)) { const j = Number(k); if (Number.isInteger(j) && j >= 1 && j <= 30 && typeof v === "number" && isFinite(v)) jd[j] = v; } p.juzDone = jd; }
   p.farDays = int(p.farDays, 1, 365, 7);
   p.cursor = int(p.cursor, 0, TOTAL_PAGES, p.start);
   p.memorized = pages(p.memorized);
@@ -272,6 +282,7 @@ function farPool(p: Plan) {
 /** how many pages المراجعة gives a day: as set, or what it takes to go through them all in the chosen number of days
  *  (so it grows as more is memorized) */
 export function farCount(p: Plan): number {
+  if (p.farBy === "juz") return farWindow(p).length;
   if (p.farBy !== "days") return p.far;
   const n = farPool(p).length;
   return n ? Math.ceil(n / Math.max(1, p.farDays ?? 7)) : 0;
@@ -292,7 +303,41 @@ export function previewReview(o: { start: number; dir: 1 | -1; near: number; bef
   const mem = set.size, near = Math.min(Math.max(0, o.near), mem);
   return { mem, near, pool: mem - near };
 }
+/** the juz a page is of (by its first ayah) */
+export const juzOfPage = (pg: number) => juzOf(pageRange(pg)[0]);
+/**
+ * المراجعة بالأجزاء: today's juz, and what is memorized of them. The juz come in turn: the one read whole longest ago
+ * first (one left unfinished is not counted as read, so it comes again), and those never read in the order of
+ * memorizing (from the end of the mushaf back, or from its beginning). Today's juz stay today's.
+ */
+const dayNum = (t = Date.now()) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 864e5);
+/** (after any change in what was read of المراجعة) which of today's juz are read whole */
+function syncJuzDone(p: Plan) {
+  const d = p.day;
+  if (!d?.farJuz || p.farBy !== "juz") return;
+  const today = dayNum(), done = { ...(p.juzDone ?? {}) };
+  for (const j of d.farJuz) {
+    const pgs = d.farPages.filter((x) => juzOfPage(x) === j);
+    if (pgs.length && pgs.every((x) => d.farDone.includes(x))) done[j] = today;
+    else if (done[j] === today) delete done[j];
+  }
+  p.juzDone = done;
+}
+function juzWindow(p: Plan): number[] {
+  const pool = farPool(p), done = p.juzDone ?? {};
+  const by = new Map<number, number[]>();
+  for (const pg of pool) { const j = juzOfPage(pg); by.set(j, [...(by.get(j) ?? []), pg]); }
+  const n = Math.max(1, Math.min(4, p.farJuz ?? 1));
+  const age = (j: number) => done[j] ?? 0;
+  const keep = (p.day?.farJuz ?? []).filter((j) => by.has(j)).slice(0, n);
+  const rest = [...by.keys()].filter((j) => !keep.includes(j)).sort((a, b) => age(a) - age(b) || (p.dir === -1 ? b - a : a - b));
+  const juz = [...keep, ...rest.slice(0, n - keep.length)];
+  if (p.day) p.day.farJuz = juz;
+  return juz.flatMap((j) => by.get(j)!).sort((a, b) => a - b);
+}
 function farWindow(p: Plan): number[] {
+  if (p.farBy === "juz") return juzWindow(p);
+  if (p.day?.farJuz) delete p.day.farJuz;
   const count = farCount(p);
   if (!count) return [];
   const pool = farPool(p);
@@ -414,8 +459,8 @@ function halfDay(p: Plan, key: string, prev: Day | null): Plan {
 export const halfName = (h?: number) => (h === 1 ? "النصف الأول" : h === 2 ? "النصف الثاني" : "");
 
 /** Start (or restart) a plan; `before` pages just before the start count as already memorized. */
-export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startSurah?: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy?: "pages" | "days"; farDays?: number; before: number; extra?: number[]; gate?: boolean; revReps?: number; nearReps?: number; method?: "page" | "link"; talqin?: boolean; partReps?: number; joinReps?: number; test?: Partial<Test>; fresh?: boolean; strict?: boolean }, keep?: Plan): Plan {
-  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", startSurah: o.startSurah, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far, farBy: o.farBy ?? "pages", farDays: o.farDays ?? 7 };
+export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startSurah?: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy?: "pages" | "days" | "juz"; farDays?: number; farJuz?: number; revOrder?: "auto" | "page" | "round"; before: number; extra?: number[]; gate?: boolean; revReps?: number; nearReps?: number; method?: "page" | "link"; talqin?: boolean; partReps?: number; joinReps?: number; test?: Partial<Test>; fresh?: boolean; strict?: boolean }, keep?: Plan): Plan {
+  const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", startSurah: o.startSurah, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far, farBy: o.farBy ?? "pages", farDays: o.farDays ?? 7, farJuz: o.farJuz ?? keep?.farJuz ?? 1, revOrder: o.revOrder ?? keep?.revOrder ?? "auto" };
   p.gate = o.gate ?? keep?.gate ?? false;
   p.strict = o.strict ?? keep?.strict ?? false;
   p.revReps = Math.max(1, Math.min(20, Math.round(o.revReps ?? keep?.revReps ?? 1)));
@@ -631,6 +676,7 @@ export function unbumpReview(p: Plan, role: "near" | "far") {
     if (role === "near") d.nearDone = d.nearDone.filter((x) => x !== pg); else { d.farDone = d.farDone.filter((x) => x !== pg); if (n === 1) delete p.lastRev[pg]; }
     if (d.tested) d.tested = d.tested.filter((x) => x !== pg);
   }
+  syncJuzDone(p);
   savePlan(p);
 }
 /** one more reading of every page of الجوار or المراجعة that is not done (ticked by hand, a whole round at once).
@@ -641,9 +687,21 @@ export function bumpReview(p: Plan, role: "near" | "far"): boolean {
   let released = false;
   for (const pg of role === "near" ? nearPages(p) : [...d.farPages]) {
     if ((role === "near" ? d.nearDone : d.farDone).includes(pg)) continue;
-    if (recordPass(p, pg).released) released = true;
+    if (recordPass(p, pg, false).released) released = true;
   }
   return released;
+}
+/** one reading less of one page of الجوار or المراجعة (counted by mistake, or to read it once more) */
+export function unpassPage(p: Plan, role: "near" | "far", page: number) {
+  const d = p.day;
+  if (!d || !(role === "near" ? nearPages(p) : d.farPages).includes(page)) return;
+  const n = revCount(p, page), list = role === "near" ? d.nearDone : d.farDone, i = list.indexOf(page);
+  if (!n) return;
+  if (i >= 0) { list.splice(i, 1); if (role === "far") delete p.lastRev[page]; if (d.tested) d.tested = d.tested.filter((x) => x !== page); }
+  d.rrep = { ...(d.rrep ?? {}) };
+  if (n > 1) d.rrep[page] = n - 1; else delete d.rrep[page];
+  syncJuzDone(p);
+  savePlan(p);
 }
 /** recited from memory and passed. Returns whether new pages were released by it. */
 export function markTested(p: Plan, page: number): boolean {
@@ -678,7 +736,35 @@ export function roleOf(p: Plan, page: number): PageRole {
 }
 
 /** A full pass over `page` was recited. Returns what happened, for the reciter's feedback. */
-export function recordPass(p: Plan, page: number): { role: PageRole; reps?: number; done?: boolean; released?: boolean } {
+/** the pages of الجوار or المراجعة in the mushaf's order */
+const revPages = (p: Plan, role: "near" | "far") => [...(role === "near" ? nearPages(p) : p.day?.farPages ?? [])].sort((x, y) => x - y);
+/**
+ * How pages read several times are gone through: "page" = each page all its times, then the next; "round" = all the
+ * pages once, then all again. As chosen in the plan, or seen in today's counts: two pages each read part of its times
+ * is a round; a page read twice or more beside one not read at all is page by page. Nothing to tell from → as last seen.
+ */
+export function revStyle(p: Plan, role: "near" | "far"): "page" | "round" {
+  if (p.revOrder === "page" || p.revOrder === "round") return p.revOrder;
+  return seenStyle(p, role) ?? p.revSeen ?? "page";
+}
+function seenStyle(p: Plan, role: "near" | "far"): "page" | "round" | null {
+  const t = revTarget(p, role), c = revPages(p, role).map((x) => revCount(p, x));
+  if (t < 2 || c.length < 2) return null;
+  if (c.filter((n) => n > 0 && n < t).length >= 2) return "round";
+  if (c.some((n) => n >= 2) && c.some((n) => n === 0)) return "page";
+  return null;
+}
+/** The page to read next of الجوار or المراجعة: where the reading stopped, by the way it is gone through. */
+export function revNext(p: Plan, role: "near" | "far", after?: number): number | undefined {
+  const d = p.day;
+  if (!d) return undefined;
+  const left = revPages(p, role).filter((x) => !(role === "near" ? d.nearDone : d.farDone).includes(x));
+  if (!left.length) return undefined;
+  if (after !== undefined) return left.find((x) => x > after) ?? left[0];
+  if (revStyle(p, role) === "round") { const least = Math.min(...left.map((x) => revCount(p, x))); return left.find((x) => revCount(p, x) === least); }
+  return left.find((x) => revCount(p, x) > 0) ?? left[0];
+}
+export function recordPass(p: Plan, page: number, learn = true): { role: PageRole; reps?: number; done?: boolean; released?: boolean } {
   ensureDay(p);
   const role = roleOf(p, page);
   if (!role || !p.day) return { role: null };
@@ -693,8 +779,11 @@ export function recordPass(p: Plan, page: number): { role: PageRole; reps?: numb
   const t = revTarget(p, role);
   const n = (p.day.rrep?.[page] ?? 0) + 1;
   p.day.rrep = { ...(p.day.rrep ?? {}), [page]: n };
-  if (n < t) { savePlan(p); return { role, reps: n, done: false }; }
+  const learnt = () => { const s = learn ? seenStyle(p, role) : null; if (s) p.revSeen = s; };
+  if (n < t) { learnt(); savePlan(p); return { role, reps: n, done: false }; }
   list.push(page);
+  learnt();
+  syncJuzDone(p);
   markReviewed(p, page);
   savePlan(p);
   return { role, reps: n, done: true, released: releaseHeld(p) };

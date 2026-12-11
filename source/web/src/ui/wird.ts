@@ -1,6 +1,6 @@
 // ورد الحفظ: starting it, its sheet, and choosing what is already memorized.
 import { hifzSetup, mapView } from "./lazy";
-import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld } from "../hifz";
+import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
 import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
 import { mushaf } from "./app";
@@ -20,8 +20,7 @@ export function startWird(only?: "new" | "near" | "far") {
   if (only) {
     // one part of the wird: its reading, then what it recites from memory
     const d = plan.day;
-    const asc = (a: number[]) => [...a].sort((x, y) => x - y); // (in the mushaf's order: the pages follow one another)
-    const pg = only === "new" ? d.newPages.find((p) => (d.reps[p] ?? 0) < t) : only === "near" ? asc(nearPages(plan)).find((p) => !d.nearDone.includes(p)) : asc(d.farPages).find((p) => !d.farDone.includes(p));
+    const pg = only === "new" ? d.newPages.find((p) => (d.reps[p] ?? 0) < t) : revNext(plan, only);
     if (pg === undefined) {
       const tp = only === "new" ? d.newPages.find((p) => needTest(plan, p)) : tasmeeOf(plan, only).left.find((p) => needTest(plan, p));
       if (tp !== undefined) return tasmeePage(tp);
@@ -32,8 +31,7 @@ export function startWird(only?: "new" | "near" | "far") {
   }
   // the reading first (new, الجوار, المراجعة), then what is recited from memory: التسميع and the quizzes
   const next = plan.day.newPages.find((p) => (plan.day!.reps[p] ?? 0) < t)
-    ?? nearPages(plan).find((p) => !plan.day!.nearDone.includes(p))
-    ?? plan.day.farPages.find((p) => !plan.day!.farDone.includes(p));
+    ?? revNext(plan, "near") ?? revNext(plan, "far");
   if (!next) { const ex = nextExam(plan); if (ex) return ex(); }
   if (!next) return toast("أتممت ورد اليوم، بارك الله فيك ✓");
   readWird(plan, next);
@@ -61,7 +59,8 @@ export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
 }
 /** where a sheet was scrolled to, when it is drawn again after a tap in it (0 when it is opened afresh) */
 export const sheetAt = (title: string) => ($("sheet-title").textContent === title && !$("sheet").hidden ? $("sheet-body").scrollTop : 0);
-export const pbpOpen = new Set<string>(); // which of الجوار / المراجعة is opened page by page
+/** which of الجوار / المراجعة is opened page by page (kept: who counts page by page finds it open) */
+export const pbpOpen = new Set<string>((() => { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.pbp") ?? "[]"); return Array.isArray(v) ? v.filter((x) => x === "near" || x === "far") : []; } catch { return []; } })());
 /** the plan put back as it was before a tap made by mistake */
 export function undoPlan(before: string) {
   localStorage.setItem("tasmee.hifz", before);
@@ -79,12 +78,11 @@ export function hifzSheet() {
   const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
   const near = nearPages(plan);
   const chip = (p: number, done: boolean, kind: "near" | "far", rt = revTarget(plan, kind)) =>
-    `<div class="pchip ${done ? "done" : ""}"><button class="pc-go" data-page="${p}"><b>${arNum(p)}</b><small>${pageLabel(p)}</small><small class="pc-n">${arNum(revCount(plan, p))} من ${arNum(rt)}</small></button><button class="pc-tick" data-tick="${kind}:${p}" aria-label="${done ? "إلغاء الإنجاز" : "قرأتها مرة"}">${ICON.check}</button></div>`;
+    `<div class="pchip ${done ? "done" : ""}"><button class="pc-go" data-page="${p}"><b>${arNum(p)}</b><small>${pageLabel(p)}</small></button><div class="nc-count"><button data-untick="${kind}:${p}" aria-label="أنقص قراءة لصفحة ${arNum(p)}" ${revCount(plan, p) ? "" : "disabled"}>−</button><output class="pc-n">${arNum(revCount(plan, p))}<small>/${arNum(rt)}</small></output><button data-tick="${kind}:${p}" aria-label="قرأت صفحة ${arNum(p)} مرة" ${done ? "disabled" : ""}>+</button></div></div>`;
   // الجوار and المراجعة: each one card, read whole and counted by rounds like the new page; page by page only on request
   const revCard = (role: "near" | "far", pgs: number[]) => {
     const rt = revTarget(plan, role), n = roundsRead(plan, role), done = readDone(plan, role);
-    const asc = [...pgs].sort((x, y) => x - y);
-    const nx = asc.find((x) => !(role === "near" ? d.nearDone : d.farDone).includes(x)) ?? itemAt(asc, 0);
+    const nx = revNext(plan, role) ?? Math.min(...pgs);
     const some = pgs.filter((x) => revCount(plan, x) > n).length;
     return `<div class="newcard ${done ? "done" : ""}"><button class="nc-main" data-page="${nx}"><span class="nc-pg">${memRanges(pgs)}</span><span class="qtxt">${pageFirstWords(nx)}…</span><small>${pagesN(pgs.length)}${some && !done ? ` · ${arNum(some)} منها قُرئت في هذه الدورة` : ""}</small>${done ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
         <div class="nc-count"><button data-round="-1:${role}" aria-label="أنقص دورة">−</button><output>${arNum(n)}<small>/${arNum(rt)}</small></output><button data-round="1:${role}" aria-label="قرأتها كلها مرة">+</button></div></div>
@@ -144,7 +142,7 @@ export function hifzSheet() {
   document.getElementById("hz-today")?.addEventListener("click", () => { openToday(ensureDay(loadPlan())); syncSeg(); syncReminder(); hifzSheet(); });
   body.querySelectorAll<HTMLElement>("[data-quiz]").forEach((b) => (b.onclick = () => revQuiz(b.dataset.quiz as "near" | "far")));
   body.querySelectorAll<HTMLElement>("[data-tasmee]").forEach((b) => (b.onclick = () => tasmeePage(Number(b.dataset.tasmee))));
-  body.querySelectorAll<HTMLDetailsElement>("[data-pbp]").forEach((el) => (el.ontoggle = () => { if (el.open) pbpOpen.add(el.dataset.pbp!); else pbpOpen.delete(el.dataset.pbp!); }));
+  body.querySelectorAll<HTMLDetailsElement>("[data-pbp]").forEach((el) => (el.ontoggle = () => { if (el.open) pbpOpen.add(el.dataset.pbp!); else pbpOpen.delete(el.dataset.pbp!); try { localStorage.setItem("tasmee.pbp", JSON.stringify([...pbpOpen])); } catch { /* full */ } }));
   body.querySelectorAll<HTMLElement>("[data-round]").forEach((b) => (b.onclick = () => {
     const [dv, role] = b.dataset.round!.split(":") as [string, "near" | "far"];
     const pl = ensureDay(loadPlan());
@@ -169,18 +167,18 @@ export function hifzSheet() {
     const [kind, pgs] = b.dataset.tick!.split(":");
     const pg = Number(pgs);
     const pl = ensureDay(loadPlan());
-    const before = JSON.stringify(pl);
     const list = kind === "near" ? pl.day!.nearDone : pl.day!.farDone;
     const i = list.indexOf(pg);
     if (!(kind === "near" ? nearPages(pl) : pl.day!.farPages).includes(pg)) return hifzSheet(); // (the day turned while the sheet was open)
-    // (un-ticked: it was not reviewed after all, so it does not wait a whole round for its next turn)
-    // a tap counts one reading of the page (until its times are done); a tap on a finished page takes it back
-    let rel = false;
-    if (i >= 0) { list.splice(i, 1); if (pl.day!.rrep) delete pl.day!.rrep[pg]; if (kind === "far") delete pl.lastRev[pg]; if (pl.day!.tested) pl.day!.tested = pl.day!.tested.filter((x) => x !== pg); savePlan(pl); }
-    else rel = !!recordPass(pl, pg).released;
+    if (i >= 0) return; // (its times are done: − takes one back)
+    const rel = !!recordPass(pl, pg).released;
     if (rel || releaseHeld(pl)) toast(`أتممت المراجعة ✓ ظهر جديد اليوم`, "", 3000);
-    // (a tap by mistake is taken back)
-    undoToast(i >= 0 ? `أُلغي إنجاز صفحة ${arNum(pg)}` : `حُسبت قراءة لصفحة ${arNum(pg)}`, () => undoPlan(before), 5000);
+    // (a tap by mistake is taken back with the − beside it)
+    syncSeg(); syncReminder(); hifzSheet();
+  }));
+  body.querySelectorAll<HTMLElement>("[data-untick]").forEach((b) => (b.onclick = () => {
+    const [kind, pgs] = b.dataset.untick!.split(":") as [("near" | "far"), string];
+    unpassPage(ensureDay(loadPlan()), kind, Number(pgs));
     syncSeg(); syncReminder(); hifzSheet();
   }));
 }

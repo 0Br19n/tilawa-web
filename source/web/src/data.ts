@@ -117,8 +117,25 @@ export function pageSplit(p: number): { id: number; w: number } | null {
   }
   return best;
 }
+/** the surah the page begins in */
+export const firstSurahOfPage = (p: number) => ayahAt(pageRange(p)[0]).s;
+const headMemo = new Map<number, { s: number; a: number }>();
+/** The page's surah as printed mushafs name it at the top: the one most of the page's words belong to (the first of
+ *  them when equal), and the first ayah of it on the page. */
+export function pageHead(p: number): { s: number; a: number } {
+  let h = headMemo.get(p);
+  if (h) return h;
+  const [from, to] = pageRange(p);
+  const n = new Map<number, number>(), first = new Map<number, number>();
+  for (let id = from; id <= to; id++) { const a = ayahAt(id); n.set(a.s, (n.get(a.s) ?? 0) + a.w.length); if (!first.has(a.s)) first.set(a.s, a.a); }
+  let s = ayahAt(from).s;
+  for (const [k, v] of n) if (v > n.get(s)!) s = k;
+  h = { s, a: first.get(s)! };
+  headMemo.set(p, h);
+  return h;
+}
 export function surahOfPage(p: number) {
-  return ayahAt(pageRange(p)[0]).s;
+  return pageHead(p).s;
 }
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";

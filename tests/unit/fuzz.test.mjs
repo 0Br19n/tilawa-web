@@ -50,7 +50,7 @@ for (let run = 0; run < 60; run++) {
   seed = 1000 + run; reset(); now = new Date(2026, 0, 1, 10).getTime();
   const pre = randomMem(), dir = rnd() < 0.5 ? 1 : -1, start = ri(1, 604), perDay = pick([0.5, 1, 2, 3, 7, 20]);
   const p0 = H.loadPlan(); H.setMemorized(p0, pre, true); H.savePlan(p0);
-  let p = H.setupPlan({ dir, start, perDay, reps: pick([0, 1, 3]), near: pick([0, 3, 5]), far: pick([0, 4, 10]), farBy: pick(["pages", "days"]), farDays: 7, before: 0, gate: rnd() < 0.5, test: { new: rnd() < 0.5, near: pick(["off", "quiz"]), far: pick(["off", "quiz"]) }, method: "page" });
+  let p = H.setupPlan({ dir, start, perDay, reps: pick([0, 1, 3]), near: pick([0, 3, 5]), far: pick([0, 4, 10]), farBy: pick(["pages", "days", "juz"]), farJuz: pick([1, 2, 4]), revOrder: pick(["auto", "page", "round"]), farDays: 7, before: 0, gate: rnd() < 0.5, test: { new: rnd() < 0.5, near: pick(["off", "quiz"]), far: pick(["off", "quiz"]) }, method: "page" });
   const tag = `A${run}(dir ${dir}, start ${start}, ${perDay}/day, pre ${pre.length})`;
   check(p, tag + " d0", null);
   const preSet = new Set(pre), given = [];
@@ -77,7 +77,7 @@ const f0 = fails;
 for (let run = 0; run < 150; run++) {
   seed = 5000 + run; reset(); now = new Date(2026, 0, 1, 10).getTime();
   const p0 = H.loadPlan(); H.setMemorized(p0, randomMem(), true); H.savePlan(p0);
-  const opt = () => ({ dir: rnd() < 0.5 ? 1 : -1, start: ri(1, 604), perDay: pick([0.5, 1, 1, 2, 3, 5]), reps: pick([0, 1, 2, 5]), near: pick([0, 2, 5, 10]), far: pick([0, 3, 10]), farBy: pick(["pages", "days"]), farDays: pick([3, 7, 30]), before: 0, gate: rnd() < 0.5, strict: rnd() < 0.3, test: { new: rnd() < 0.4, near: pick(["off", "tasmee", "quiz"]), far: pick(["off", "off", "quiz"]), maxNear: 1, maxFar: 2, qn: 2, qlen: 2 }, revReps: pick([1, 1, 3]), nearReps: pick([1, 2]), method: "page" });
+  const opt = () => ({ dir: rnd() < 0.5 ? 1 : -1, start: ri(1, 604), perDay: pick([0.5, 1, 1, 2, 3, 5]), reps: pick([0, 1, 2, 5]), near: pick([0, 2, 5, 10]), far: pick([0, 3, 10]), farBy: pick(["pages", "days", "juz"]), farJuz: pick([1, 2, 4]), revOrder: pick(["auto", "page", "round"]), farDays: pick([3, 7, 30]), before: 0, gate: rnd() < 0.5, strict: rnd() < 0.3, test: { new: rnd() < 0.4, near: pick(["off", "tasmee", "quiz"]), far: pick(["off", "off", "quiz"]), maxNear: 1, maxFar: 2, qn: 2, qlen: 2 }, revReps: pick([1, 1, 3]), nearReps: pick([1, 2]), method: "page" });
   let o = opt();
   let p = H.setupPlan(o);
   check(p, `B${run} d0`, null);
@@ -92,7 +92,7 @@ for (let run = 0; run < 150; run++) {
     } else if (r < 0.18) { // pages taken out
       p = H.loadPlan(); const m = p.memorized; if (m.length) { const a = pick(m); H.setMemorized(p, span(a, Math.min(604, a + ri(0, 8))), false); H.savePlan(p); check(H.loadPlan(), tag + " after removing", undefined); }
     } else if (r < 0.26) { // the plan's amounts changed
-      const n = opt(); o = { ...o, perDay: n.perDay, reps: n.reps, near: n.near, far: n.far, farBy: n.farBy, farDays: n.farDays, gate: n.gate, strict: n.strict, test: n.test, revReps: n.revReps, nearReps: n.nearReps };
+      const n = opt(); o = { ...o, perDay: n.perDay, reps: n.reps, near: n.near, far: n.far, farBy: n.farBy, farJuz: n.farJuz, revOrder: n.revOrder, farDays: n.farDays, gate: n.gate, strict: n.strict, test: n.test, revReps: n.revReps, nearReps: n.nearReps };
       const extra = rnd() < 0.4 ? (() => { const cur = H.loadPlan(); const a0 = rnd() < 0.4 && cur.day.newPages.length ? cur.day.newPages[0] : ri(1, 604); return span(a0, Math.min(604, a0 + ri(0, 6))); })() : undefined;
       p = H.setupPlan({ ...o, extra }, H.loadPlan()); check(p, tag + " after settings", undefined); prev = undefined;
       if (extra) for (const pg of extra) if (!p.memorized.includes(pg)) bad(`${tag}: page ${pg} added in the plan's settings is not memorized`);
