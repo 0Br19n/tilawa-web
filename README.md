@@ -1,19 +1,22 @@
-# تلاوة — Tilawa (Android)
+# تلاوة — Tilawa Hifz
+
+> تطبيق مستقل مبني على محرك Tilawa، وليس تابعاً لصاحبه ولا نسخة رسمية منه.
+> An independent app built on the Tilawa engine. It is not part of the Tilawa project, nor affiliated with or endorsed by its author.
 
 تطبيق أندرويد لتسميع القرآن الكريم وحفظه، مبني على محرك **[Tilawa](https://github.com/yazinsai/tilawa)** للأستاذ yazinsai. التطبيق يتابع القارئ كلمة كلمة ويكشف أخطاء الحفظ بدون إنترنت، والمحرك والنماذج كلها من مشروع Tilawa الأصلي.
 
-An Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.1 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
+**Tilawa Hifz** is an Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.4 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 7.0** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.21** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
 | ![](shots/live.webp) | ![](shots/result.webp) | ![](shots/madina.webp) | ![](shots/full.webp) |
 | Reciting with the page hidden | Result of a take | Madina mushaf | Full page on a tap |
 | ![](shots/awrad.webp) | ![](shots/hifz.webp) | ![](shots/plan.webp) | ![](shots/khatm.webp) |
-| الأوراد (daily plans) | Today's memorization wird | New plan in four steps | Khatm wird |
+| الأوراد (daily plans) | Today's memorization wird | New plan in five steps | Khatm wird |
 | ![](shots/map.webp) | ![](shots/quiz.webp) | ![](shots/reminders.webp) | ![](shots/tajweed.webp) |
 | Memorization map | Quiz without the mushaf | Reminders | Tajweed mushaf |
 
@@ -34,6 +37,10 @@ An Android Quran recitation and memorization app built on **[Tilawa](https://git
 
 ## Changes
 
+- **7.21** — review by juz (an advanced option: one to four juz a day in turn, only what is memorized of each); pages read several times are gone through the reciter's own way (rounds over all the pages, or each page all its times), detected from how he reads, with an advanced override; the pages of الجوار and المراجعة as full-width rows with − and +; each page is named as at the top of the printed mushaf of Madinah (checked against its 51 pages that hold more than one surah); a passed quiz can be retaken as a trial without touching the result; a wird's reading stays inside the wird, and a similar ayah on another page is marked as a mistake instead of being followed; hiding the page is one smooth cross-fade; a quiz's question stays when a message appears; a missing shadda is now part of «التجويد».
+- **7.15** — a long press on text anywhere in the app no longer selects it and opens the system's copy/translate menu (typing boxes keep it).
+- **7.14** — Tilawa 2.4.0 (changed word endings such as مؤمنون/مؤمنين are caught; a much quieter pronunciation mode); mistakes in harakat, shadda and makharij are always checked with the memorization mistakes, and «التجويد» adds the rules of tajweed, now with the obligatory madd; a button opposite «افتح عليّ» switches between hidden ayahs and no mushaf while reciting; going back to repeat a phrase and reading on is no longer taken for a forgotten ayah (a phrase like one in an earlier ayah could be heard there for a moment); a «ترك الشدّة» note on a word with no shadda is dropped; a line's last word is no longer cut at the page's edge.
+- **7.10** — Tilawa 2.3.0 with the v3 models (more precise mistake detection and word timing, engine start about 9× faster by the engine's own measurements; its telemetry is turned off); «التجويد» in the bottom bar: an experimental check of makharij, harakat, shadda, ghunna, qalqalah and tafkheem (the natural madd is left out until the engine's thresholds are calibrated); past mistakes on the pages are hidden by default, with a switch in «أخطائي»; the app's start file is about a quarter of its size and rarely opened screens load on first use; `main.ts` split into `src/ui/`, `noUncheckedIndexedAccess` and `noImplicitReturns` on; a damaged mistake record no longer keeps the history, mistakes and map screens from opening; widget «أتممت» counts reading only; pickers and the time picker in the app's own look; the memorization wird sheet rebuilt and the plan wizard in five steps; Arabic or English numerals.
 - **7.0** — home-screen widget rebuilt (one self-fitting layout, start/«أتممت» actions, theming); tests no longer name the surah or the end and hide the mushaf, and resume where they were left; consolidation wird; one-tap finish of a wird with confirmation and undo; khatma by days (30/60); link method reads a new part 5 times by default; a colour key for the tajweed mushaf and night colours for it; first-run cards rewritten; the APK is about 30 MB instead of 84 (the Madina mushaf fonts and the full listener model are downloaded in the app on demand; in the app the models are read from app files instead of being copied into Cache Storage); many fixes from a full review.
 - **6.27** — Tilawa 2.1.0 (about half the CPU by the engine's own measurements, fewer false jumps, `withdrawn` words and `due` omissions handled); redesigned الأوراد hub and a four-step plan wizard; review by days or by pages with the other figure computed; multiple reminders; weighted quiz; pages and today's mistakes in the result sheet; bars hidden on a tap, long press for the ayah sheet, landscape layout for the printed mushafs, first-run cards; a wrong first guess on the open page is taken back when the first lock is elsewhere; fixes in backup restore, reminders and the review count.
 - **6.18** — smoother follow after a stop (continues from the stopped word), 1–3 left-out words flagged without stopping, «تابع من هنا», a follow-anywhere setting, khatm wird, quiz, editable map, reminder for both wirds, update notice; a full audit: offline web app survives updates, plan fixes (half pages, changing the start, review ticks kept), engine worker recovers after a crash, light model by default on phones (as the engine recommends), download list, search and memory fixes, dead code removed.
@@ -45,7 +52,7 @@ Notes from real use of this app are sent upstream: [#55](https://github.com/yazi
 
 ## Source
 
-- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v2/`) are a mirror of tilawa.dev/v2 (the Tilawa v2 models, unchanged in 2.1) and are not committed here; the build at the repo root includes them.
+- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v3/`) are a mirror of tilawa.dev/v3 (the Tilawa v3 models) and are not committed here; the build at the repo root includes them.
 - `source/android/` — a minimal WebView shell (no Gradle: aapt2 → javac → d8 → apksigner, see `build.sh`; set `KS_PASS` and your own keystore).
 - The repository root is the website served by GitHub Pages; `app/` is the built web version. The Android APK is on the `downloads` branch.
 
