@@ -1,8 +1,11 @@
-# تلاوة — Tilawa (Android)
+# تلاوة — Tilawa Hifz
+
+> تطبيق مستقل مبني على محرك Tilawa، وليس تابعاً لصاحبه ولا نسخة رسمية منه.
+> An independent app built on the Tilawa engine. It is not part of the Tilawa project, nor affiliated with or endorsed by its author.
 
 تطبيق أندرويد لتسميع القرآن الكريم وحفظه، مبني على محرك **[Tilawa](https://github.com/yazinsai/tilawa)** للأستاذ yazinsai. التطبيق يتابع القارئ كلمة كلمة ويكشف أخطاء الحفظ بدون إنترنت، والمحرك والنماذج كلها من مشروع Tilawa الأصلي.
 
-An Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.4 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
+**Tilawa Hifz** is an Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.4 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
