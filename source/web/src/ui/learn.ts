@@ -1,6 +1,6 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -181,6 +181,10 @@ export function onChecker(e: CheckerEvent) {
     if (lastPos && (S.held || run >= SETTLED) && (ord(at) > ord(lastPos) + 6 || halfOf(at) < halfOf(back(lastPos, 2)) - 1)) { ignored.add(e.id); return; }
   }
   const k = wkey(l.surah, l.ayah, l.word);
+  // (a quiz: only its question is judged; what the engine thinks of another place is not the reciter's)
+  if (S.exam && !S.goingOn && (e.state === "suspected" || e.state === "confirmed") && !(S.exam.parts[S.exam.i]?.keys.includes(k) ?? true)) { ignored.add(e.id); return; }
+  // a mistake the reciter removed in this take stays removed, whatever the engine says of that word afterwards
+  if ((e.state === "suspected" || e.state === "confirmed") && dismissed.has(k)) { ignored.add(e.id); return; }
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }

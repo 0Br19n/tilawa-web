@@ -22,7 +22,7 @@ const hub = async (p, f) => { await p.evaluate(() => document.getElementById("sh
 const step = async (l, f) => { try { await f(); } catch (e) { console.log("SKIP", l, String(e.message).split("\n")[0].slice(0, 120)); } };
 let p = await open("dark", {});
 await snap(p, "main");
-await step("veil", async () => { await p.click("#veil"); await p.waitForTimeout(2800); await snap(p, "veil"); await p.click('#veil-seg [data-v="blind"]'); await p.waitForTimeout(3200); await snap(p, "blind"); await p.click("#veil"); await p.waitForTimeout(400); console.log("veil off:", await p.evaluate(() => [document.body.classList.contains("veiled"), document.body.classList.contains("blind")])); });
+await step("veil", async () => { await p.click("#veil"); await p.waitForTimeout(2800); await snap(p, "veil"); await p.click('#vmode'); await p.waitForTimeout(3200); await snap(p, "blind"); await p.click("#veil"); await p.waitForTimeout(400); console.log("veil off:", await p.evaluate(() => [document.body.classList.contains("veiled"), document.body.classList.contains("blind")])); });
 await step("bm", async () => { await p.click("#bm-list"); await snap(p, "bookmarks"); });
 await step("hub", async () => { await hub(p); await snap(p, "hub"); });
 await step("thabit", async () => { await hub(p, "thabit"); await snap(p, "thabit"); });

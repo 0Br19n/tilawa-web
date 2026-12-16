@@ -40,14 +40,24 @@ async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequ
   return new Promise((res, rej) => { const q = f(d.transaction(STORE, mode).objectStore(STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 }
 /** kept under the take's start time; only the last KEEP recordings stay */
-export async function saveRec(start: number, blob: Blob) {
+/** where each ayah is in a recording: ayah id → [from, to] in ms of the take's audio */
+export type RecTimes = Record<number, [number, number]>;
+type Kept = Blob | { blob: Blob; times?: RecTimes };
+export async function saveRec(start: number, blob: Blob, times?: RecTimes) {
   try {
-    await tx("readwrite", (s) => s.put(blob, start));
+    await tx("readwrite", (s) => s.put(times && Object.keys(times).length ? { blob, times } : blob, start));
     const keys = (await tx("readonly", (s) => s.getAllKeys())) as number[];
     for (const k of keys.sort((a, b) => a - b).slice(0, Math.max(0, keys.length - KEEP))) await tx("readwrite", (s) => s.delete(k));
   } catch { /* no room, or no IndexedDB: the take is kept without its recording */ }
 }
-export const getRec = (start: number) => tx<Blob | undefined>("readonly", (s) => s.get(start)).catch(() => undefined);
+const keptOf = (start: number) => tx<Kept | undefined>("readonly", (s) => s.get(start)).catch(() => undefined);
+export const getRec = async (start: number) => { const v = await keptOf(start); return v instanceof Blob || !v ? v : v.blob; };
+/** a recording with where its ayahs are (older recordings have no times) */
+export async function getRecWithTimes(start: number): Promise<{ blob: Blob; times: RecTimes } | undefined> {
+  const v = await keptOf(start);
+  if (!v) return undefined;
+  return v instanceof Blob ? { blob: v, times: {} } : { blob: v.blob, times: v.times ?? {} };
+}
 export const delRec = (start: number) => tx("readwrite", (s) => s.delete(start)).catch(() => {});
 export async function recKeys(): Promise<Set<number>> {
   try { return new Set((await tx("readonly", (s) => s.getAllKeys())) as number[]); } catch { return new Set(); }

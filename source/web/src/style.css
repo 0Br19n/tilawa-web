@@ -41,7 +41,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .tops { display: flex; } .tops:last-child { justify-content: flex-end; }
 .where { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
 .where { min-width: 0; max-width: 100%; }
-.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; }
+/* (one line, cut only sideways: the marks above the letters, the damma of نُوح say, are never cut) */
+.where > span { font: 23px/1.25 Quran; color: var(--gilt); display: block; padding-top: 2px; white-space: nowrap; max-width: 100%; overflow-x: clip; overflow-y: visible; }
 .where small { color: var(--soft); font-size: 12px; margin-top: 8px; display: flex; gap: 6px; justify-content: center; line-height: 1.2; }
 .where small i { font-style: normal; opacity: .6; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); }
@@ -125,8 +126,17 @@ body.live #w-meta { visibility: hidden; }
 @keyframes tin { from { transform: translateY(-8px); opacity: 0; } }
 
 /* ---------- player ---------- */
-#player { position: fixed; bottom: calc(132px + var(--safe-b)); inset-inline: 16px; z-index: 6; background: var(--sheet); border: 1px solid var(--hair);
+/* The player floats over the page (which keeps its whole size), see-through, and small: a pill where «افتح عليّ» sits
+   in a recitation (the two are never there together). A tap on its name opens the whole bar for a few seconds. */
+#player { position: fixed; bottom: calc(96px + var(--safe-b)); inset-inline: 16px; z-index: 9; background: color-mix(in srgb, var(--sheet) 72%, transparent); border: 1px solid var(--hair);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   border-radius: 18px; padding: 6px 8px; display: flex; align-items: center; gap: 2px; box-shadow: 0 10px 30px rgba(0,0,0,.10); }
+#player:not(.mini) { bottom: calc(132px + var(--safe-b)); } /* (the whole bar clears the microphone) */
+#player.mini { inset-inline: auto 22px; max-width: 46vw; border-radius: 999px; padding: 2px 12px 2px 4px; }
+#player.mini > :not(#pl-toggle):not(.pl-info) { display: none; }
+#player.mini .pl-info small { display: none; }
+#player.mini .icon.big { width: 38px; height: 38px; } #player.mini .big svg { width: 20px; height: 20px; }
+.pl-info { cursor: pointer; }
 #player .big { color: var(--gilt); } #player .big svg { fill: var(--gilt); stroke: none; width: 26px; height: 26px; }
 .pl-info { flex: 1; display: flex; flex-direction: column; line-height: 1.3; padding-inline: 6px; min-width: 0; }
 .pl-info b { font-size: 14px; } .pl-info small { color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -366,7 +376,6 @@ body.show-heat:not(.veiled) .w.h3, body.show-heat:not(.veiled) .w.h4, body.show-
 #pl-dl.done { color: var(--live); } #pl-dl.busy { color: var(--gilt); animation: blink 1.2s infinite; }
 
 /* the player sits between the page and the dock: the page makes room for it instead of hiding its last lines */
-body.has-player #pager { bottom: calc(var(--dock-h) + 66px + var(--safe-b)); }
 .pl-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 380px) { #player .icon { width: 36px; } #player { padding-inline: 4px; } .rep { padding-inline: 7px; } }
 
@@ -412,7 +421,6 @@ body.blind:not(.live) #w-meta { visibility: hidden; }
 #blind { position: fixed; top: calc(var(--top-h) + env(safe-area-inset-top)); bottom: calc(var(--pager-b) + var(--safe-b)); inset-inline: 0; z-index: 2;
   display: flex; flex-direction: column; padding: 18px 22px 12px; background: var(--paper); }
 #blind[hidden] { display: none; }
-body.has-player #blind { bottom: calc(var(--dock-h) + 66px + var(--safe-b)); }
 .bl-head { text-align: center; margin-bottom: 14px; }
 .bl-head b { display: block; font: 400 26px/1.4 Quran, serif; color: var(--gilt); }
 .bl-head small { color: var(--soft); font-size: 14px; }
@@ -628,7 +636,6 @@ details.more[open] > summary::after { transform: rotate(-90deg); }
 .set.col { flex-direction: column; align-items: stretch; gap: 8px; }
 .set.col .seg.wide { margin: 0; }
 body.talqin #player { display: none !important; }
-body.talqin.has-player #pager, body.talqin.has-player #blind { bottom: calc(var(--pager-b) + var(--safe-b)); }
 .nc-drill { color: var(--gilt) !important; }
 .sim { border: 1px solid var(--hair); border-radius: 14px; padding: 6px 10px 8px; margin-bottom: 8px; }
 .sim-h { display: flex; justify-content: space-between; align-items: center; color: var(--soft); }
@@ -677,8 +684,8 @@ body.talqin.has-player #pager, body.talqin.has-player #blind { bottom: calc(var(
 #mp-bar.editing { position: sticky; top: 0; z-index: 2; background: var(--sheet); padding: 8px 0; margin: 0 !important; }
 #cue { position: fixed; top: calc(env(safe-area-inset-top) + 6px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: 62vw; z-index: 6; display: grid; justify-items: center; gap: 1px; padding: 4px 16px; border-radius: 14px; background: color-mix(in srgb, var(--gilt) 20%, var(--paper)); border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); pointer-events: none; }
 #cue b { color: var(--ink); font-weight: 600; font-size: 13.5px; line-height: 1.35; } #cue small { color: var(--soft); font-size: 12px; line-height: 1.3; }
-/* (a message at the top covers the small line, so that gives way to it; the question of a quiz sits under the bar, clear of
-   the message, and stays: it is what the reciter is reading) */
+/* (a message at the top covers the small line, so that gives way to it; the question of a quiz stays where it is, and
+   a message shows over it for its moment: the question must not move or vanish while it is being read) */
 body.toasting #cue:not(.big), body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
 body.live.has-part #live-chip:not(.held) { display: none; }
 body.has-part .w.in-part { --pc: color-mix(in srgb, var(--gilt) 22%, var(--paper)); background: var(--pc); border-radius: .1em; }
@@ -696,7 +703,7 @@ body.has-part .w.in-part.cur { background: var(--gilt-fill); color: var(--paper)
 #cue b, #cue small, #cue span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 body.live:has(#cue:not([hidden])) #live-chip:not(.held) { display: none; }
 /* a recital from memory: the mushaf is hidden, so its line is large and under the header, saying where to begin */
-#cue.big { top: max(calc(env(safe-area-inset-top) + var(--top-h) + 14px), calc(var(--toast-b, 0px) + 8px)); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
+#cue.big { top: calc(env(safe-area-inset-top) + var(--top-h) + 14px); max-width: 90vw; width: 90vw; padding: 14px 16px; gap: 6px; border-radius: 18px; }
 #cue.big b { font-size: 16px; white-space: normal; } #cue.big span { font-size: 15px; color: var(--ink); white-space: normal; line-height: 1.7; } #cue.big small { font-size: 12.5px; }
 .exres .ex-v { font-size: 20px; font-weight: 700; margin: 2px 0 6px; } .exres .ex-v.ok { color: var(--teal); } .exres .ex-v.bad { color: var(--carmine); }
 .ex-errs { list-style: none; margin: 10px 0; padding: 0; max-height: 34vh; overflow-y: auto; display: grid; gap: 4px; }
@@ -745,8 +752,7 @@ button.time { min-width: 92px; text-align: center; }
 
 /* while the ayahs are hidden (and nothing is being recited): how they are hidden, in the place of the surah's name */
 #veil-seg { display: none; position: absolute; inset-inline: 0; bottom: calc((var(--top-h) - 38px) / 2); margin: 0 auto; width: max-content; border: 1px solid var(--hair); }
-body.veiled:not(.live):not(.quizzing) #veil-seg { display: flex; }
-body.veiled:not(.live):not(.quizzing) #where > span { visibility: hidden; }
+/* (no longer shown: the choice is the button above the bar below, before a take as in it) */
 
 /* ورد الحفظ: each part a card with its next step */
 .wpart { background: var(--tile); border: 1px solid var(--hair); border-radius: 18px; padding: 13px 14px 4px; margin-bottom: 10px; }
@@ -766,3 +772,25 @@ body.veiled:not(.live):not(.quizzing) #where > span { visibility: hidden; }
 
 /* the index: its tabs stay in sight while the list scrolls */
 #tabs { position: sticky; top: 0; z-index: 3; box-shadow: 0 0 0 10px var(--sheet); }
+
+/* الاستماع: خيارات الآية، والمقطع من آية إلى آية */
+.ls-list .row { align-items: center; gap: 12px; }
+.ls-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--tile); color: var(--gilt); flex: none; }
+.ls-ic svg { width: 18px; height: 18px; fill: currentColor; }
+.ls-range { display: grid; gap: 10px; background: var(--tile); border: 1px solid var(--hair); border-radius: 16px; padding: 12px; }
+.ls-pick { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) 6.4em; align-items: center; gap: 8px; }
+.ls-pick > span { color: var(--soft); font-weight: 600; }
+.ls-pick select.sel { width: 100%; min-width: 0; max-width: none; font-size: 16px; padding-block: 10px; background-color: var(--paper); }
+.ls-rec .main { width: 100%; }
+.ls-rec select.sel { width: 100%; max-width: none; font-size: 16px; padding-block: 10px; }
+/* تسميع بلا مصحف in the Madina mushaf's own page glyphs (as on its pages) */
+.bl-text .bw.gl, .bl-text .bl-end { font-size: 1.12em; line-height: 1.9; }
+.bl-text .bl-end { color: var(--gilt); margin-inline: .1em; }
+/* السجل: قارن بصوت القارئ */
+.cmp { margin-top: 12px; border-top: 1px solid var(--hair); padding-top: 10px; }
+.cmp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cmp-head small { color: var(--soft); }
+.cmp-list .row { align-items: center; gap: 8px; padding-block: 6px; }
+.cmp-list .row.on { background: color-mix(in srgb, var(--gilt) 12%, transparent); border-radius: 12px; }
+.cmp-list .row.on b[data-who]:not([data-who=""])::after { content: " · " attr(data-who); color: var(--gilt); font-weight: 400; font-size: .9em; }
+.btn.sm { padding: 6px 12px; min-height: 0; font-size: 13.5px; }

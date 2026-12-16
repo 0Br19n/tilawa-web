@@ -9,7 +9,8 @@ export interface Settings {
   confirm: "next-word" | "delay";
   tier: "auto" | "full" | "lite";
   reciter: string;
-  repeat: number; // per-ayah repeat when listening
+  repeat: number; // per-ayah repeat when listening (0 = without end)
+  segRep: number; // the whole passage listened to, how many times (0 = without end)
   goal: number; // minutes per day
   follow: boolean; // turn pages automatically
   jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
@@ -54,7 +55,7 @@ export function deleteSession(id: string) {
 
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
-  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
+  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
  recordTakes: false, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
@@ -97,7 +98,8 @@ function cleanSettings(v: unknown): Settings {
   s.jump = one(s.jump, ["hold", "follow"] as const, DEFAULTS.jump);
   s.digits = one(s.digits, ["ar", "en"] as const, DEFAULTS.digits);
   s.fontScale = num(s.fontScale, 0.8, 2.5, DEFAULTS.fontScale);
-  s.repeat = Math.round(num(s.repeat, 1, 100, DEFAULTS.repeat));
+  s.repeat = Math.round(num(s.repeat, 0, 100, DEFAULTS.repeat));
+  s.segRep = Math.round(num(s.segRep, 0, 100, DEFAULTS.segRep));
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
   for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];

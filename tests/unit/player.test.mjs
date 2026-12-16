@@ -1,0 +1,42 @@
+// 7.22: the player: a passage repeated N times or without end, each ayah N times or without end
+globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
+const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
+globalThis.caches = { open: async () => ({ match: async () => undefined }) };
+class FakeAudio { constructor() { this.ls = {}; this.currentTime = 0; } addEventListener(t, f) { this.ls[t] = f; } play() { return Promise.resolve(); } pause() {} removeAttribute() {} end() { this.ls.ended?.(); } }
+globalThis.Audio = FakeAudio;
+import fs from "fs";
+globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
+const { data: D, store: St, audio: A } = await import("./bundle.mjs");
+await D.loadData();
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL:", m); } else console.log("ok  :", m); };
+const tick = () => new Promise((r) => setTimeout(r, 5));
+const P = new A.Player(); const heard = [];
+P.onAyah = (id) => { if (id) heard.push(id); };
+const au = () => P.audio;
+const run = async (n) => { for (let i = 0; i < n && P.playing; i++) { await tick(); au().end(); } await tick(); };
+St.settings.repeat = 1;
+P.play(10, 12, 0, 3); await run(20);
+ok(heard.join() === "10,11,12,10,11,12,10,11,12" && !P.playing, `passage 10–12 three times: ${heard}`);
+heard.length = 0; St.settings.repeat = 2;
+P.play(10, 11, 0, 1); await run(20);
+ok(heard.join() === "10,11" && !P.playing, `each ayah twice, once through: ${heard} (ayah heard twice without reloading)`);
+heard.length = 0; St.settings.repeat = 1;
+P.play(10, 11, 0, 0); await run(9);
+ok(P.playing && heard.length >= 5 && heard.every((x) => x === 10 || x === 11), `passage without end: still playing after ${heard.length} ayahs`);
+P.stop();
+heard.length = 0; St.settings.repeat = 0;
+P.play(20, 20); await run(12);
+ok(P.playing && heard.join() === "20", "an ayah without end: the same ayah, still playing");
+P.stop(); St.settings.repeat = 1;
+heard.length = 0;
+P.play(30); await run(3);
+ok(heard.join() === "30,31,32,33", `from an ayah on: ${heard}`);
+P.stop();
+// skip stays within the passage
+heard.length = 0; P.play(40, 42, 0, 2); await tick(); P.skip(1); await tick(); P.skip(1); await tick(); P.skip(1); await tick();
+ok(P.id === 42 && P.playing, `next past the passage's end stays at its last ayah: ${P.id}`);
+P.skip(-5); await tick(); ok(P.id === 40, `back before its start stays at its first: ${P.id}`);
+P.stop();
+// settings: 0 is kept (∞)
+St.settings.repeat = 0; St.settings.segRep = 0; St.saveSettings(); St.loadSettings?.();
+console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);

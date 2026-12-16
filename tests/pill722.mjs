@@ -1,0 +1,26 @@
+// 7.22: the player is a small see-through pill over the page; a tap on its name opens the whole bar; the page keeps its size
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: process.env.CH, args: ["--autoplay-policy=no-user-gesture-required"] });
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };
+const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.route("**/everyayah.com/**", (r) => r.abort());
+await p.addInitScript(() => { localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.page", "462"); });
+await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
+const pagerH = () => p.evaluate(() => Math.round(document.getElementById("pager").getBoundingClientRect().height));
+const h0 = await pagerH();
+await p.evaluate(() => { const pl = document.getElementById("player"); pl.hidden = false; document.body.classList.add("has-player"); document.getElementById("pl-title").textContent = "الزُّمَر ٣٢"; document.getElementById("pl-reciter").textContent = "سعود الشريم"; });
+await p.waitForTimeout(300);
+const box = () => p.evaluate(() => { const r = document.getElementById("player").getBoundingClientRect(), s = getComputedStyle(document.getElementById("player")); return { w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), bottom: Math.round(innerHeight - r.bottom), mini: document.getElementById("player").classList.contains("mini"), shown: [...document.getElementById("player").children].filter((c) => getComputedStyle(c).display !== "none").length, bg: s.backgroundColor, blur: s.backdropFilter || s.webkitBackdropFilter }; });
+let x = await box();
+ok(x.mini && x.w < 200 && x.h <= 46 && x.shown === 2 && x.left < 40, `a small pill on the left: ${x.w}×${x.h}, ${x.shown} parts shown`);
+ok(/rgba|\/ 0\.|color\(/.test(x.bg) && /blur/.test(x.blur), `see-through: ${x.bg}, ${x.blur}`);
+ok(await pagerH() === h0, `the page keeps its size (${h0})`);
+await p.screenshot({ path: "/tmp/pill.png" });
+await p.click("#player .pl-info"); await p.waitForTimeout(300);
+x = await box();
+ok(!x.mini && x.w > 330 && x.shown >= 6, `a tap on its name: the whole bar (${x.w}px, ${x.shown} parts)`);
+await p.screenshot({ path: "/tmp/pill_open.png", clip: { x: 0, y: 600, width: 390, height: 244 } });
+await p.waitForTimeout(6500);
+ok((await box()).mini, "small again after a few seconds");
+ok(!errs.length, "no page errors " + errs.join("|"));
+console.log(fails ? fails + " FAILED" : "all passed"); await b.close(); process.exit(fails ? 1 : 0);

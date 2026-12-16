@@ -10,7 +10,7 @@ for (const scheme of ["dark", "light"]) {
     Object.defineProperty(navigator, "webdriver", { get: () => false }); }, scheme);
   await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
   const dock = await p.$$eval("#dock > button", (bs) => bs.map((x) => x.textContent.trim() || "[mic]"));
-  ok(dock.join(" · ") === "الأوراد · إخفاء · [mic] · التجويد · الإعدادات", "dock: " + dock.join(" · "));
+  ok(dock.join(" · ") === "الأوراد · إخفاء · [mic] · التجويد · السماع", "dock: " + dock.join(" · "));
   ok(!(await p.evaluate(() => document.body.classList.contains("show-heat"))), "past mistakes hidden at first");
   await p.screenshot({ path: `/tmp/s2-main-${scheme}.png` });
   await p.click("#pron"); await p.waitForTimeout(500); await p.screenshot({ path: `/tmp/s2-ask-${scheme}.png` });

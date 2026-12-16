@@ -1,4 +1,4 @@
-import { TOTAL_PAGES, arNum, quNum, ayahAt, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahAt } from "./data";
+import { TOTAL_PAGES, arNum, quNum, ayahAt, ayahId, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageOf, pageRange, surahAt } from "./data";
 import { settings } from "./store";
 import { family, pageFont, type Layout, type MushafKind } from "./qpc";
 
@@ -233,6 +233,7 @@ export class Mushaf {
     }
     if (id !== to + 1) console.warn("mushaf layout out of step on page", p, id, to);
     out.push(`</div><div class="qpc-msg">جارٍ تحميل الصفحة…</div></div>${pageFoot(p)}</div>`);
+    this.holdScroll(p);
     slide.innerHTML = out.join("");
     this.rendered.add(p);
     const kind = this.kind;
@@ -274,7 +275,7 @@ export class Mushaf {
     const fs = wide ? (opening ? Math.min(byW, H / 4) : byW) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
     const lh = opening ? fs * 1.9 : wide ? fs * 1.75 : H / n;
     body.classList.toggle("scroll", wide);
-    if (!wide) body.scrollTop = 0;
+    if (!wide) body.scrollTop = 0; else this.restoreScroll(p, body);
     box.style.fontSize = fs + "px";
     box.style.setProperty("--lh", lh + "px");
     const boxW = (maxW * fs) / 100;
@@ -321,6 +322,7 @@ export class Mushaf {
         : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${quNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
     }
     out.push(`</div></div>${pageFoot(p)}</div>`);
+    this.holdScroll(p);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
     this.rendered.add(p);
     this.fit(p);
@@ -331,6 +333,7 @@ export class Mushaf {
     pageFont("madina", p).then(() => {
       clearTimeout(late);
       if (this.kind !== "app" || !this.rendered.has(p)) return;
+      this.fontReady.add(p);
       if (this.plainPages.delete(p)) { this.rendered.delete(p); return this.render(p); } // it came after all
       slide.querySelector(".page")?.classList.add("ready");
       this.fit(p);
@@ -339,6 +342,26 @@ export class Mushaf {
 
   /** pages drawn in the plain font because their Madina font could not be had */
   private plainPages = new Set<number>();
+  private glyphMemo = new Map<number, { words: Map<string, string>; ends: Map<number, string> } | null>();
+  private fontReady = new Set<number>();
+  /**
+   * A word as the Madina mushaf writes it (its page's own glyph and font), for text drawn outside the pages (تسميع بلا
+   * مصحف). Null when the page's font is not on the phone yet: it is fetched, and `onFont` is told when it is there.
+   * `skip`: the second of two words the mushaf writes as one glyph (shown with the first).
+   */
+  glyphWord(s: number, a: number, w: number, onFont: () => void): { t: string; fam: string; skip?: boolean } | null {
+    if (!this.layout) return null;
+    const id = ayahId(s, a), p = pageOf(id);
+    if (this.plainPages.has(p)) return null;
+    if (!this.glyphMemo.has(p)) this.glyphMemo.set(p, this.pageGlyphs(p));
+    const g = this.glyphMemo.get(p);
+    if (!g) return null;
+    if (!this.fontReady.has(p)) { pageFont("madina", p).then(() => { if (!this.fontReady.has(p)) { this.fontReady.add(p); onFont(); } }).catch(() => {}); return null; }
+    const m = MERGED[`${s}:${a}`];
+    if (m && w === m + 1) return { t: "", fam: family("madina", p), skip: true };
+    const t = w === 0 ? g.ends.get(id) : g.words.get(wkey(s, a, w));
+    return t ? { t, fam: family("madina", p) } : null;
+  }
   /** the printed page's glyph for each word of page p, and for each ayah's end */
   private pageGlyphs(p: number): { words: Map<string, string>; ends: Map<number, string> } | null {
     const lines = itemAt(this.layout!.pages, p - 1);
@@ -378,6 +401,24 @@ export class Mushaf {
     const scaled = settings.fontScale > 1 ? Math.max(lo, Math.min(lo * settings.fontScale, W / 6)) : lo * settings.fontScale;
     body.style.fontSize = scaled + "px";
     body.classList.toggle("scroll", settings.fontScale > 1.01 || body.scrollHeight > H + 1);
+    this.restoreScroll(p, body);
+  }
+  /** An enlarged page drawn again (a mistake removed, a mark changed) stays where it was scrolled to, not at its top. */
+  private keptScroll = new Map<number, { y: number; t: number }>();
+  private holdScroll(p: number) {
+    const b = this.rendered.has(p) ? this.slide(p).querySelector<HTMLElement>(".pg-body.scroll") : null;
+    if (b && b.scrollTop > 0) this.keptScroll.set(p, { y: b.scrollTop, t: Date.now() });
+  }
+  private restoreScroll(p: number, body: HTMLElement) {
+    const k = this.keptScroll.get(p);
+    if (!k) return;
+    if (Date.now() - k.t > 3000) return void this.keptScroll.delete(p);
+    if (body.classList.contains("scroll")) body.scrollTop = k.y;
+  }
+  /** an enlarged page back to its top (its reading starts again from the beginning) */
+  toTop(p: number) {
+    this.keptScroll.delete(p);
+    this.slide(p).querySelector<HTMLElement>(".pg-body.scroll")?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   private q(k: string) {

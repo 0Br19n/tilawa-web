@@ -32,6 +32,10 @@ export let repeatPage = 0; // page being repeated for ورد الحفظ: going b
 export const ignored = new Set<string>();
 /** mistakes the engine did not give: words the reciter marked himself, and places الفتح was needed */
 export const extra = new Map<string, Mistake>();
+/** words whose mistake the reciter removed in this take: the engine telling of them again is not shown again */
+export const dismissed = new Set<string>();
+/** where each ayah was heard in this take's audio (to listen to it beside the reciter in السجل) */
+export const ayahTimes = new Map<number, [number, number]>();
 export const mistakeOf = (k: string, cls: string): Mistake => { const [s, a, w] = unkey(k); return { cls, s, a, w, text: ayahOr(ayahId(s, a))?.w[w - 1] ?? "" }; };
 export function liveCount() {
   if (live && (S.exam || liveKind === "hifz")) setTimeout(syncSeg, 0); // (the cue shows the mistakes so far)
@@ -109,7 +113,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -177,7 +181,7 @@ export async function stopLive() {
   }));
   for (const [k, m] of extra) if (!ms2.some((x) => wkey(x.s, x.a, x.w) === k)) ms2.push(m);
   ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
-  S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.wav() : undefined, started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
+  S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.wav() : undefined, times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
   const quiet = S.goingOn; S.goingOn = false;
   if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
   // the phone could not keep up with the full model: use the light one next time
@@ -205,7 +209,7 @@ export function commitPending() {
   }
   if (p.ms > 4000 && p.recited.length) {
     p.sid = String(Date.now());
-    if (p.rec) saveRec(p.started, p.rec);
+    if (p.rec) saveRec(p.started, p.rec, p.times);
     addSession({ id: p.sid, start: p.started, ms: p.ms, mode: "free", ayahs: p.recited, mistakes: p.mistakes, kind: p.kind, hints: p.hints || undefined, passes: p.passes || undefined });
   }
 }
@@ -221,6 +225,12 @@ export function dismissMistake(k: string, scope: "take" | "all" = "take") {
   const [s0, a, w] = unkey(k);
   const wasSkip = mushaf.marks.get(k) === "skipped_passage";
   mushaf.setMark(k, null);
+  if (live) {
+    dismissed.add(k);
+    for (const [id, x] of owed) if (x === k) { owed.delete(id); ignored.add(id); mushaf.setOwed(k, false); }
+    // the follow stopped for this word («نسيت»): removing it lets the reading go on
+    if (S.held && (wasSkip || extra.has(k))) { S.held = null; S.heldBy = ""; $("live-chip").classList.remove("held"); }
+  }
   for (const [id, e] of S.confirmed) if (wkey(e.location.surah, e.location.ayah, e.location.word) === k) {
     S.confirmed.delete(id); ignored.add(id);
     skipSpans.get(id)?.forEach((x) => mushaf.setMark(x, null));
@@ -374,7 +384,7 @@ export function hold(kind: "forgot" | "moved", cur: { id: number; w: number }, a
   mushaf.setCurrent(wkey(ayahAt(at.id).s, ayahAt(at.id).a, at.w));
   const k = wkey(na.s, na.a, next.w);
   stops.push(ord(next));
-  const marked = !mushaf.marks.has(k);
+  const marked = !mushaf.marks.has(k) && !dismissed.has(k);
   if (marked) { extra.set(k, mistakeOf(k, kind === "forgot" ? "skipped_passage" : "moved")); mushaf.setMark(k, kind === "forgot" ? "skipped_passage" : "moved"); }
   liveCount();
   // (a quiz does not name the place)
@@ -413,12 +423,24 @@ export function onPosition(e: PositionEvent) {
   const w = e.observed[0]?.word;
   if (!w || e.state === "lost" || e.state === "acquiring") { $("live-txt").textContent = ST[e.state] ?? ""; return; }
   const id = ayahId(w.surah, w.ayah);
+  // A quiz's question is the only place its reading can be: a like phrase elsewhere in the mushaf («وهو الذي ينزّل
+  // الغيث» heard for «هو الذي ينزّل على عبده») is not gone to, and its words are not shown as read.
+  const examPart = S.exam && !S.goingOn ? S.exam.parts[S.exam.i] ?? null : null;
+  if (examPart && e.state === "locked" && !examPart.keys.includes(wkey(w.surah, w.ayah, w.word))) return;
   // A take of the memorization wird stays in the wird: reading on into a page that is not one of today's is not
   // followed (the owner: «ما يخليني أتقدم»). To read elsewhere the microphone is stopped, which ends the wird's take.
   if (liveKind === "hifz" && !S.exam && !S.meQuiz && e.state === "locked" && !inWird(pageOf(id))) {
     // (under قراءة فقط a far place is left unfollowed quietly, as it always was)
-    if (!S.held && !plainKeep) { outsideWird = true; $("live-chip").classList.add("held", "out"); $("live-txt").textContent = "خارج الورد · ارجع لصفحتك أو أوقف المايك"; }
+    // Said only when the reading is really elsewhere: a page started over makes the engine run on a word or two past
+    // its end into the next page, and going back to the start is not leaving (the owner: «رجعت البداية»).
+    outRun++;
+    if (!S.held && !plainKeep && outRun >= 4 && Date.now() > S.quietUntil) { outsideWird = true; $("live-chip").classList.add("held", "out"); $("live-txt").textContent = "خارج الورد · ارجع لصفحتك أو أوقف المايك"; }
     return;
+  }
+  if (e.state === "locked") outRun = 0;
+  if (e.state === "locked" && typeof e.timeMs === "number") {
+    const t = ayahTimes.get(id);
+    if (!t) ayahTimes.set(id, [e.timeMs, e.timeMs]); else { t[0] = Math.min(t[0], e.timeMs); t[1] = Math.max(t[1], e.timeMs); }
   }
   if (outsideWird) { outsideWird = false; $("live-chip").classList.remove("out"); if (!S.held) $("live-chip").classList.remove("held"); }
   if (e.state !== "locked") {
@@ -448,7 +470,8 @@ export function onPosition(e: PositionEvent) {
   const fresh = !!okey && okey !== (S.held ? S.held.origin : lastOrigin);
   let caughtUp = false, released = false;
   let arrived: Pos | null = null; // followed to another place: the word that first showed it
-  const follow = !plainKeep && (plainTake || settings.jump === "follow");
+  // (in a quiz the reading is not stopped and sent back: what it passes over is counted against it, below)
+  const follow = !plainKeep && (plainTake || settings.jump === "follow" || !!examPart);
   if (S.held && follow) { S.held = null; S.heldBy = ""; $("live-chip").classList.remove("held"); } // the setting was changed mid-take
   if (S.held) {
     // back at the stop: a word near it, or evidence that began there after the stop (not the far place they were stopped in)
@@ -509,7 +532,7 @@ export function onPosition(e: PositionEvent) {
       else {
       if (kind === "moved" && !plainTake) noteSimilar(lastPos, here);
       // the reciter chose to be followed wherever they read: say where it went, and carry on from there
-      if (kind === "moved" && !plainTake) toast(`انتقلت إلى ${surahName(w.surah)} · آية ${arNum(w.ayah)}`, "", 1800);
+      if (kind === "moved" && !plainTake && !examPart) toast(`انتقلت إلى ${surahName(w.surah)} · آية ${arNum(w.ayah)}`, "", 1800);
       arrived = first;
       }
     }
@@ -542,6 +565,18 @@ export function onPosition(e: PositionEvent) {
     const to = anew ?? cur;
     if (ord(to) - ord(lastPos) > (anew ? 1 : caughtUp ? 99 : 2)) jumps.push({ from: lastPos, to });
   }
+  // A quiz: every word of the question passed over is a mistake of its own (the owner: «يحسب المتجاوز كله خطأ»),
+  // shown in its place; one read after all (the reciter went back for it) is a mistake no longer.
+  if (examPart && settings.showMistakes) {
+    for (const k of fill) if (extra.get(k)?.cls === "skipped_passage" && mushaf.marks.get(k) === "skipped_passage") { extra.delete(k); mushaf.setMark(k, null); }
+    if (lastPos && ord(cur) > ord(lastPos)) {
+      const over = [...wordsBetween(lastPos, cur)].slice(1, -1).filter((k) => !fill.includes(k) && !mushaf.said.has(k) && !mushaf.marks.has(k) && !dismissed.has(k) && examPart.keys.includes(k));
+      // (a word or two not reported on the way is the engine running behind, and is left to its own judgement)
+      if (over.length < 3) over.length = 0;
+      for (const k of over) { extra.set(k, mistakeOf(k, "skipped_passage")); mushaf.setMark(k, "skipped_passage"); }
+      if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
+    }
+  }
   mushaf.markSaid(fill);
   if (unsure) unsure.push(...fill);
   // words of a skipped stretch that are read after all (the reciter went back for them) are no longer skipped
@@ -561,7 +596,7 @@ export function onPosition(e: PositionEvent) {
   const seg = liveKind === "hifz" ? wirdSegment(p) : null;
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
   const stayInWird = (pg: number) => liveKind === "hifz" && !S.exam && !S.meQuiz && (pg >= TOTAL_PAGES || !inWird(pg + 1));
-  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
+  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
   // the review quiz: the question's last word reached
   if (S.exam && !S.goingOn) {
     const pt = S.exam.parts[S.exam.i], e0 = S.exam, i0 = S.exam.i;
@@ -654,7 +689,7 @@ export function onPosition(e: PositionEvent) {
   }
 }
 /** the reciter read on out of today's wird in a take started from it: said on the chip until they are back */
-let outsideWird = false;
+let outsideWird = false, outRun = 0;
 let wirdSet: { t: number; set: Set<number> } | null = null;
 /** is this page one of today's memorization wird (new, held back, الجوار, المراجعة, or one sent back to be read)? */
 export function inWird(pg: number) {

@@ -12,11 +12,11 @@ ok(await p.$(".pick-card") && (await p.$$(".pick-o")).length === 3 && /مصحف 
 await p.screenshot({ path: "/tmp/pick1.png" });
 await p.mouse.click(10, 10); await p.waitForTimeout(300);
 ok(!(await p.$(".pick-card")), "a tap outside closes it");
-await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(300); await p.mouse.move(180, 300); await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(700); await p.click("#a-play"); await p.waitForTimeout(400);
-await tapEl("#rec"); await p.waitForTimeout(400);
+await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(300); await p.mouse.move(180, 300); await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(700); await p.click("#a-play"); await p.waitForTimeout(400); await p.click("#ls-more"); await p.waitForTimeout(400);
+await tapEl("#ls-rec"); await p.waitForTimeout(400);
 const n = (await p.$$(".pick-o")).length; await p.screenshot({ path: "/tmp/pick2.png" });
 await p.locator(".pick-o").nth(2).tap(); await p.waitForTimeout(500);
-const v = await p.evaluate(() => [document.getElementById("rec")?.selectedIndex, JSON.parse(localStorage.getItem("tasmee.settings")).reciter]);
+const v = await p.evaluate(() => [document.getElementById("ls-rec")?.selectedIndex, JSON.parse(localStorage.getItem("tasmee.settings")).reciter]);
 ok(n >= 8 && v[0] === 2 && v[1] !== "Alafasy_128kbps" && !(await p.$(".pick-card")), "choosing a reciter sets it and saves: " + JSON.stringify(v));
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 await b.close();

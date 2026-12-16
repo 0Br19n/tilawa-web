@@ -7,12 +7,19 @@ import { reciterName, downloaded, download, onJob, job } from "../audio";
 import { live, starting } from "./live";
 
 // ---------- player ----------
-export const repLabel = () => ($("pl-rep").textContent = `×${arNum(settings.repeat)}`);
+export const repLabel = () => ($("pl-rep").textContent = `×${settings.repeat ? arNum(settings.repeat) : "∞"}`);
 export function playerShown(on: boolean) {
   if ($("player").hidden !== on) return;
   $("player").hidden = !on;
-  document.body.classList.toggle("has-player", on);
-  dispatchEvent(new Event("resize")); // refit the pages to the space left
+  if (on) playerMini(true);
+  document.body.classList.toggle("has-player", on); // (the page keeps its size: the player floats over it)
+}
+let miniT = 0;
+/** small (the pill) or whole; opened whole, it goes small again after a few seconds without a touch */
+export function playerMini(mini: boolean) {
+  $("player").classList.toggle("mini", mini);
+  clearTimeout(miniT);
+  if (!mini) miniT = window.setTimeout(() => playerMini(true), 6000);
 }
 // the screen stays on while reciting, listening, or for a while after a touch: not for as long as the app is open
 export let audioOn = false, lastTouch = Date.now(), keptOn: boolean | null = null;
@@ -40,7 +47,7 @@ export function init() {
     if (!id) return playerShown(false);
     const a = ayahAt(id);
     playerShown(true);
-    $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}`;
+    $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}${player.rounds !== 1 ? ` · المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
     $("pl-reciter").textContent = reciterName(settings.reciter) + (player.local ? " · محمّلة" : "");
     syncPlDl();
     const p = pageOf(id);
@@ -54,6 +61,8 @@ export function init() {
     if (err) toast(err, "err", 4500);
   };
   $("pl-toggle").onclick = () => player.toggle();
+  document.querySelector<HTMLElement>("#player .pl-info")!.onclick = () => playerMini(!$("player").classList.contains("mini"));
+  $("player").addEventListener("pointerdown", () => { if (!$("player").classList.contains("mini")) playerMini(false); }, true);
   $("pl-prev").onclick = () => player.skip(-1);
   $("pl-next").onclick = () => player.skip(1);
   $("pl-close").onclick = () => player.stop();
@@ -66,7 +75,7 @@ export function init() {
   };
   onJob(() => syncPlDl());
   $("pl-rep").onclick = () => {
-    const opts = [1, 3, 5, 10];
+    const opts = [1, 3, 5, 10, 0];
     settings.repeat = itemAt(opts, (opts.indexOf(settings.repeat) + 1) % opts.length);
     saveSettings(); repLabel();
   };

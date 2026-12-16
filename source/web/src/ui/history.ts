@@ -3,13 +3,14 @@ import { pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
 import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, saveSettings } from "../store";
 import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
-import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask } from "./common";
+import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask, S } from "./common";
 import { hifzHub } from "./hub";
-import { getRec } from "../rec";
+import { getRec, getRecWithTimes, type RecTimes } from "../rec";
+import { srcFor, reciterName } from "../audio";
+import { mushaf, player } from "./app";
 import { shell } from "./widget";
 import { wkey, unkey } from "../mushaf";
 import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
-import { mushaf } from "./app";
 import { syncHeat } from "./veil";
 export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني" };
 /** السجل: every take, newest first, by day: what was read, for how long, and its mistakes */
@@ -54,6 +55,7 @@ export function historyView(shown = 40, open: string | null = null): HTMLElement
     ${all.length ? html : `<p class="empty">لا تلاوات بعد. كل تلاوة بالمايك تُحفظ هنا بمدتها وما قرأته وأخطائها.</p>`}
     ${all.length > shown ? `<div class="btns"><button class="btn wide" id="hs-more">عرض المزيد</button></div>` : ""}`, { tall: true, back: hifzHub });
   wireGo(body);
+  S.sheetClose = cmpStop; // (a comparison playing stops with the sheet)
   body.querySelectorAll<HTMLElement>("[data-hs]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.hs!, y = body.scrollTop; // (the sheet's own scroll: kept, not back to the top)
     historyView(shown, open === id ? null : id).scrollTop = y;
@@ -66,15 +68,67 @@ export function historyView(shown = 40, open: string | null = null): HTMLElement
   body.querySelectorAll<HTMLElement>("[data-share]").forEach((b) => (b.onclick = () => { const r = state.sessions.find((x) => x.id === b.dataset.share); if (r) shareTake(r); }));
   // the open take's recording, to listen to (it goes with «شارك» too)
   body.querySelectorAll<HTMLElement>("[data-rec]").forEach(async (el) => {
-    const blob = await getRec(Number(el.dataset.rec));
-    if (!blob || !el.isConnected) return;
-    const url = URL.createObjectURL(blob);
-    el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>`;
+    const got = await getRecWithTimes(Number(el.dataset.rec));
+    if (!got || !el.isConnected) return;
+    const url = URL.createObjectURL(got.blob);
+    const ids = Object.keys(got.times).map(Number).filter((id) => ayahAt(id)).sort((a, b) => a - b);
+    el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>${ids.length ? compareHtml(ids) : ""}`;
+    if (ids.length) wireCompare(el, url, got.times, ids);
     const sh = el.parentElement?.querySelector<HTMLElement>("[data-share]");
     if (sh) sh.innerHTML = `${ICON.up} شارك مع التسجيل`;
   });
   document.getElementById("hs-more")?.addEventListener("click", () => { const y = body.scrollTop; historyView(shown + 40, open).scrollTop = y; });
   return body;
+}
+// ---------- قارن بصوت القارئ: each ayah of the take in his voice and then the reciter's ----------
+let cmpRun = 0; // (a newer play, or a stop, ends the one before)
+let cmpAudio: HTMLAudioElement | null = null;
+function cmpStop() { cmpRun++; cmpAudio?.pause(); }
+/** one clip: the take's recording between two times, or the reciter's ayah whole; resolves when it ends or is stopped */
+function clip(src: string, run: number, from = 0, to = 0): Promise<boolean> {
+  return new Promise((res) => {
+    const a = cmpAudio ?? (cmpAudio = new Audio());
+    a.pause();
+    const done = (ok: boolean) => { a.ontimeupdate = a.onended = a.onerror = null; res(ok && run === cmpRun); };
+    a.src = src;
+    a.onloadedmetadata = () => { if (from) a.currentTime = from / 1000; a.onloadedmetadata = null; };
+    a.ontimeupdate = () => { if (run !== cmpRun) { a.pause(); done(false); } else if (to && a.currentTime * 1000 >= to) { a.pause(); done(true); } };
+    a.onended = () => done(true);
+    a.onerror = () => done(false);
+    a.play().catch(() => done(false));
+  });
+}
+function compareHtml(ids: number[]): string {
+  return `<div class="cmp"><div class="cmp-head"><b>قارن بصوت القارئ</b><small>${reciterName(settings.reciter)}</small></div>
+    <div class="btns"><button class="btn primary" data-cmp="all">${ICON.play} صوتي ثم القارئ، آية آية</button><button class="btn" data-cmp="stop" hidden>إيقاف</button></div>
+    <ul class="list cmp-list">${ids.map((id) => { const y = ayahAt(id); return `<li><div class="row"><span class="main"><b>${surahName(y.s)} ${arNum(y.a)}</b></span><button class="btn sm" data-cmp="me:${id}">صوتي</button><button class="btn sm" data-cmp="qa:${id}">القارئ</button></div></li>`; }).join("")}</ul></div>`;
+}
+function wireCompare(el: HTMLElement, url: string, times: RecTimes, ids: number[]) {
+  // (the engine tells of a word a moment after it is said: a little before the ayah's first word and after its last)
+  const mine = (id: number, run: number) => { const t = times[id]!; return clip(url, run, Math.max(0, t[0] - 1500), t[1] + 1000); };
+  const theirs = async (id: number, run: number) => { const s = await srcFor(id); if (run !== cmpRun) return false; const ok = await clip(s.src, run); if (s.local) URL.revokeObjectURL(s.src); return ok; };
+  const stopB = el.querySelector<HTMLElement>('[data-cmp="stop"]')!;
+  const busy = (on: boolean) => { stopB.hidden = !on; };
+  const playing = (id: number | 0, who = "") => el.querySelectorAll<HTMLElement>(".cmp-list .row").forEach((r, i) => { r.classList.toggle("on", ids[i] === id); const b = r.querySelector("b"); if (b) b.dataset.who = ids[i] === id ? who : ""; });
+  el.querySelectorAll<HTMLElement>("[data-cmp]").forEach((b) => (b.onclick = async () => {
+    const v = b.dataset.cmp!;
+    cmpStop();
+    if (v === "stop") { busy(false); playing(0); return; }
+    player.stop(); el.querySelector("audio")?.pause();
+    const run = cmpRun;
+    busy(true);
+    if (v === "all") {
+      for (const id of ids) {
+        playing(id, "صوتي"); if (!(await mine(id, run))) break;
+        playing(id, "القارئ"); if (!(await theirs(id, run))) break;
+      }
+    } else {
+      const [w, n] = v.split(":"); const id = Number(n);
+      playing(id, w === "me" ? "صوتي" : "القارئ");
+      await (w === "me" ? mine(id, run) : theirs(id, run));
+    }
+    if (run === cmpRun) { busy(false); playing(0); }
+  }));
 }
 /** this week against the last: minutes a day, mistakes for each page read, and the pages most mistaken */
 export function weekReport(all: SessionRec[]): string {

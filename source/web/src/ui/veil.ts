@@ -53,10 +53,16 @@ export function blindRender() {
     const o = order(k);
     if (prev && o !== prev + 1 && !(w === 1 && Math.floor(prev / 1000) === id - 1)) out.push(`<span class="bl-gap">…</span>`);
     if (w === 1 && a === 1) out.push(`<span class="bl-sura">${surahName(s)}</span>`);
-    const m = mushaf.marks.get(k);
-    const cls = m ? `bw m ${m}` : mushaf.hints.has(k) && !mushaf.said.has(k) ? "bw hint" : "bw";
-    out.push(`<span class="${cls}" data-k="${k}">${esc(ay.w[w - 1] ?? "")}</span>`);
-    if (w === ay.w.length) out.push(`<span class="bl-am">${arNum(a)}</span>`);
+    // (in the Madina mushaf's own glyphs, as on its pages, once the page's font is on the phone; else its plain font)
+    const g = mushaf.glyphWord(s, a, w, blindDirty);
+    const next = w < ay.w.length ? mushaf.glyphWord(s, a, w + 1, blindDirty) : null;
+    if (!g?.skip) {
+      const k2 = next?.skip ? wkey(s, a, w + 1) : "";
+      const m = mushaf.marks.get(k) ?? (k2 ? mushaf.marks.get(k2) : undefined);
+      const cls = m ? `bw m ${m}` : mushaf.hints.has(k) && !mushaf.said.has(k) ? "bw hint" : "bw";
+      out.push(g ? `<span class="${cls} gl" style="font-family:'${g.fam}'" data-k="${k}">${g.t}</span>` : `<span class="${cls}" data-k="${k}">${esc(ay.w[w - 1] ?? "")}</span>`);
+    }
+    if (w === ay.w.length) { const e = mushaf.glyphWord(s, a, 0, blindDirty); out.push(e ? `<span class="bl-end" style="font-family:'${e.fam}'">${e.t}</span>` : `<span class="bl-am">${arNum(a)}</span>`); }
     prev = o;
   }
   const box = $("bl-text");
@@ -81,7 +87,9 @@ export function syncHint() {
   if (h) h.hidden = !on;
   // (in a test the mushaf stays hidden: nothing to choose)
   const v = document.getElementById("vmode");
-  if (v) { v.hidden = !on || hidePlace(); const t = settings.blind ? "بالمصحف" : "بلا مصحف"; v.setAttribute("aria-label", t); v.querySelector("span")!.textContent = t; }
+  // (there from the moment the ayahs are hidden, in the same place before reciting and during it: the owner found the
+  // choice at the top before a take and at the bottom in it confusing)
+  if (v) { v.hidden = !settings.veil || hidePlace(); const t = settings.blind ? "بالمصحف" : "بلا مصحف"; v.setAttribute("aria-label", t); v.querySelector("span")!.textContent = t; }
 }
 // ---------- الفتح: reveal the next word or ayah while reciting from memory ----------
 export function nextHidden(): { id: number; w: number } | null {
@@ -155,7 +163,7 @@ export function init() {
   $("vmode").onclick = () => {
     if (hidePlace()) return;
     settings.veil = true; settings.blind = !settings.blind;
-    saveSettings(); syncVeil();
+    saveSettings(); syncVeil(true);
   };
   // automatic الفتح after a stretch of silence
   setInterval(() => {

@@ -20,10 +20,8 @@ ok((await p.textContent("#sheet-title")) === "الإعدادات", "and back to 
 await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(300);
 await p.mouse.move(180, 300); await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(700);
 await p.click("#a-play"); await p.waitForTimeout(400);
-ok((await p.textContent("#sheet-title")) === "الاستماع" && !!(await p.$("#rec")) && (await p.$$("#ls-rep button")).length === 4, "«استمع من هنا» opens the choices: reciter and repeat");
+ok((await p.textContent("#sheet-title")) === "خيارات التلاوة" && !!(await p.$("#ls-one")) && !!(await p.$("#ls-on")), "«استمع من هنا» opens the choices: this ayah, or from it on");
 await p.screenshot({ path: "/tmp/f3.png" });
-await p.locator("#ls-rep button").nth(1).click(); await p.waitForTimeout(200);
-ok((await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).repeat)) === 3, "the repeat chosen there is kept");
-await p.click("#ls-go"); await p.waitForTimeout(900);
+await p.click("#ls-on"); await p.waitForTimeout(900);
 ok(await p.evaluate(() => document.getElementById("sheet").hidden && !document.getElementById("player").hidden), "«استمع من هذه الآية»: the sheet closes and the player comes");
 console.log(errs.length ? "PAGE ERRORS " + errs.join("|") : "no page errors", "·", fails ? fails + " FAILED" : "all passed"); await b.close();

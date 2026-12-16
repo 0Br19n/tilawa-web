@@ -7,7 +7,7 @@ import { $, toast, opens, ask, snapshot, undoToast } from "./common";
 import { onPage, scrubOpen } from "./scrub";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
-import { live, markOwnMistake, syncPlain, dismissMistake } from "./live";
+import { live, markOwnMistake, syncPlain, dismissMistake, owed } from "./live";
 import { ayahSheet, mistakeSheet } from "./shared";
 import { syncVeil, syncHeat } from "./veil";
 import { loadEngine } from "../engine";
@@ -41,7 +41,8 @@ export async function boot() {
     const k = wkey(s, a, w);
     const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
     // a mistake marked in this take is taken off at once (the owner's wish: no sheet in the way; «تراجع» brings it back)
-    if (mushaf.marks.has(k)) { const back = snapshot(); dismissMistake(k, "take"); if (settings.vibrate) navigator.vibrate?.(20); undoToast("حُذف الخطأ", back, 2600); }
+    // (so is a word the engine shows as left out and not yet sure of: holding it used to add a mistake on it instead)
+    if (mushaf.marks.has(k) || [...owed.values()].includes(k)) { const back = snapshot(); dismissMistake(k, "take"); if (settings.vibrate) navigator.vibrate?.(20); undoToast("حُذف الخطأ", back, 2600); }
     else if (live) markOwnMistake(k);
     else if (marked) mistakeSheet(k, () => ayahSheet(ayahId(s, a), w));
     else ayahSheet(ayahId(s, a), w);

@@ -13,7 +13,7 @@ await p.addInitScript(() => {
   localStorage.setItem("tasmee.settings", JSON.stringify({ theme: "dark", mushaf: "app", veil: true }));
 });
 await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(4000);
-ok(await p.evaluate(() => document.getElementById("vmode").hidden), "not shown before reciting");
+ok(await p.evaluate(() => document.getElementById("vmode").hidden === !document.body.classList.contains("veiled")), "before reciting: shown only while the ayahs are hidden");
 // the edge: no word's ink is cut (the body's clip reaches into the margin)
 ok(await p.evaluate(() => { const s = [...document.querySelectorAll(".slide")].find((x) => x.querySelector('.w[data-k^="47:3:"]')); const body = s.querySelector(".pg-body").getBoundingClientRect(), txt = s.querySelector(".txt").getBoundingClientRect(); return txt.left - body.left >= 8 && body.right - txt.right >= 8; }), "the page's clip is 8px or more outside the text on both sides");
 await p.click("#mic"); await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
@@ -28,7 +28,7 @@ ok(sz[0][0] === sz[1][0] && sz[0][1] === sz[1][1], "the two buttons are one size
 await p.screenshot({ path: "/tmp/vm-veil.png" });
 await p.click("#vmode"); await p.waitForTimeout(600);
 ok(await p.evaluate(() => document.body.classList.contains("blind") && !document.getElementById("blind").hidden && document.getElementById("mic").classList.contains("live") && document.getElementById("vmode").textContent.trim() === "بالمصحف"), "a tap: no mushaf, still reciting, and the button says «بالمصحف»");
-ok(await p.evaluate(() => /كَفَرُوا/.test(document.getElementById("blind").textContent)), "the words already recited are there");
+ok(await p.evaluate(() => document.querySelectorAll('#bl-text .bw').length >= 3), "the words already recited are there");
 const sz2 = await p.evaluate(() => ["vmode", "hint"].map((i) => Math.round(document.getElementById(i).getBoundingClientRect().width)));
 ok(sz2[0] === sz2[1], "and still one size when it says «بالمصحف» " + sz2);
 await p.screenshot({ path: "/tmp/vm-blind.png" });
@@ -36,6 +36,17 @@ await p.click("#vmode"); await p.waitForTimeout(600);
 ok(await p.evaluate(() => !document.body.classList.contains("blind") && document.body.classList.contains("veiled") && document.getElementById("mic").classList.contains("live")), "a second tap: the page again with its ayahs hidden, still reciting");
 await p.click("#mic"); await p.waitForTimeout(1500);
 await p.evaluate(() => document.getElementById("sheet-x")?.click());
-ok(await p.evaluate(() => document.getElementById("vmode").hidden), "gone when the take ends");
+ok(await p.evaluate(() => !document.getElementById("vmode").hidden), "still there when the take ends (the ayahs are still hidden)");
 ok(errs.length === 0, "no page errors " + errs.join(" | "));
-await b.close(); console.log(fails ? fails + " FAILED" : "all passed");
+// 7.22: the same button is there before a take too (no choice at the top any more)
+{ const q = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await q.addInitScript(() => { localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); });
+  await q.goto("http://127.0.0.1:8766/"); await q.waitForTimeout(2500);
+  ok(await q.evaluate(() => document.getElementById("vmode").hidden), "ayahs shown: no button");
+  await q.click("#veil"); await q.waitForTimeout(700);
+  ok(await q.evaluate(() => !document.getElementById("vmode").hidden && getComputedStyle(document.getElementById("veil-seg")).display === "none" && getComputedStyle(document.getElementById("w-surah")).visibility !== "hidden"), "ayahs hidden, not reciting: the button is below already, nothing at the top, the surah's name stays");
+  await q.click("#vmode"); await q.waitForTimeout(700);
+  ok(await q.evaluate(() => document.body.classList.contains("blind") && document.getElementById("vmode").textContent.trim() === "بالمصحف"), "a tap: no mushaf");
+  await q.screenshot({ path: "/tmp/vm-idle.png" }); await q.close(); }
+await b.close();
+console.log(fails ? fails + " FAILED" : "all passed");

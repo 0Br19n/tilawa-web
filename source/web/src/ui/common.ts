@@ -29,7 +29,7 @@ export const S: {
   /** the ayahs hidden for a recital from memory, and shown again when the take ends */
   veilWas: { veil: boolean; blind: boolean } | null;
   /** The last take, kept until the reciter has looked at its mistakes (and removed false ones). */
-  pending: { rec?: Blob; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
+  pending: { rec?: Blob; times?: Record<number, [number, number]>; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
   resumeAt: number;
   /** `origin`: where the engine's evidence began when the stop was made (still the same there = the reciter never went back) */
   held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string } | null;
@@ -278,9 +278,7 @@ export function init() {
   (window as unknown as { onSystemTheme?: () => void }).onSystemTheme = applyTheme;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && settings.theme === "auto") applyTheme(); });
   // a message sits where the recitation bar is: the bar steps aside while one shows, so the two are never read through each other
-  // (how far down the messages reach: a quiz's question under the bar moves below a tall one instead of being covered)
-  const reach = () => document.body.style.setProperty("--toast-b", $("toast").childElementCount ? `${Math.ceil($("toast").getBoundingClientRect().bottom)}px` : "0px");
-  new MutationObserver(() => { document.body.classList.toggle("toasting", $("toast").childElementCount > 0); reach(); requestAnimationFrame(reach); }).observe($("toast"), { childList: true });
+  new MutationObserver(() => document.body.classList.toggle("toasting", $("toast").childElementCount > 0)).observe($("toast"), { childList: true });
   document.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest?.("#ask")) return;
     for (const sel of document.querySelectorAll<HTMLSelectElement>("select.sel")) {
