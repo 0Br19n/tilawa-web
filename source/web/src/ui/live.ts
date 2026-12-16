@@ -107,6 +107,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   plainKeep = plainTake && check;
   document.body.classList.toggle("plain-take", plainTake);
   commitPending();
+  mushaf.touched = false; // (a new take: the enlarged page follows the reading again until it is touched)
   S.pending = null;
   starting = true;
   S.cancelStart = false;
@@ -571,8 +572,7 @@ export function onPosition(e: PositionEvent) {
     for (const k of fill) if (extra.get(k)?.cls === "skipped_passage" && mushaf.marks.get(k) === "skipped_passage") { extra.delete(k); mushaf.setMark(k, null); }
     if (lastPos && ord(cur) > ord(lastPos)) {
       const over = [...wordsBetween(lastPos, cur)].slice(1, -1).filter((k) => !fill.includes(k) && !mushaf.said.has(k) && !mushaf.marks.has(k) && !dismissed.has(k) && examPart.keys.includes(k));
-      // (a word or two not reported on the way is the engine running behind, and is left to its own judgement)
-      if (over.length < 3) over.length = 0;
+      // (one word too: the owner wants every word passed over marked at once, not shown as «…»; read after all, it goes)
       for (const k of over) { extra.set(k, mistakeOf(k, "skipped_passage")); mushaf.setMark(k, "skipped_passage"); }
       if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
     }

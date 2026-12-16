@@ -258,7 +258,7 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar", "wlog", "wdays"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
   // (a value that cannot be read is left out: the rest of the backup is still worth having)

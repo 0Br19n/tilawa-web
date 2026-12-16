@@ -1,4 +1,5 @@
 // The Android shell bridge, reminders, and the home-screen widget's rows and its «أتممت».
+import { logW, quietly, WLOG, WDAYS } from "../wlog";
 import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs } from "../data";
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
 import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
@@ -150,8 +151,9 @@ export function countPart(g: string, readOnly: boolean): string | null {
 /** «أتممت» by hand, with «تراجع» */
 export function partDone(g: string, back: () => void = hifzHub, readOnly = false) {
   if (live || starting) return toast("أوقف التلاوة أولاً");
-  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm"], before = keys.map((k) => localStorage.getItem(k));
-  const name = countPart(g, readOnly);
+  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", WLOG, WDAYS], before = keys.map((k) => localStorage.getItem(k));
+  const name = quietly(() => countPart(g, readOnly));
+  if (name != null) { logW(readOnly ? `قراءة ${name}: حُسبت بزر «أتممت»` : `${name}: حُسب منتهياً بزر «أتممت»`, { ok: true, by: "hand" }); if (g === "new" || g === "near" || g === "far") savePlan(loadPlan()); }
   if (name == null) return g === "thabit" ? thabitSheet() : g === "khatm" ? khatmSheet() : g === "new" || g === "near" || g === "far" ? hifzSheet() : hifzHub();
   syncSeg(); syncReminder();
   back();

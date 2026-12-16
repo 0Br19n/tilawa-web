@@ -3,6 +3,7 @@ import { state, settings, forgetTakeMistake, addManualMistake, type TakeKind } f
 import { ayahId, ayahAt, pageOf, pageRange, arNum, normalize, surahName, TOTAL_PAGES, ayahOr, itemAt } from "../data";
 import { loadPlan, todayKey, ensureDay, needTest, mustRead, setMustRead, roleOf, halfName, testMax, markTested, tasmeeOf, readDone, nearPages, quizSize, quizPassed, hasQuiz, quizOk } from "../hifz";
 import { pickQuiz } from "../quiz";
+import { logW } from "../wlog";
 import { plural } from "./shared";
 import { S, ask, toast, closeSheet, esc, ICON } from "./common";
 import type { Passage } from "../engine";
@@ -305,6 +306,7 @@ export function examResult(e: Exam) {
     S.askClose = null; ov.remove();
     if (e.id) runSave(e.id, null);
     const pass = errs.size + more <= e.max;
+    logW(`${e.title}: ${pass ? "اجتزت" : "لم تجتز"} · الأخطاء ${arNum(errs.size + more)} والحد ${arNum(e.max)}`, { ok: pass });
     const pages = [...new Set([...errs].map((k) => { const [s2, a2] = unkey(k); return pageOf(ayahId(s2, a2)); }))];
     e.done(pass, pass ? [] : pages.length ? pages : [...new Set(e.parts.map((x) => x.page))]);
   };

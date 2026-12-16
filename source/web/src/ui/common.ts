@@ -101,6 +101,7 @@ export const ICON = {
   grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
   sliders: I("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"),
   book: I("M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"),
+  log: I("M5 5.5h14v14H5zM5 9.5h14M9 3.5v4M15 3.5v4M8 13h3M8 16h6"),
   up: I("M12 20V9M7 13.5l5-5 5 5M5 4h14"),
 };
 // the last twenty errors of the page, kept on the phone: something to go back to when a reader reports a fault

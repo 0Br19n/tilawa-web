@@ -30,7 +30,11 @@ await p.click('[data-quiz="near"]'); await liveOn(); await p.waitForTimeout(600)
 ok(/اضغط مطوّلاً/.test(await txt("#cue")), "the question's line says how to mark a missed mistake");
 const q = await p.evaluate(() => window.quizNow());
 const gap = q.keys[5];
-for (const [i, k] of q.keys.entries()) if (i !== 5) await pos(k, i < 5 ? q.keys[0] : q.keys[6]);
+for (const [i, k] of q.keys.entries()) {
+  if (i === 5) continue;
+  await pos(k, i < 5 ? q.keys[0] : q.keys[6]);
+  if (i === 7) { await p.waitForTimeout(400); ok(await p.evaluate((k) => !!document.querySelector(`#pager .w.skipped_passage[data-k="${k}"]`), gap), "a single word passed over is marked at once, while reciting"); }
+}
 await idle(); await p.waitForTimeout(800);
 ok((await p.locator("#ask .exres").count()) === 1 && /انتهيت من السؤال ١ من ٢/.test(await txt("#ask")), "after the question: its review");
 ok((await p.locator(`#ask [data-x="${gap}"]`).count()) === 1, "the one word left out is listed as a mistake");
@@ -77,6 +81,17 @@ ok((await txt("#ls-seg-o")) === "بلا نهاية" && await p.evaluate(() => do
 await p.screenshot({ path: "/tmp/v724-listen.png" });
 await p.$eval("#ls-seg-r", (r) => { r.value = "30"; r.dispatchEvent(new Event("input")); });
 ok((await txt("#ls-seg-o")) === "٣٠ مرة" && !(await p.evaluate(() => document.getElementById("ls-seg-inf").classList.contains("on"))), "moving the slider ends ∞: " + await txt("#ls-seg-o"));
+// − and +: one at a time, held they run on; at ∞, − comes back to the count
+for (let i = 0; i < 3; i++) await p.click("#ls-seg-p");
+ok((await txt("#ls-seg-o")) === "٣٣ مرة", "+ three times: " + await txt("#ls-seg-o"));
+await p.click("#ls-seg-m");
+ok((await txt("#ls-seg-o")) === "٣٢ مرة", "−: " + await txt("#ls-seg-o"));
+const mb = await p.locator("#ls-seg-p").boundingBox();
+await p.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up();
+ok((await txt("#ls-seg-o")) === "٥٠ مرة" && await p.evaluate(() => document.getElementById("ls-seg-p").disabled), "+ held runs up to 50 and stops: " + await txt("#ls-seg-o"));
+await p.click("#ls-seg-inf"); await p.click("#ls-seg-m");
+ok((await txt("#ls-seg-o")) === "٥٠ مرة", "− at ∞: back to the count");
+await p.screenshot({ path: "/tmp/v724-step.png" });
 // 4. the player's repeat: 1, 2, 3 … 10, ∞; held: the slider
 await p.click("#ls-go"); await p.waitForTimeout(600);
 await p.evaluate(() => { document.getElementById("player").hidden = false; });

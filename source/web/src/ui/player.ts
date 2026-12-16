@@ -10,20 +10,34 @@ import { live, starting } from "./live";
 export const REP_MAX = 50;
 type RepK = "segRep" | "repeat"; type InfK = "segInf" | "repInf";
 export const repHtml = (id: string, label: string) => `
-  <div class="ls-rep"><div class="ls-rep-top"><span>${label}</span><output id="${id}-o"></output></div>
+  <div class="ls-rep"><div class="ls-rep-top"><span>${label}</span>
+      <div class="rep-step"><button type="button" id="${id}-m" aria-label="أنقص">−</button><output id="${id}-o"></output><button type="button" id="${id}-p" aria-label="زد">+</button></div></div>
     <div class="ls-rep-row"><input type="range" min="1" max="${REP_MAX}" step="1" id="${id}-r" aria-label="${label}"><button type="button" class="ls-infb" id="${id}-inf" aria-label="بلا نهاية">∞</button></div></div>`;
 export const repText = (k: RepK, inf: InfK) => settings[inf] ? "بلا نهاية" : settings[k] === 1 ? "مرة" : settings[k] === 2 ? "مرتان" : settings[k] <= 10 ? `${arNum(settings[k])} مرات` : `${arNum(settings[k])} مرة`;
 export function repWire(id: string, k: RepK, inf: InfK, changed: () => void = () => {}) {
-  const r = $<HTMLInputElement>(`${id}-r`), b = $(`${id}-inf`);
+  const r = $<HTMLInputElement>(`${id}-r`), b = $(`${id}-inf`), minus = $<HTMLButtonElement>(`${id}-m`), plus = $<HTMLButtonElement>(`${id}-p`);
   const draw = () => {
     r.value = String(settings[k]);
     r.classList.toggle("inf", settings[inf]);
     r.style.setProperty("--p", settings[inf] ? "100%" : `${((settings[k] - 1) / (REP_MAX - 1)) * 100}%`);
     $(`${id}-o`).textContent = repText(k, inf);
     b.classList.toggle("on", settings[inf]); b.setAttribute("aria-pressed", String(settings[inf]));
+    minus.disabled = !settings[inf] && settings[k] <= 1;
+    plus.disabled = !settings[inf] && settings[k] >= REP_MAX;
   };
-  r.oninput = () => { settings[k] = +r.value; settings[inf] = false; saveSettings(); repLabel(); draw(); changed(); };
-  b.onclick = () => { settings[inf] = !settings[inf]; saveSettings(); repLabel(); draw(); changed(); };
+  const set = (v: number, infOn = false) => { settings[k] = Math.max(1, Math.min(REP_MAX, v)); settings[inf] = infOn; saveSettings(); repLabel(); draw(); changed(); };
+  r.oninput = () => set(+r.value);
+  b.onclick = () => set(settings[k], !settings[inf]);
+  // − and +: one at a time; held, they run on (faster the longer they are held)
+  for (const [btn, d] of [[minus, -1], [plus, 1]] as const) {
+    let t = 0, n = 0;
+    const step = () => { if (settings[inf]) return set(settings[k]); set(settings[k] + d); };
+    const stop = () => { clearTimeout(t); t = 0; };
+    btn.onpointerdown = (e) => { e.preventDefault(); n = 0; step(); const go = () => { n++; step(); t = window.setTimeout(go, n > 6 ? 50 : 110); }; t = window.setTimeout(go, 380); };
+    btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
+    btn.oncontextmenu = (e) => e.preventDefault();
+    btn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } };
+  }
   draw();
   return draw;
 }

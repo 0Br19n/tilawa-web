@@ -1,5 +1,6 @@
 // ورد الحفظ: الجديد (new pages repeated N times), الجوار (the last N memorized pages), المراجعة (a rotating window over older memorized pages).
 import { safeSet } from "./store";
+import { snapDay, logW } from "./wlog";
 import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, juzOf, layoutVersion, pageOf, pageRange, pageSplit, surahFirstPage, surahs, surahAt } from "./data";
 
 export interface Day {
@@ -159,6 +160,15 @@ export function loadPlan(): Plan {
 }
 export function savePlan(p: Plan) {
   try { const v = JSON.stringify(p); if (safeSet(KEY, v)) ownJson = v; } catch {}
+  // سجل الأوراد: the day as it now stands
+  try { if (p.enabled && p.day) snapDay(daySnap(p)); } catch {}
+}
+function daySnap(p: Plan) {
+  const d = p.day!, t = target(p);
+  const part = (r: "near" | "far") => { const ts = tasmeeOf(p, r); return { pages: [...(r === "near" ? nearPages(p) : d.farPages)], done: [...(r === "near" ? d.nearDone : d.farDone)], ...(ts.all.length ? { test: ts.all, tested: ts.all.filter((x) => !ts.left.includes(x)) } : {}) }; };
+  const quiz: { near?: boolean; far?: boolean } = {};
+  for (const r of ["near", "far"] as const) if (hasQuiz(p, r)) quiz[r] = quizOk(p, r);
+  return { key: d.key, nw: d.newPages.map((pg) => ({ p: pg, reps: d.reps[pg] ?? 0, of: t, ...(p.test?.new ? { test: true, tested: !!d.tested?.includes(pg) } : {}) })), near: part("near"), far: part("far"), quiz, ...(d.half ? { half: d.half } : {}) };
 }
 
 export const todayKey = dayKey;
@@ -772,6 +782,7 @@ export function recordPass(p: Plan, page: number, learn = true): { role: PageRol
     const n = (p.day.reps[page] ?? 0) + 1;
     p.day.reps[page] = n;
     savePlan(p);
+    logW(`قراءة الجديد · صفحة ${arNum(page)} (${arNum(n)} من ${arNum(target(p))})`, { day: p.day.key, ...(n >= target(p) ? { ok: true } : {}) });
     return { role, reps: n, done: n >= target(p) };
   }
   const list = role === "near" ? p.day.nearDone : p.day.farDone;
@@ -780,6 +791,8 @@ export function recordPass(p: Plan, page: number, learn = true): { role: PageRol
   const n = (p.day.rrep?.[page] ?? 0) + 1;
   p.day.rrep = { ...(p.day.rrep ?? {}), [page]: n };
   const learnt = () => { const s = learn ? seenStyle(p, role) : null; if (s) p.revSeen = s; };
+  const nm = role === "near" ? "الجوار" : "المراجعة";
+  logW(`قراءة ${nm} · صفحة ${arNum(page)}${t > 1 ? ` (${arNum(n)} من ${arNum(t)})` : ""}`, { day: p.day.key, ...(n >= t ? { ok: true } : {}) });
   if (n < t) { learnt(); savePlan(p); return { role, reps: n, done: false }; }
   list.push(page);
   learnt();

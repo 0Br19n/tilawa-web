@@ -1,6 +1,6 @@
 // ورد الحفظ: starting it, its sheet, and choosing what is already memorized.
 import { hifzSetup, mapView } from "./lazy";
-import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
+import { markTested, quizPassed, ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
 import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
 import { mushaf } from "./app";
@@ -12,6 +12,8 @@ import { memRanges, plural, wireGo } from "./shared";
 import { ensureThabit, loadThabit } from "../thabit";
 import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
+import { logW, WLOG, WDAYS } from "../wlog";
+import { wirdLog } from "./wirdlog";
 
 export function startWird(only?: "new" | "near" | "far") {
   const plan = ensureDay(loadPlan());
@@ -122,7 +124,7 @@ export function hifzSheet() {
         const state = r.done ? "تمّ ✓" : r.x ? `${r.n && !/^[٠0]\//.test(r.n) ? `قرأت ${r.n.replace("/", " من ")}` : "لم يُقرأ بعد"}${rows[k].length ? ` · ثم ${k === "new" || tasmeeOf(plan, k as "near" | "far").all.length ? "تسميعه" : "اختباره"} غيباً` : ""}` : `قُرئ ✓${owes ? ` · بقي ${r.a === "اختبار" ? "الاختبار" : "التسميع"}` : ""}`;
         return `<div class="wpart${r.done ? " done" : ""}">
           <div class="wp-top"><span class="wp-ic">${icon}</span><span class="wp-t"><b>${name}</b><small>${r.s}</small></span>
-            ${r.done ? `<span class="wp-ok">${ICON.check}</span>` : `${r.x ? `<button class="wp-b" data-done3="${k}">أتممت</button>` : ""}<button class="wp-b go" data-go3="${k}" ${k === "new" ? 'id="hz-go"' : ""}>${r.a || "ابدأ"}</button>`}</div>
+            ${r.done ? `<span class="wp-ok">${ICON.check}</span>` : `${r.x ? `<button class="wp-b" data-done3="${k}">أتممت</button>` : owes ? `<button class="wp-b" data-sheikh="${k}">عند شيخ</button>` : ""}<button class="wp-b go" data-go3="${k}" ${k === "new" ? 'id="hz-go"' : ""}>${r.a || "ابدأ"}</button>`}</div>
           <details class="wp-more" data-pbp="m-${k}" ${pbpOpen.has(`m-${k}`) || foldsOpen ? "open" : ""}><summary><span>${state}</span><em>تعديل يدوي</em></summary>${manual}${rows[k].join("")}</details></div>`;
       };
       const held = !d.newPages.length && d.heldPages?.length;
@@ -134,6 +136,7 @@ export function hifzSheet() {
     <div class="btns">
       <button class="btn" id="hz-map">${ICON.grid} المحفوظ</button>
       <button class="btn" id="hz-edit">${ICON.sliders} إعدادات الخطة</button>
+      <button class="btn wide hz-log" id="hz-log">${ICON.log} سجل الأوراد</button>
     </div>`, { tall: true, back: hifzHub });
   body.scrollTop = at; // (a tap in the sheet does not send it back to its top)
   wireGo(body);
@@ -155,12 +158,16 @@ export function hifzSheet() {
     syncSeg(); syncReminder(); hifzSheet();
   }));
   $("hz-map").onclick = () => mapView(hifzSheet);
+  $("hz-log").onclick = () => wirdLog(hifzSheet);
+  body.querySelectorAll<HTMLElement>("[data-sheikh]").forEach((b) => (b.onclick = () => sheikhDone(b.dataset.sheikh as "new" | "near" | "far")));
   $("hz-edit").onclick = () => hifzSetup(true);
   body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {
     const [dv = NaN, pg = NaN] = b.dataset.rep!.split(":").map(Number);
     const pl = ensureDay(loadPlan());
     if (!pl.day!.newPages.includes(pg)) return hifzSheet(); // (the day turned while the sheet was open)
-    pl.day!.reps[pg] = Math.max(0, Math.min(t, (pl.day!.reps[pg] ?? 0) + dv));
+    const was = pl.day!.reps[pg] ?? 0;
+    pl.day!.reps[pg] = Math.max(0, Math.min(t, was + dv));
+    if (pl.day!.reps[pg] !== was) logW(`قراءة الجديد · صفحة ${arNum(pg)}: ${arNum(pl.day!.reps[pg]!)} من ${arNum(t)}`, { by: "hand", day: pl.day!.key, ...(pl.day!.reps[pg]! >= t ? { ok: true } : {}) });
     savePlan(pl); syncSeg(); syncReminder(); hifzSheet();
   }));
   body.querySelectorAll<HTMLElement>("[data-tick]").forEach((b) => (b.onclick = () => {
@@ -242,4 +249,24 @@ export function memPicker(host: HTMLElement, has: (pg: number) => boolean, apply
   if (opts.remove) q("#mpk-rm").onclick = () => go(false);
   draw();
   return { redraw: draw, pending: pagesNow, clear };
+}
+
+/** «عند شيخ»: the part's recital from memory (or its quiz) was done before a teacher: counted as passed, and so written
+ *  in سجل الأوراد. With «تراجع». */
+async function sheikhDone(k: "new" | "near" | "far") {
+  if (live) return void toast("أوقف التلاوة أولاً");
+  const name = k === "new" ? "الجديد" : k === "near" ? "الجوار" : "المراجعة";
+  const pl0 = ensureDay(loadPlan());
+  const quiz = k !== "new" && hasQuiz(pl0, k) && !quizOk(pl0, k);
+  const what = quiz ? `اختبار ${name}` : `تسميع ${name}`;
+  const { ask } = await import("./common");
+  if (!(await ask(`سمّعت ${name} عند شيخ؟`, `يُحسب <strong>${what}</strong> مجتازاً اليوم، ويُكتب في سجل الأوراد أنه عند شيخ.`, "نعم، اجتزته", { no: "لا" }))) return;
+  const keys = ["tasmee.hifz", WLOG, WDAYS], before = keys.map((x) => localStorage.getItem(x));
+  const pl = ensureDay(loadPlan()), d = pl.day!;
+  if (k === "new") { for (const p of d.newPages) if (!d.tested?.includes(p)) markTested(pl, p); }
+  else { for (const p of tasmeeOf(pl, k).left) markTested(pl, p); if (hasQuiz(pl, k) && !quizOk(pl, k)) quizPassed(pl, k); }
+  releaseHeld(pl); savePlan(pl);
+  logW(`${what}: اجتزته عند شيخ`, { ok: true, by: "sheikh", day: d.key });
+  syncSeg(); syncReminder(); hifzSheet();
+  undoToast(`حُسب ${what} مجتازاً عند شيخ ✓`, () => { keys.forEach((x, i) => (before[i] == null ? localStorage.removeItem(x) : localStorage.setItem(x, before[i]!))); syncSeg(); syncReminder(); hifzSheet(); }, 8000);
 }

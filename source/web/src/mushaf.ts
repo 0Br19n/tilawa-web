@@ -75,6 +75,7 @@ export class Mushaf {
     let lp = 0, longDone = false, sx = 0, sy = 0;
     const cancel = () => clearTimeout(lp);
     host.addEventListener("pointerdown", (e) => {
+      this.touched = true; // (the reciter has his hand on the page: it no longer scrolls by itself)
       longDone = false; cancel();
       const w = (e.target as HTMLElement).closest<HTMLElement>(".w");
       if (!w) return;
@@ -438,6 +439,9 @@ export class Mushaf {
     return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
   }
 
+  /** a touch on the page during a take: from then on an enlarged page is not scrolled to the word being read (the
+   *  owner: holding a word to mark it, the page moved under the finger and another word was marked). A new take resets it. */
+  touched = false;
   setCurrent(k: string | null) {
     if (this.curWord) this.q(this.curWord)?.classList.remove("cur");
     this.curWord = k;
@@ -445,7 +449,7 @@ export class Mushaf {
     const el = this.q(k);
     el?.classList.add("cur");
     // keep the word visible on scrollable (enlarged) pages
-    if (el && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (el && !this.touched && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   markSaid(keys: string[]) {
