@@ -37,10 +37,10 @@ await p.evaluate(() => { const s = document.getElementById("ls-fa"); s.value = "
 const r2 = await p.evaluate(() => ["fs", "fa", "ts", "ta"].map((x) => document.getElementById("ls-" + x).value));
 ok(r2.join() === "3,15,3,15", `a start after the end moves the end along: ${r2}`);
 // (7.23: the repeats are sliders now, tested in v723.mjs)
-await p.evaluate(() => { const r = document.getElementById("ls-repeat-r"); r.value = "3"; r.dispatchEvent(new Event("input")); });
+await p.evaluate(() => { const r = document.getElementById("ls-rep-r"); r.value = "3"; r.dispatchEvent(new Event("input")); });
 let st = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")));
 ok(st.repeat === 3 && st.segRep === 1, `kept: ayah ×${st.repeat}, passage ×${st.segRep}`);
-await p.evaluate(() => { const r = document.getElementById("ls-repeat-r"); r.value = "1"; r.dispatchEvent(new Event("input")); });
+await p.evaluate(() => { const r = document.getElementById("ls-rep-r"); r.value = "1"; r.dispatchEvent(new Event("input")); });
 await p.click("#sheet-x"); await p.waitForTimeout(300);
 // ---- an ayah's «خيارات التلاوة»
 await p.click('[data-k="3:5:0"]'); await p.waitForTimeout(500);

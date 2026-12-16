@@ -730,7 +730,7 @@ export function syncSeg() {
     const pt = partNow(S.exam);
     mushaf.setPart(null);
     const n = new Set([...S.exam.errs, ...takeKeys((k) => pt.keys.includes(k))]).size;
-    cue.innerHTML = `<b>${S.exam.parts.length > 1 ? `${S.exam.title} · السؤال ${arNum(S.exam.i + 1)} من ${arNum(S.exam.parts.length)}` : S.exam.title}</b><span>${S.exam.quiz && pt.ctx ? `بعد قوله: «<span class="qtxt">${esc(pt.ctx)}</span>»<br>` : ""}ابدأ من «<span class="qtxt">${esc(pt.say)}</span>» ${pt.to}</span><small>غيباً · الأخطاء ${arNum(n)} · الحد ${arNum(S.exam.max)}</small>`;
+    cue.innerHTML = `<b>${S.exam.parts.length > 1 ? `${S.exam.title} · السؤال ${arNum(S.exam.i + 1)} من ${arNum(S.exam.parts.length)}` : S.exam.title}</b><span>${S.exam.quiz && pt.ctx ? `بعد قوله: «<span class="qtxt">${esc(pt.ctx)}</span>»<br>` : ""}ابدأ من «<span class="qtxt">${esc(pt.say)}</span>»${pt.sura ? ` من سورة ${pt.sura}` : ""} ${pt.to}</span><small>غيباً · الأخطاء ${arNum(n)} · الحد ${arNum(S.exam.max)}</small><small class="cue-tip">خطأ فات التطبيق؟ اضغط مطوّلاً على الكلمة</small>`;
     cue.hidden = false; return;
   }
   if (on && S.cueSay && !dr && !wirdSegment(mushaf.page)) {

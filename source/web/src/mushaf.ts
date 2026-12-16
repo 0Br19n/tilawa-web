@@ -168,7 +168,7 @@ export class Mushaf {
   }
 
   rerenderAll() {
-    for (const q of [...this.rendered]) { this.rendered.delete(q); this.render(q); }
+    for (const q of [...this.rendered]) { this.holdScroll(q); this.rendered.delete(q); this.render(q); } // (held before: render() holds only a page still drawn)
   }
 
   /** switch between our mushaf and a printed one */
@@ -331,13 +331,13 @@ export class Mushaf {
     this.fit(p);
     if (!g) return;
     // shown once the page's font is there; if it cannot be had (never downloaded, no internet), in the plain font
-    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.rendered.delete(p); this.render(p); } };
+    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.holdScroll(p); this.rendered.delete(p); this.render(p); } };
     const late = setTimeout(plain, 4000);
     pageFont("madina", p).then(() => {
       clearTimeout(late);
       if (this.kind !== "app" || !this.rendered.has(p)) return;
       this.fontReady.add(p);
-      if (this.plainPages.delete(p)) { this.rendered.delete(p); return this.render(p); } // it came after all
+      if (this.plainPages.delete(p)) { this.holdScroll(p); this.rendered.delete(p); return this.render(p); } // it came after all
       slide.querySelector(".page")?.classList.add("ready");
       this.fit(p);
     }).catch(() => { clearTimeout(late); plain(); });

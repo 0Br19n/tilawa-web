@@ -35,7 +35,7 @@ ok(await p.evaluate(() => document.body.classList.contains("blind")) && /مخف�
 // something saves the settings meanwhile (the repeat button of the player does)
 await p.evaluate(() => document.getElementById("pl-rep").click()); await p.waitForTimeout(200);
 let sv = await saved();
-ok(sv.veil === false && sv.blind === false && sv.repeat === 3, "settings saved during the recital keep the reciter's own view: " + JSON.stringify([sv.veil, sv.blind, sv.repeat]));
+ok(sv.veil === false && sv.blind === false && sv.repeat === 2, "settings saved during the recital keep the reciter's own view: " + JSON.stringify([sv.veil, sv.blind, sv.repeat]));
 await p.waitForTimeout(4200); // (a take shorter than four seconds is not kept in the history)
 await p.evaluate(() => { for (const k of ["2:6:3", "2:7:2"]) window.markOwn(k); });
 await recite(page3); await idle(); await p.waitForTimeout(600);

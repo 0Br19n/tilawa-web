@@ -16,7 +16,7 @@ await p.goto(`http://127.0.0.1:8766/`); await p.waitForTimeout(2500);
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };
 const W = (s, a, w) => ({ surah: s, ayah: a, word: w }); let t = 1000;
 const pos = (s, a, w, from) => p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(s, a, w), span: { start: W(...from), end: W(s, a, w) } }] });
-const L = { 6: 10, 7: 14, 8: 11, 9: 9, 10: 12, 11: 9, 12: 6, 13: 20, 14: 16, 15: 8, 16: 13 };
+const L = { 6: 10, 7: 14, 8: 11, 9: 9, 10: 12, 11: 11, 12: 6, 13: 20, 14: 16, 15: 8, 16: 13 };
 const page3 = async () => { for (const a of [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) for (let w = 1; w <= L[a]; w++) await pos(2, a, w, [2, 6, 1]); await p.waitForTimeout(900); };
 const plan = () => p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")));
 const liveOn = () => p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });

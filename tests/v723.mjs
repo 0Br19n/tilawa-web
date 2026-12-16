@@ -21,21 +21,21 @@ ok(xs[0] < xs[1] && xs[1] < xs[2], `gear at the left edge, then search, bookmark
 await p.screenshot({ path: "/tmp/v723_top.png", clip: { x: 0, y: 0, width: 390, height: 60 } });
 // ---- listening: the dock opens on the page in view
 await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(400);
-ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "page" && document.getElementById("ls-range").hidden && /صفحة ٤٦٢/.test(document.getElementById("ls-what").textContent)), "opens on «الصفحة», page ٤٦٢: " + await p.textContent("#ls-what"));
+ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "page" && document.getElementById("ls-range").hidden && document.getElementById("ls-uf").value === "462" && document.getElementById("ls-ut").value === "462"), "opens on «الصفحة», page ٤٦٢: " + await p.textContent("#ls-what"));
 await p.click('#ls-by [data-v="surah"]'); await p.waitForTimeout(150);
-ok(/سورة الزمر كاملة · ٧٥ آية/.test((await p.textContent("#ls-what")).replace(/[\u064B-\u0652]/g, "")), "«السورة»: " + await p.textContent("#ls-what"));
+ok(/سورة واحدة · ٧٥ آية/.test(await p.textContent("#ls-what")) && await p.evaluate(() => document.getElementById("ls-uf").value === "39"), "«السورة»: " + await p.textContent("#ls-what"));
 await p.click('#ls-by [data-v="juz"]'); await p.waitForTimeout(150);
-ok(/الجزء ٢٤ كاملاً/.test(await p.textContent("#ls-what")), "«الجزء»: " + await p.textContent("#ls-what"));
+ok(/جزء واحد/.test(await p.textContent("#ls-what")) && await p.evaluate(() => document.getElementById("ls-uf").value === "24"), "«الجزء»: " + await p.textContent("#ls-what"));
 await p.click('#ls-by [data-v="range"]'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => !document.getElementById("ls-range").hidden), "«مقطع»: from and to shown");
 // sliders and «بلا نهاية»
-await p.evaluate(() => { const r = document.getElementById("ls-segRep-r"); r.value = "7"; r.dispatchEvent(new Event("input")); });
-ok(/٧ مرات/.test(await p.textContent("#ls-segRep")), "the passage slider: " + await p.textContent("#ls-segRep"));
-await p.click("#ls-repInf"); await p.waitForTimeout(100);
+await p.evaluate(() => { const r = document.getElementById("ls-seg-r"); r.value = "7"; r.dispatchEvent(new Event("input")); });
+ok(/٧ مرات/.test(await p.textContent("#ls-seg-o")), "the passage slider: " + await p.textContent("#ls-seg-o"));
+await p.click("#ls-rep-inf"); await p.waitForTimeout(100);
 let st = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")));
-ok(st.segRep === 7 && st.repInf === true && st.repeat === 1 && await p.evaluate(() => document.getElementById("ls-repeat-r").disabled) && /بلا نهاية/.test(await p.textContent("#ls-repeat")), "each ayah «بلا نهاية»: its slider off, its count kept");
+ok(st.segRep === 7 && st.repInf === true && st.repeat === 1 && await p.evaluate(() => document.getElementById("ls-rep-r").classList.contains("inf")) && /بلا نهاية/.test(await p.textContent("#ls-rep-o")), "each ayah «بلا نهاية»: its slider off, its count kept");
 await p.screenshot({ path: "/tmp/v723_listen.png" });
-await p.click("#ls-repInf"); await p.waitForTimeout(100);
+await p.click("#ls-rep-inf"); await p.waitForTimeout(100);
 await p.click("#sheet-x"); await p.waitForTimeout(300);
 // reopened: again the page in view (not the last passage)
 await p.evaluate(() => window.dispatchEvent(new Event("noop")));

@@ -3,7 +3,7 @@ import { downloadsView, tourSheet } from "./lazy";
 import { Mushaf, wkey } from "../mushaf";
 import { Player } from "../audio";
 import { loadData, setPageStarts, ayahId, ayahAt } from "../data";
-import { $, toast, opens, ask, snapshot, undoToast } from "./common";
+import { $, S, toast, opens, ask, snapshot, undoToast } from "./common";
 import { onPage, scrubOpen } from "./scrub";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
@@ -33,12 +33,14 @@ export async function boot() {
   // the ayah (tafsir, listening…) or the mistake marked on it, and while reciting it marks a mistake of one's own.
   // The ayah number opens the ayah with a tap.
   mushaf.onWordTap = (s, a, w) => {
+    if (S.pickWord) { if (w) S.pickWord(wkey(s, a, w)); return; } // «أضف خطأ»
     if (!w) { if (!live) ayahSheet(ayahId(s, a)); return; } // the ayah-number ring
     toggleBars();
     if (live && !longHintShown) { longHintShown = true; toast("لتسجيل خطأ: اضغط مطوّلاً على الكلمة", "", 2200); }
   };
   mushaf.onWordLong = (s, a, w) => {
     const k = wkey(s, a, w);
+    if (S.pickWord) return S.pickWord(k);
     const marked = mushaf.marks.has(k) || (settings.heat && (state.wscore ?? {})[k]);
     // a mistake marked in this take is taken off at once (the owner's wish: no sheet in the way; «تراجع» brings it back)
     // (so is a word the engine shows as left out and not yet sure of: holding it used to add a mistake on it instead)

@@ -42,6 +42,8 @@ export const S: {
   exam: Exam | null;
   /** «اختبرني» is on: like a quiz, the place is not named */
   meQuiz: boolean;
+  /** «أضف خطأ» after a question: a tap on a word picks it */
+  pickWord: ((k: string) => void) | null;
   meCue: string;
 } = {
   sheetClose: null,
@@ -64,6 +66,7 @@ export const S: {
   leaving: 0,
   exam: null,
   meQuiz: false,
+  pickWord: null,
   meCue: "",
 };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

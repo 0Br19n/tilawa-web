@@ -9,8 +9,8 @@ export interface Settings {
   confirm: "next-word" | "delay";
   tier: "auto" | "full" | "lite";
   reciter: string;
-  repeat: number; // per-ayah repeat when listening (1…20)
-  segRep: number; // the whole passage listened to, how many times (1…20)
+  repeat: number; // per-ayah repeat when listening (1…50)
+  segRep: number; // the whole passage listened to, how many times (1…50)
   tjScheme: "classic" | "soft" | "bold"; // the colours of the tajweed mushaf
   accent: "gold" | "green" | "blue" | "rose" | "violet"; // المظهر: the app's colour
   repInf: boolean; // each ayah without end (the count above is kept for when it is turned off)
@@ -105,8 +105,8 @@ function cleanSettings(v: unknown): Settings {
   // (7.22 kept "without end" as 0 in the count itself)
   if (s.repeat === 0) { s.repeat = 1; s.repInf = true; }
   if (s.segRep === 0) { s.segRep = 1; s.segInf = true; }
-  s.repeat = Math.round(num(s.repeat, 1, 20, DEFAULTS.repeat));
-  s.segRep = Math.round(num(s.segRep, 1, 20, DEFAULTS.segRep));
+  s.repeat = Math.round(num(s.repeat, 1, 50, DEFAULTS.repeat));
+  s.segRep = Math.round(num(s.segRep, 1, 50, DEFAULTS.segRep));
   s.repInf = s.repInf === true; s.segInf = s.segInf === true;
   s.tjScheme = one(s.tjScheme, ["classic", "soft", "bold"] as const, "classic");
   s.accent = one(s.accent, ["gold", "green", "blue", "rose", "violet"] as const, "gold");

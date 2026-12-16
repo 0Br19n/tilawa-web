@@ -1,14 +1,14 @@
 // Quizzes and recitals from memory (اختبار، اختبرني).
-import { state, settings, forgetTakeMistake, type TakeKind } from "../store";
+import { state, settings, forgetTakeMistake, addManualMistake, type TakeKind } from "../store";
 import { ayahId, ayahAt, pageOf, pageRange, arNum, normalize, surahName, TOTAL_PAGES, ayahOr, itemAt } from "../data";
 import { loadPlan, todayKey, ensureDay, needTest, mustRead, setMustRead, roleOf, halfName, testMax, markTested, tasmeeOf, readDone, nearPages, quizSize, quizPassed, hasQuiz, quizOk } from "../hifz";
 import { pickQuiz } from "../quiz";
 import { plural } from "./shared";
 import { S, ask, toast, closeSheet, esc, ICON } from "./common";
 import type { Passage } from "../engine";
-import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake } from "./live";
+import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed } from "./live";
 import { mushaf } from "./app";
-import { blindDirty } from "./veil";
+import { blindDirty, syncVeil } from "./veil";
 import { wkey, unkey } from "../mushaf";
 import { hifzSheet } from "./wird";
 import { syncReminder, pageLabel } from "./widget";
@@ -40,7 +40,7 @@ export function quizPick(pages: number[]): { id: number; why: string } {
 }
 /** القيود: the quiz that follows الجوار and المراجعة. Questions from today's review pages; each is recited from
  * memory for about `qlen` lines; passed when the mistakes in all of them are within the limit. */
-export type ExamPart = { from: number; keys: string[]; end: { id: number; w: number }; page: number; say: string; to: string; ctx?: string };
+export type ExamPart = { from: number; keys: string[]; end: { id: number; w: number }; page: number; say: string; to: string; ctx?: string; sura?: string };
 /** A recital from memory, judged: one part (a page's تسميع) or several (a quiz's questions). The mushaf is hidden; the
  * line at the top says where to begin; each part ends at its last word; and a window at the end shows the mistakes,
  * lets them be corrected, and gives the verdict. */
@@ -71,7 +71,7 @@ export function qlenName(q: number): string {
  *  in the Quran, and no surah named. An ayah that is repeated (or opens another one) is given with what comes before
  *  it (`ctx`), or, at the head of a surah, with the opening of what follows it. */
 export let ayNorm: string[] = [];
-export function quizPrompt(id: number): { say: string; ctx?: string } {
+export function quizPrompt(id: number): { say: string; ctx?: string; sura?: string } {
   if (!ayNorm.length) for (let i = 1; i <= 6236; i++) ayNorm.push(ayahAt(i).w.map((w) => normalize(w)).join(" ") + " ");
   const ay = ayahAt(id), nw = ay.w.map((w) => normalize(w));
   const others = (pre: string) => { const out: number[] = []; for (let j = 1; j <= 6236; j++) if (j !== id && itemAt(ayNorm, j - 1).startsWith(pre)) out.push(j); return out; };
@@ -85,7 +85,8 @@ export function quizPrompt(id: number): { say: string; ctx?: string } {
       ctx.unshift(tail(id - c));
       same = same.filter((j) => j - c >= 1 && ayNorm[j - c - 1] === ayNorm[id - c - 1]);
     }
-    return { say: ay.w.join(" "), ctx: ctx.join(" ۝ ") };
+    // the same words before it elsewhere too (حمٓ ۝ والكتاب المبين: الزخرف والدخان): the surah is named
+    return { say: ay.w.join(" "), ctx: ctx.join(" ۝ "), ...(same.length ? { sura: surahName(ay.s) } : {}) };
   }
   // the first ayah of its surah (الٓمٓ، حمٓ): told apart by how what follows it opens, an ayah after an ayah
   const out = [ay.w.join(" ")];
@@ -99,7 +100,7 @@ export function quizPrompt(id: number): { say: string; ctx?: string } {
     same = left(k);
     out.push(nx.w.slice(0, k).join(" ") + (k < nn.length ? "…" : ""));
   }
-  return { say: out.join(" ۝ ") };
+  return { say: out.join(" ۝ "), ...(same.length ? { sura: surahName(ay.s) } : {}) };
 }
 export function quizPart(keys: string[], page: number): ExamPart {
   const pt = partOf(keys, page, "");
@@ -174,6 +175,13 @@ export async function examStep() {
   if (S.exam !== e) return;
   // counted once the engine has settled its last words: what it confirms at the end is in the take's record
   const inPart = new Set(pt.keys);
+  // a word of the question left out, a single one too, is a mistake (the owner: shown in its place, not hidden):
+  // what lies between the first word read and the last that was neither read nor marked
+  const idx = pt.keys.map((k, i) => (mushaf.said.has(k) ? i : -1)).filter((i) => i >= 0);
+  if (idx.length && settings.showMistakes) for (let i = idx[0]!; i < idx[idx.length - 1]!; i++) {
+    const k = itemAt(pt.keys, i);
+    if (!mushaf.said.has(k) && !mushaf.marks.has(k) && !dismissed.has(k) && !baseMarks.has(k)) addTakeMistake(k, "skipped_passage");
+  }
   const rec = (S.pending?.mistakes ?? []).map((m) => wkey(m.s, m.a, m.w)).filter((k) => inPart.has(k));
   const errs = [...new Set([...rec, ...takeKeys((k) => inPart.has(k))])];
   e.errs = [...new Set([...e.errs, ...errs])];
@@ -182,11 +190,85 @@ export async function examStep() {
   if (e.i >= e.parts.length) return examResult(e);
   if (e.quiz && e.id) runSave(e.id, { i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })) });
   const same = partNow(e).from === pt.from; // (a quiz of one short stretch asks the same place again)
-  ask(`حسبك ✓ انتهيت من السؤال ${arNum(e.i)} من ${arNum(e.parts.length)}`, `أخطاؤك إلى الآن: <strong>${arNum(e.errs.length)}</strong>، والحد ${arNum(e.max)}. ${same ? "السؤال التالي من الموضع نفسه" : "السؤال التالي من موضع آخر"}، ومكان بدايته يظهر أعلى الشاشة.`, "السؤال التالي", { no: "أوقف الاختبار" }).then((yes) => {
+  const take = e.takes[e.takes.length - 1]!;
+  examReview(e, pt, take, same).then((yes) => {
     if (S.exam !== e) return;
+    if (e.quiz && e.id) runSave(e.id, { i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })) });
     if (!yes) { S.exam = null; unVeil(); toast(e.id ? `أُوقف الاختبار. ما أنهيته محفوظ، وتكمل من السؤال ${arNum(e.i + 1)} متى رجعت` : "أُوقف الاختبار، ولم يُحسب", "", 4200); return; }
     const go = () => (stopping ? setTimeout(go, 300) : S.exam === e ? examAsk() : undefined);
     go();
+  });
+}
+/** a mistake put into the take just ended: on the page, in its record and on the colours */
+function addTakeMistake(k: string, cls: string) {
+  const m = mistakeOf(k, cls);
+  mushaf.setMark(k, cls);
+  const p = S.pending;
+  if (!p) return;
+  p.mistakes = [...p.mistakes.filter((x) => wkey(x.s, x.a, x.w) !== k), m];
+  if (p.saved) { const r = addManualMistake(m, p.sid ?? null); p.sid ??= r.sid; (p.before ??= {})[k] = r.old + 1; }
+}
+/** «أضف خطأ»: the question's words are shown, and a tap on one marks it. Resolves with the word (or null: cancelled) */
+export function pickWord(keys: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    const was = { veil: settings.veil, blind: settings.blind };
+    settings.veil = false; settings.blind = false; syncVeil();
+    const inPart = new Set(keys);
+    mushaf.go(pageOf(ayahId(...(unkey(itemAt(keys, 0)).slice(0, 2) as [number, number]))), false);
+    const bar = document.createElement("div");
+    bar.id = "pick-bar";
+    bar.innerHTML = `<span>اضغط على الكلمة التي أخطأت فيها</span><button class="btn" type="button">إلغاء</button>`;
+    document.body.appendChild(bar);
+    document.body.classList.add("picking");
+    mushaf.setPart(keys); // (the question's words stand out; the rest of the page is faint)
+    const end = (k: string | null) => { S.pickWord = null; mushaf.setPart(null); bar.remove(); document.body.classList.remove("picking"); settings.veil = was.veil; settings.blind = was.blind; syncVeil(); resolve(k); };
+    bar.querySelector("button")!.onclick = () => end(null);
+    S.pickWord = (k) => { if (!inPart.has(k)) return void toast("اختر كلمة من آيات هذا السؤال", "", 1800); end(k); };
+  });
+}
+/** after each question: its mistakes, each removable (a false one), and those the app missed added by a tap on the word */
+function examReview(e: Exam, pt: ExamPart, take: NonNullable<Exam["takes"]>[number], same: boolean): Promise<boolean> {
+  S.askClose?.(false);
+  return new Promise((resolve) => {
+    const ov = document.createElement("div");
+    ov.id = "ask";
+    const word = (k: string) => { const [s2, a2, w2] = unkey(k); return { t: ayahAt(ayahId(s2, a2)).w[w2 - 1] ?? "", at: `${surahName(s2)} ${arNum(a2)}` }; };
+    const draw = () => {
+      const mine = pt.keys.filter((k) => take.keys.has(k));
+      ov.innerHTML = `<div class="ask-card exres" role="alertdialog" aria-modal="true"><b>حسبك ✓ انتهيت من السؤال ${arNum(e.i)} من ${arNum(e.parts.length)}</b>
+        ${mine.length ? `<p>أخطاؤك في هذا السؤال:</p><ul class="ex-errs">${mine.map((k) => { const w = word(k); return `<li><span class="qtxt">${esc(w.t)}</span><small>${w.at}</small><button class="dl-btn" data-x="${k}" aria-label="ليس خطأً">${ICON.x}</button></li>`; }).join("")}</ul>` : `<p>لم يسجّل التطبيق أخطاء في هذا السؤال.</p>`}
+        <button class="btn wide ex-add" data-add>${ICON.plus} أضف خطأ</button>
+        <p class="note">✕ يحذف ما ليس خطأً، و«أضف خطأ» ثم اضغط الكلمة في الصفحة.</p>
+        <p>أخطاؤك إلى الآن: <strong>${arNum(e.errs.length)}</strong>، والحد ${arNum(e.max)}. ${same ? "السؤال التالي من الموضع نفسه" : "السؤال التالي من موضع آخر"}، ومكان بدايته يظهر أعلى الشاشة.</p>
+        <div class="btns"><button class="btn" data-a="no">أوقف الاختبار</button><button class="btn primary" data-a="yes">السؤال التالي</button></div></div>`;
+    };
+    const done = (v: boolean) => { if (S.askClose !== done) return; S.askClose = null; ov.remove(); resolve(v); };
+    S.askClose = done;
+    ov.addEventListener("click", async (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-a],[data-x],[data-add]");
+      if (!b) return;
+      if (b.dataset.a) return done(b.dataset.a === "yes");
+      if (b.dataset.x) {
+        const k = b.dataset.x;
+        dismissMistake(k);
+        take.keys.delete(k); take.rec.delete(k);
+        e.errs = e.errs.filter((x) => x !== k);
+        return draw();
+      }
+      // «أضف خطأ»: the window steps aside while the word is picked
+      ov.hidden = true;
+      const k = await pickWord(pt.keys);
+      ov.hidden = false;
+      if (k && !take.keys.has(k)) {
+        addTakeMistake(k, "manual");
+        take.keys.add(k); take.rec.add(k);
+        e.errs = [...new Set([...e.errs, k])];
+        take.sid = S.pending?.sid; take.before = S.pending?.before;
+      }
+      draw();
+    });
+    draw();
+    document.body.appendChild(ov);
   });
 }
 /** The end: the mistakes, each removable (a false one), others the app missed added, and the verdict following them. */
@@ -204,6 +286,7 @@ export function examResult(e: Exam) {
       <p class="ex-v ${pass ? "ok" : "bad"}">${pass ? "اجتزت ✓" : "لم تجتز"}</p>
       <p>الأخطاء <strong>${arNum(n)}</strong> · الحد ${arNum(e.max)}</p>
       ${errs.size ? `<ul class="ex-errs">${[...errs].map((k) => { const w = word(k); return `<li><span class="qtxt">${esc(w.t)}</span><small>${w.at}</small><button class="dl-btn" data-x="${k}" aria-label="ليس خطأً">${ICON.x}</button></li>`; }).join("")}</ul>` : `<p class="note">لم يسجّل التطبيق أخطاء.</p>`}
+      <button class="btn wide ex-add" data-add>${ICON.plus} أضف خطأ</button>
       <div class="set"><span>أخطاء لم ينتبه لها التطبيق</span><div class="stepper"><button data-m="-1" aria-label="أنقص">−</button><output>${arNum(more)}</output><button data-m="1" aria-label="زد">+</button></div></div>
       <p class="note">صحّح قبل الاعتماد: احذف ما ليس خطأً بعلامة ✕، وزد ما فات التطبيق. النتيجة تتبع العدد.</p>
       <div class="btns"><button class="btn primary" data-ok>اعتمد النتيجة</button></div></div>`;
@@ -227,8 +310,19 @@ export function examResult(e: Exam) {
   };
   S.askClose = fin;
   ov.addEventListener("click", (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-x],[data-m],[data-ok]");
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-x],[data-m],[data-ok],[data-add]");
     if (!b) return;
+    if (b.dataset.add !== undefined) {
+      // a word of the last question the app missed: picked on its page
+      const pt = itemAt(e.parts, e.parts.length - 1), t = e.takes?.[e.takes.length - 1];
+      ov.hidden = true;
+      void pickWord(pt.keys).then((k) => {
+        ov.hidden = false;
+        if (k && !errs.has(k)) { addTakeMistake(k, "manual"); errs.add(k); if (t) { t.keys.add(k); t.rec.add(k); t.sid = S.pending?.sid; t.before = S.pending?.before; } }
+        draw();
+      });
+      return;
+    }
     if (b.dataset.ok !== undefined) return fin();
     if (b.dataset.x) { errs.delete(b.dataset.x); notMistake(b.dataset.x); }
     if (b.dataset.m) more = Math.max(0, Math.min(50, more + Number(b.dataset.m)));
@@ -335,7 +429,7 @@ export function quizMe() {
   S.meQuiz = true;
   autoVeil();
   mushaf.go(pg, false);
-  S.meCue = `<b>اختبرني</b><span>${q.ctx ? `بعد قوله: «<span class="qtxt">${esc(q.ctx)}</span>»<br>` : ""}ابدأ من: «<span class="qtxt">${esc(q.say)}</span>» وأكمل</span><small>غيباً · أوقف المايك متى شئت</small>`;
+  S.meCue = `<b>اختبرني</b><span>${q.ctx ? `بعد قوله: «<span class="qtxt">${esc(q.ctx)}</span>»<br>` : ""}ابدأ من: «<span class="qtxt">${esc(q.say)}</span>»${q.sura ? ` من سورة ${q.sura}` : ""} وأكمل</span><small>غيباً · أوقف المايك متى شئت</small>`;
   if (why) toast(why, "", 3200);
   S.nextKind = "quiz";
   startLive(passageFrom(id), true).then(() => { if (live) { mushaf.markHint(shown); blindDirty(); } else { S.meQuiz = false; unVeil(); } });

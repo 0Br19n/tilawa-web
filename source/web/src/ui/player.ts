@@ -1,11 +1,32 @@
 // The player bar, and keeping the screen on.
 import { $, toast } from "./common";
-import { arNum, ayahAt, surahName, pageOf, itemAt } from "../data";
+import { arNum, ayahAt, surahName, pageOf } from "../data";
 import { settings, saveSettings } from "../store";
 import { player, mushaf } from "./app";
 import { reciterName } from "../audio";
 import { live, starting } from "./live";
 
+// ---------- a repeat count: a slider 1…50 and, on its line, ∞ (it fills the slider) ----------
+export const REP_MAX = 50;
+type RepK = "segRep" | "repeat"; type InfK = "segInf" | "repInf";
+export const repHtml = (id: string, label: string) => `
+  <div class="ls-rep"><div class="ls-rep-top"><span>${label}</span><output id="${id}-o"></output></div>
+    <div class="ls-rep-row"><input type="range" min="1" max="${REP_MAX}" step="1" id="${id}-r" aria-label="${label}"><button type="button" class="ls-infb" id="${id}-inf" aria-label="بلا نهاية">∞</button></div></div>`;
+export const repText = (k: RepK, inf: InfK) => settings[inf] ? "بلا نهاية" : settings[k] === 1 ? "مرة" : settings[k] === 2 ? "مرتان" : settings[k] <= 10 ? `${arNum(settings[k])} مرات` : `${arNum(settings[k])} مرة`;
+export function repWire(id: string, k: RepK, inf: InfK, changed: () => void = () => {}) {
+  const r = $<HTMLInputElement>(`${id}-r`), b = $(`${id}-inf`);
+  const draw = () => {
+    r.value = String(settings[k]);
+    r.classList.toggle("inf", settings[inf]);
+    r.style.setProperty("--p", settings[inf] ? "100%" : `${((settings[k] - 1) / (REP_MAX - 1)) * 100}%`);
+    $(`${id}-o`).textContent = repText(k, inf);
+    b.classList.toggle("on", settings[inf]); b.setAttribute("aria-pressed", String(settings[inf]));
+  };
+  r.oninput = () => { settings[k] = +r.value; settings[inf] = false; saveSettings(); repLabel(); draw(); changed(); };
+  b.onclick = () => { settings[inf] = !settings[inf]; saveSettings(); repLabel(); draw(); changed(); };
+  draw();
+  return draw;
+}
 // ---------- player ----------
 export const repLabel = () => ($("pl-rep").textContent = `×${settings.repInf ? "∞" : arNum(settings.repeat)}`);
 export function playerShown(on: boolean) {
@@ -81,11 +102,30 @@ export function init() {
   $("pl-prev").onclick = () => player.skip(-1);
   $("pl-next").onclick = () => player.skip(1);
   $("pl-close").onclick = () => player.stop();
-  $("pl-rep").onclick = () => {
-    // ×١ ×٣ ×٥ ×١٠ ∞ in turn
-    const opts = [1, 3, 5, 10];
+  // a tap: ×١ ×٢ … ×١٠ then ∞, and round again; held: the slider, to choose any count
+  let held = false, holdT = 0;
+  const rb = $("pl-rep");
+  rb.onpointerdown = () => { held = false; clearTimeout(holdT); holdT = window.setTimeout(() => { held = true; navigator.vibrate?.(15); repPop(); }, 480); };
+  rb.onpointerup = rb.onpointerleave = rb.onpointercancel = () => clearTimeout(holdT);
+  rb.oncontextmenu = (e) => e.preventDefault();
+  rb.onclick = () => {
+    if (held) { held = false; return; }
     if (settings.repInf) { settings.repInf = false; settings.repeat = 1; }
-    else { const i = opts.indexOf(settings.repeat); if (i === opts.length - 1) settings.repInf = true; else settings.repeat = itemAt(opts, i + 1); }
+    else if (settings.repeat >= 10) settings.repInf = true;
+    else settings.repeat++;
     saveSettings(); repLabel();
   };
+}
+
+/** the player's repeat, held: a small card above the bar with the slider */
+function repPop() {
+  document.getElementById("rep-pop")?.remove();
+  const pop = document.createElement("div");
+  pop.id = "rep-pop";
+  pop.innerHTML = `<div class="rep-card">${repHtml("rp", "تكرار الآية")}<button class="btn" type="button" id="rp-ok">تم</button></div>`;
+  document.body.appendChild(pop);
+  repWire("rp", "repeat", "repInf");
+  const close = () => pop.remove();
+  $("rp-ok").onclick = close;
+  pop.addEventListener("click", (e) => { if (e.target === pop) close(); });
 }

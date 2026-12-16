@@ -7,7 +7,7 @@ import { mushaf, player } from "./app";
 import { reciterDownloads } from "./lazy";
 import { closeSheet, esc, ICON, openSheet, toast, $ } from "./common";
 import { live, starting } from "./live";
-import { repLabel } from "./player";
+import { repHtml, repWire } from "./player";
 import { ayahSheet } from "./shared";
 
 /** «خيارات التلاوة» for an ayah: this ayah alone, from it onward, or the passage options */
@@ -37,44 +37,51 @@ export function listenMore(fromAyah?: number, back?: () => void) {
   const at = fromAyah ?? pageRange(page)[0];
   let by: By = fromAyah ? "range" : "page";
   let [a, b] = fromAyah ? [fromAyah, pageRange(page)[1]] : pageRange(page);
+  // page, surah, juz: from one to another, both where the reader is at first
+  const here = (u: By) => (u === "page" ? page : u === "surah" ? ayahAt(at).s : juzOf(at));
+  let uf = here("page"), ut = uf;
+  const unitN = (u: By) => (u === "page" ? 604 : u === "surah" ? 114 : 30);
+  const unitName = (u: By, i: number) => (u === "page" ? `${arNum(i)} · ${pageNames(i)}` : u === "surah" ? `${arNum(i)}. ${surahs[i - 1]!.name}` : `الجزء ${arNum(i)}`);
+  const unitOpts = (u: By, sel: number) => Array.from({ length: unitN(u) }, (_, i) => `<option value="${i + 1}" ${i + 1 === sel ? "selected" : ""}>${unitName(u, i + 1)}</option>`).join("");
+  const unitSpan = (u: By, x: number, y: number): [number, number] => {
+    const first = (i: number) => (u === "page" ? pageRange(i)[0] : u === "surah" ? surahAt(i).first : juzFirstAyah(i));
+    const last = (i: number) => (u === "page" ? pageRange(i)[1] : u === "surah" ? surahAt(i).first + surahAt(i).n - 1 : i < 30 ? juzFirstAyah(i + 1) - 1 : 6236);
+    return [first(x), last(y)];
+  };
   const surahOpts = (sel: number) => surahs.map((m, i) => `<option value="${i + 1}" ${i + 1 === sel ? "selected" : ""}>${arNum(i + 1)}. ${m.name}</option>`).join("");
   const ayahOpts = (s: number, sel: number) => Array.from({ length: surahAt(s).n }, (_, i) => `<option value="${i + 1}" ${i + 1 === sel ? "selected" : ""}>${arNum(i + 1)}</option>`).join("");
   const pick = (k: "f" | "t", id: number) => { const y = ayahAt(id); return `<div class="ls-pick"><span>${k === "f" ? "من" : "إلى"}</span><select class="sel" id="ls-${k}s" aria-label="سورة ${k === "f" ? "البداية" : "النهاية"}">${surahOpts(y.s)}</select><select class="sel ls-a" id="ls-${k}a" aria-label="آية ${k === "f" ? "البداية" : "النهاية"}">${ayahOpts(y.s, y.a)}</select></div>`; };
-  const rep = (k: "segRep" | "repeat", inf: "segInf" | "repInf", label: string) => `
-    <div class="ls-rep"><div class="ls-rep-top"><span>${label}</span><output id="ls-${k}"></output></div>
-      <input type="range" min="1" max="20" step="1" id="ls-${k}-r" aria-label="${label}">
-      <label class="ls-inf"><span>بلا نهاية</span><button class="sw" id="ls-${inf}" role="switch"></button></label></div>`;
+  const upick = (k: "f" | "t") => `<div class="ls-pick u"><span>${k === "f" ? "من" : "إلى"}</span><select class="sel" id="ls-u${k}" aria-label="${k === "f" ? "البداية" : "النهاية"}"></select></div>`;
   const body = openSheet("خيارات الاستماع", `
     <div class="seg wide ls-by" id="ls-by"><button data-v="page">الصفحة</button><button data-v="surah">السورة</button><button data-v="juz">الجزء</button><button data-v="range">مقطع</button></div>
-    <p class="ls-what" id="ls-what"></p>
+    <div class="ls-range" id="ls-unit">${upick("f")}${upick("t")}</div>
     <div class="ls-range" id="ls-range">${pick("f", a)}${pick("t", b)}</div>
+    <p class="ls-what" id="ls-what"></p>
     <h3>القارئ</h3>
     <ul class="list">
       <li><label class="row ls-rec"><span class="main"><select class="sel" id="ls-rec" aria-label="القارئ">${RECITERS.map(([v, l]) => `<option value="${v}" ${v === settings.reciter ? "selected" : ""}>${l}</option>`).join("")}</select></span></label></li>
       <li><button class="row" id="ls-dl"><span class="main"><b>الذهاب لصفحة التحميل</b><small>للاستماع بلا إنترنت</small></span></button></li>
     </ul>
     <h3>التكرار</h3>
-    ${rep("segRep", "segInf", "تكرار المقطع")}
-    ${rep("repeat", "repInf", "تكرار الآية")}
+    ${repHtml("ls-seg", "تكرار المقطع")}
+    ${repHtml("ls-rep", "تكرار الآية")}
     <div class="btns"><button class="btn primary wide" id="ls-go">${ICON.play} استمع</button></div>`, back ? { back } : {});
   const sel = (id: string) => $<HTMLSelectElement>(id);
   const setRange = (x: number, y: number) => {
     [a, b] = [x, y];
     for (const [k, v] of [["f", a], ["t", b]] as const) { const q = ayahAt(v); sel(`ls-${k}s`).value = String(q.s); sel(`ls-${k}a`).innerHTML = ayahOpts(q.s, q.a); }
   };
+  const fillUnits = () => { if (by === "range") return; sel("ls-uf").innerHTML = unitOpts(by, uf); sel("ls-ut").innerHTML = unitOpts(by, ut); };
   const draw = () => {
     body.querySelectorAll<HTMLElement>("#ls-by button").forEach((x) => x.classList.toggle("on", x.dataset.v === by));
     $("ls-range").hidden = by !== "range";
+    $("ls-unit").hidden = by === "range";
     const fa = ayahAt(a), ta = ayahAt(b), n = b - a + 1;
-    $("ls-what").textContent = by === "page" ? `صفحة ${arNum(pageOf(a))} · ${pageNames(pageOf(a))}` : by === "surah" ? `سورة ${surahName(fa.s)} كاملة` : by === "juz" ? `الجزء ${arNum(juzOf(a))} كاملاً` : `${surahName(fa.s)} ${arNum(fa.a)}${fa.s !== ta.s ? ` إلى ${surahName(ta.s)} ${arNum(ta.a)}` : n > 1 ? ` إلى ${arNum(ta.a)}` : ""}`;
+    const nm = by === "page" ? ["صفحة", "صفحات"] : by === "surah" ? ["سورة", "سور"] : ["جزء", "أجزاء"];
+    $("ls-what").textContent = by === "range"
+      ? `${surahName(fa.s)} ${arNum(fa.a)}${fa.s !== ta.s ? ` إلى ${surahName(ta.s)} ${arNum(ta.a)}` : n > 1 ? ` إلى ${arNum(ta.a)}` : ""}`
+      : ut === uf ? `${nm[0]} ${by === "juz" ? "واحد" : "واحدة"}` : `${arNum(ut - uf + 1)} ${ut - uf + 1 <= 10 ? nm[1] : nm[0]}`;
     $("ls-what").textContent += ` · ${n === 1 ? "آية واحدة" : `${arNum(n)} آية`}`;
-    for (const [k, inf] of [["segRep", "segInf"], ["repeat", "repInf"]] as const) {
-      const r = $<HTMLInputElement>(`ls-${k}-r`);
-      r.value = String(settings[k]); r.disabled = settings[inf];
-      r.style.setProperty("--p", `${((settings[k] - 1) / 19) * 100}%`);
-      $(`ls-${k}`).textContent = settings[inf] ? "بلا نهاية" : settings[k] === 1 ? "مرة" : `${arNum(settings[k])} مرات`;
-      const sw = $(`ls-${inf}`); sw.classList.toggle("on", settings[inf]); sw.setAttribute("aria-checked", String(settings[inf]));
-    }
   };
   // (the end never before the start: moving one moves the other along)
   const read = (which: "f" | "t") => {
@@ -86,21 +93,24 @@ export function listenMore(fromAyah?: number, back?: () => void) {
     sel(`ls-${w}s`).onchange = () => { sel(`ls-${w}a`).innerHTML = ayahOpts(+sel(`ls-${w}s`).value, 1); read(w); };
     sel(`ls-${w}a`).onchange = () => read(w);
   }
+  const readUnit = (which: "f" | "t") => {
+    const v = +sel(`ls-u${which}`).value;
+    if (which === "f") { uf = v; ut = Math.max(ut, v); } else { ut = v; uf = Math.min(uf, v); }
+    fillUnits(); setRange(...unitSpan(by, uf, ut)); draw();
+  };
+  sel("ls-uf").onchange = () => readUnit("f");
+  sel("ls-ut").onchange = () => readUnit("t");
   body.querySelectorAll<HTMLElement>("#ls-by button").forEach((x) => (x.onclick = () => {
     by = x.dataset.v as By;
-    const s = ayahAt(at).s, j = juzOf(at);
-    if (by === "page") setRange(...pageRange(page));
-    else if (by === "surah") setRange(surahAt(s).first, surahAt(s).first + surahAt(s).n - 1);
-    else if (by === "juz") setRange(juzFirstAyah(j), j < 30 ? juzFirstAyah(j + 1) - 1 : 6236);
+    if (by !== "range") { uf = ut = here(by); fillUnits(); setRange(...unitSpan(by, uf, ut)); }
     draw();
   }));
   sel("ls-rec").onchange = () => { settings.reciter = sel("ls-rec").value; saveSettings(); };
   $("ls-dl").onclick = () => reciterDownloads(settings.reciter, () => listenMore(fromAyah, back));
-  for (const [k, inf] of [["segRep", "segInf"], ["repeat", "repInf"]] as const) {
-    $<HTMLInputElement>(`ls-${k}-r`).oninput = (e) => { settings[k] = +(e.target as HTMLInputElement).value; saveSettings(); repLabel(); draw(); };
-    $(`ls-${inf}`).onclick = () => { settings[inf] = !settings[inf]; saveSettings(); repLabel(); draw(); };
-  }
+  repWire("ls-seg", "segRep", "segInf");
+  repWire("ls-rep", "repeat", "repInf");
   $("ls-go").onclick = () => { closeSheet(); player.play(a, b, 0, settings.segInf ? 0 : settings.segRep); };
+  fillUnits();
   draw();
 }
 /** the reader's bookmarks, newest first (the third tab of the index) */
