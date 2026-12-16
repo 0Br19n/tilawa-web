@@ -126,18 +126,26 @@ body.live #w-meta { visibility: hidden; }
 @keyframes tin { from { transform: translateY(-8px); opacity: 0; } }
 
 /* ---------- player ---------- */
-/* The player floats over the page (which keeps its whole size), see-through, and small: a pill where «افتح عليّ» sits
-   in a recitation (the two are never there together). A tap on its name opens the whole bar for a few seconds. */
-#player { position: fixed; bottom: calc(96px + var(--safe-b)); inset-inline: 16px; z-index: 9; background: color-mix(in srgb, var(--sheet) 72%, transparent); border: 1px solid var(--hair);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  border-radius: 18px; padding: 6px 8px; display: flex; align-items: center; gap: 2px; box-shadow: 0 10px 30px rgba(0,0,0,.10); }
-#player:not(.mini) { bottom: calc(132px + var(--safe-b)); } /* (the whole bar clears the microphone) */
-#player.mini { inset-inline: auto 22px; max-width: 46vw; border-radius: 999px; padding: 2px 12px 2px 4px; }
-#player.mini > :not(#pl-toggle):not(.pl-info) { display: none; }
-#player.mini .pl-info small { display: none; }
-#player.mini .icon.big { width: 38px; height: 38px; } #player.mini .big svg { width: 20px; height: 20px; }
-.pl-info { cursor: pointer; }
-#player .big { color: var(--gilt); } #player .big svg { fill: var(--gilt); stroke: none; width: 26px; height: 26px; }
+/* Listening: the bar below becomes the player (in its very place), and «رجوع» turns it back into the bar, where
+   «السماع» is coloured while the reciter's voice plays; ✕ stops it and all is as before. */
+#player { position: fixed; bottom: calc(16px + var(--safe-b)); inset-inline: 16px; height: 74px; max-width: 520px; margin: 0 auto; z-index: 8;
+  background: var(--dock); border: 1px solid color-mix(in srgb, var(--gilt) 40%, var(--dock-line)); border-radius: 26px;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.22);
+  display: flex; align-items: center; gap: 0; padding: 0 10px 0 8px; }
+body.has-player:not(.talqin):has(#player:not(.mini):not([hidden])) #dock { visibility: hidden; }
+#player .icon { width: 40px; height: 40px; }
+#player #pl-toggle { background: var(--gilt); width: 50px; height: 50px; margin-inline-end: 6px; }
+#player #pl-toggle svg { fill: var(--paper); stroke: none; width: 24px; height: 24px; }
+#player .pl-info { flex: 1; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.3; padding: 2px 4px; min-width: 0; }
+#player .pl-back { height: 100%; padding: 0 6px; justify-content: center; gap: 3px; color: var(--gilt); }
+#player .pl-back svg { stroke: var(--gilt); }
+#player.mini { display: none; }
+#pl-max { display: none; }
+#dock [data-open="listen"].on { color: var(--gilt); }
+#dock [data-open="listen"].on svg { stroke: var(--gilt); }
+#dock [data-open="listen"].on::after { content: ""; position: absolute; top: 6px; inset-inline-end: 22%; width: 7px; height: 7px; border-radius: 50%; background: var(--gilt); }
+#dock [data-open="listen"].on.paused::after { background: var(--soft); }
+#dock [data-open="listen"] { position: relative; }
 .pl-info { flex: 1; display: flex; flex-direction: column; line-height: 1.3; padding-inline: 6px; min-width: 0; }
 .pl-info b { font-size: 14px; } .pl-info small { color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rep { border: 1px solid var(--hair); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; color: var(--gilt); }
@@ -794,3 +802,38 @@ button.time { min-width: 92px; text-align: center; }
 .cmp-list .row.on { background: color-mix(in srgb, var(--gilt) 12%, transparent); border-radius: 12px; }
 .cmp-list .row.on b[data-who]:not([data-who=""])::after { content: " · " attr(data-who); color: var(--gilt); font-weight: 400; font-size: .9em; }
 .btn.sm { padding: 6px 12px; min-height: 0; font-size: 13.5px; }
+/* خيارات الاستماع: what to listen to, and repeats as a slider with «بلا نهاية» apart */
+.ls-by { margin-bottom: 8px; }
+.ls-by button { flex: 1; }
+.ls-what { margin: 4px 2px 10px; color: var(--soft); font-size: 14px; }
+.ls-rep { padding: 10px 2px 12px; border-bottom: 1px solid var(--hair); }
+.ls-rep-top { display: flex; justify-content: space-between; align-items: baseline; }
+.ls-rep-top span { font-size: 15px; } .ls-rep-top output { color: var(--gilt); font-weight: 600; font-size: 14px; }
+.ls-rep input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 6px 0 4px; background: none; direction: rtl; }
+.ls-rep input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to left, var(--gilt) var(--p, 0%), var(--hair) var(--p, 0%)); }
+.ls-rep input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: var(--gilt); border: 3px solid var(--sheet); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.ls-rep input[type=range]:disabled { opacity: .35; }
+.ls-inf { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-size: 14px; }
+/* المظهر: the app's colour (gold is the default above; the mushaf's text and the mistakes keep theirs) */
+[data-accent="green"] { --gilt: #2F7D57; --gilt-fill: #3A9468; --gilt-wash: rgba(95,181,138,.28); }
+[data-accent="blue"] { --gilt: #2F5FA8; --gilt-fill: #3D72C2; --gilt-wash: rgba(108,159,230,.28); }
+[data-accent="rose"] { --gilt: #A8445A; --gilt-fill: #C0566E; --gilt-wash: rgba(217,120,140,.28); }
+[data-accent="violet"] { --gilt: #6A4FB0; --gilt-fill: #7D62C4; --gilt-wash: rgba(164,139,224,.28); }
+[data-theme="dark"][data-accent="green"] { --gilt: #5FB58A; --gilt-fill: #5FB58A; --frame: #5FB58A; --gilt-wash: rgba(95,181,138,.22); }
+[data-theme="dark"][data-accent="blue"] { --gilt: #6C9FE6; --gilt-fill: #6C9FE6; --frame: #6C9FE6; --gilt-wash: rgba(108,159,230,.22); }
+[data-theme="dark"][data-accent="rose"] { --gilt: #D9788C; --gilt-fill: #D9788C; --frame: #D9788C; --gilt-wash: rgba(217,120,140,.22); }
+[data-theme="dark"][data-accent="violet"] { --gilt: #A48BE0; --gilt-fill: #A48BE0; --frame: #A48BE0; --gilt-wash: rgba(164,139,224,.22); }
+.acc-seg { flex-wrap: wrap; width: 100%; }
+.acc-seg button { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 28%; justify-content: center; padding-inline: 6px; }
+.acc-seg i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+/* the colour key, smaller: one line a rule */
+.tjk.sm { gap: 6px; grid-template-columns: 1fr 1fr; }
+.tjk.sm li { padding: 6px 8px; gap: 8px; align-items: flex-start; }
+.tjk.sm i { width: 18px; height: 18px; }
+.tjk.sm b { font-size: 13.5px; display: block; } .tjk.sm small { font-size: 11.5px; display: block; line-height: 1.4; }
+/* the bar below and the player take each other's place: a short rise and fade (transform and opacity only, drawn by
+   the compositor, so it costs nothing on the phone) */
+@keyframes barIn { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+#player:not(.mini):not([hidden]) { animation: barIn .24s cubic-bezier(.2,.8,.2,1); }
+body.has-player:has(#player.mini) #dock, body:not(.has-player) #dock.back { animation: barIn .24s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { #player, #dock { animation: none !important; } }

@@ -80,6 +80,7 @@ export const juzOf = (id: number) => bsearch(juzStart, id);
 export const rubOf = (id: number) => bsearch(rubStart, id);
 export const isSajda = (id: number) => sajda.has(id);
 export const isRubStart = (id: number) => rubStart.includes(id);
+export const juzFirstAyah = (j: number) => must(juzStart[j - 1], "juz", j);
 export const juzFirstPage = (j: number) => pageOf(must(juzStart[j - 1], "juz", j));
 /** the ayah a quarter of a hizb begins with */
 export const rubFirstAyah = (r: number) => must(rubStart[r - 1], "quarter", r);

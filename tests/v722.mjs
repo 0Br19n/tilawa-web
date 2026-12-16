@@ -28,6 +28,7 @@ await p.click("#sheet-x"); await p.waitForTimeout(300);
 await p.screenshot({ path: "/tmp/v722_dock.png", clip: { x: 0, y: 744, width: 390, height: 100 } });
 // ---- the dock's «السماع»: the page in view as the passage
 await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(400);
+await p.click('#ls-by [data-v="range"]');
 const rng = await p.evaluate(() => ["fs", "fa", "ts", "ta"].map((x) => document.getElementById("ls-" + x)?.value));
 ok(rng.join() === "3,1,3,9", `opens on the page in view (page 50: آل عمران ١–٩): ${rng}`);
 await p.screenshot({ path: "/tmp/v722_more.png", fullPage: false });
@@ -35,16 +36,11 @@ await p.screenshot({ path: "/tmp/v722_more.png", fullPage: false });
 await p.evaluate(() => { const s = document.getElementById("ls-fa"); s.value = "15"; s.dispatchEvent(new Event("change")); });
 const r2 = await p.evaluate(() => ["fs", "fa", "ts", "ta"].map((x) => document.getElementById("ls-" + x).value));
 ok(r2.join() === "3,15,3,15", `a start after the end moves the end along: ${r2}`);
-// steppers: up past 20 is ∞, down from ∞ is 20
-for (let i = 0; i < 20; i++) await p.click('[data-c="segRep:1"]');
-ok(await p.textContent("#ls-seg") === "∞", "تكرار المقطع: past ٢٠ is ∞");
-await p.click('[data-c="segRep:-1"]'); ok(await p.textContent("#ls-seg") === "٢٠", "and back to ٢٠");
-for (let i = 0; i < 25; i++) await p.click('[data-c="segRep:-1"]');
-ok(await p.textContent("#ls-seg") === "١", "not below ١");
-await p.click('[data-c="repeat:1"]'); await p.click('[data-c="repeat:1"]');
+// (7.23: the repeats are sliders now, tested in v723.mjs)
+await p.evaluate(() => { const r = document.getElementById("ls-repeat-r"); r.value = "3"; r.dispatchEvent(new Event("input")); });
 let st = await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")));
 ok(st.repeat === 3 && st.segRep === 1, `kept: ayah ×${st.repeat}, passage ×${st.segRep}`);
-await p.click('[data-c="repeat:-1"]'); await p.click('[data-c="repeat:-1"]');
+await p.evaluate(() => { const r = document.getElementById("ls-repeat-r"); r.value = "1"; r.dispatchEvent(new Event("input")); });
 await p.click("#sheet-x"); await p.waitForTimeout(300);
 // ---- an ayah's «خيارات التلاوة»
 await p.click('[data-k="3:5:0"]'); await p.waitForTimeout(500);

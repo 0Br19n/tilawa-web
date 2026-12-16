@@ -161,6 +161,7 @@ public class MainActivity extends Activity {
                 }});
             }
         });
+        Listening.act = new java.lang.ref.WeakReference<>(this);
         web.addJavascriptInterface(new Object() {
             // the WebView always reports a light system theme (the app theme is a light one), so the page asks here
             @android.webkit.JavascriptInterface
@@ -202,6 +203,12 @@ public class MainActivity extends Activity {
                 }});
             }
             /** the screen kept on or left to the phone's own timeout: the page asks for it while reciting, listening or just touched */
+            @android.webkit.JavascriptInterface
+            public void listening(final String title, final String sub, final boolean playing, final boolean on) {
+                runOnUiThread(new Runnable() { public void run() {
+                    if (on) Listening.show(MainActivity.this, title, sub, playing); else Listening.hide(MainActivity.this);
+                }});
+            }
             @android.webkit.JavascriptInterface
             public void keepOn(final boolean on) {
                 runOnUiThread(new Runnable() { public void run() {
@@ -373,6 +380,11 @@ public class MainActivity extends Activity {
         if (o != null && web != null) { pendingOpen = o; web.evaluateJavascript("window.onOpenFrom && window.onOpenFrom()", null); }
     }
 
+    /** a button of the listening notification: handed to the page, which plays the audio */
+    void listeningAction(String a) {
+        if (web != null) web.evaluateJavascript("window.onPlayerAction && window.onPlayerAction(" + JSONObject.quote(a) + ")", null);
+    }
+    @Override protected void onDestroy() { Listening.hide(this); Listening.act = new java.lang.ref.WeakReference<>(null); super.onDestroy(); }
     @Override protected void onPause() {
         // the widget is seen only once the app is left: it is told now what each row becomes after «أتممت»
         if (web != null) web.evaluateJavascript("window.onAppHide && window.onAppHide()", null);

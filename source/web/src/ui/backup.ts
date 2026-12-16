@@ -8,6 +8,8 @@ import { indexSheet, searchSheet } from "./index";
 import { hifzHub } from "./hub";
 import { settingsSheet } from "./settings";
 import { listenMore } from "./listen";
+import { player } from "./app";
+import { playerMini } from "./player";
 
 // ---------- backup ----------
 /** the weekly backup (Android): written quietly, once a week, over the last one */
@@ -66,7 +68,7 @@ export function init() {
   w0.onBackupSaved = (ok) => toast(ok ? "حُفظت النسخة الاحتياطية" : "لم تُحفظ النسخة", ok ? "" : "err");
   document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => {
     const k = b.dataset.open;
-    if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "hifzhub") hifzHub(); else if (k === "listen") listenMore(); else settingsSheet();
+    if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "hifzhub") hifzHub(); else if (k === "listen") { if (player.id) playerMini(!$("player").classList.contains("mini")); else listenMore(); } else settingsSheet();
   }));
   $("where").onclick = () => indexSheet();
   $("search-top").onclick = () => searchSheet();

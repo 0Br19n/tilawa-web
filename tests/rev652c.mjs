@@ -36,7 +36,7 @@ ok((await kpos()) === 1 && /قرأت صفحة ١/.test(await p.getAttribute("#kh
 await p.evaluate(() => localStorage.setItem("tasmee.bookmarks", JSON.stringify([5])));
 await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(300);
 await p.click('[data-open="settings"]'); await p.waitForTimeout(400);
-await p.evaluate(() => { document.querySelector("#sheet-body details.more").open = true; }); await p.click("#wipe"); await p.waitForTimeout(200);
+await p.evaluate(() => { document.getElementById("wipe").closest("details").open = true; }); await p.click("#wipe"); await p.waitForTimeout(200);
 ok(/مسح السجل والعلامات/.test(await txt("#ask")) && /أورادك ومحفوظك وإعداداتك تبقى/.test(await txt("#ask")), "«مسح السجل» asks, and says what stays");
 await p.click('#ask [data-a="no"]'); await p.waitForTimeout(200);
 ok((await p.evaluate(() => localStorage.getItem("tasmee.bookmarks"))) === "[5]", "answered «إلغاء»: nothing wiped");

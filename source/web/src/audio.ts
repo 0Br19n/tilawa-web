@@ -123,7 +123,7 @@ export async function srcFor(id: number) {
 }
 
 /**
- * Plays ayahs from a start id onward, repeating each `settings.repeat` times (0: without end); a passage (to `stopAt`) is
+ * Plays ayahs from a start id onward, repeating each `settings.repeat` times (or without end: `repInf`); a passage (to `stopAt`) is
  * played `rounds` times over (0: without end). Uses downloaded audio when present.
  */
 export class Player {
@@ -177,7 +177,7 @@ export class Player {
     this.onState(true);
   }
 
-  private each() { return this.times || settings.repeat || Infinity; }
+  private each() { return this.times || (settings.repInf ? Infinity : settings.repeat); }
   private advance() {
     if (!this.playing) return;
     this.left--;

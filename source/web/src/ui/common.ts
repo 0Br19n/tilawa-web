@@ -6,6 +6,7 @@ import type { Exam } from "./exam";
 import { setLatinDigits, arNum, usesLatinDigits, dg } from "../data";
 import { booted, mushaf } from "./app";
 import { syncReminder } from "./widget";
+import { setTjScheme } from "../qpc";
 import { blindDirty } from "./veil";
 
 /** state shared by several parts of the screen (one object, so each part can change it) */
@@ -129,6 +130,7 @@ export function applyTheme() {
   const systemDark = sh?.night ? sh.night() : matchMedia("(prefers-color-scheme: dark)").matches;
   const dark = settings.theme === "dark" || (settings.theme === "auto" && systemDark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.accent = settings.accent;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0C1211" : "#F7F5EF");
   (window as unknown as { Shell?: { theme(d: boolean): void } }).Shell?.theme(dark);
   if (booted) syncReminder(); // (the home-screen widget follows the app's look)
@@ -274,6 +276,7 @@ export function init() {
   { let told = false; addEventListener("tasmee-save-failed", () => { if (told) return; told = true; setTimeout(() => ask("تعذّر الحفظ", "تخزين الجوال ممتلئ، فآخر ما فعلته لم يُحفظ. أفرغ مساحة من الجوال، ثم احفظ نسخة احتياطية من الإعدادات.", "فهمت", { no: "إغلاق" }), 300); }); }
   new MutationObserver(() => numFields($("sheet-body"))).observe($("sheet-body"), { childList: true, subtree: true });
   applyTheme();
+  setTjScheme(settings.tjScheme);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   (window as unknown as { onSystemTheme?: () => void }).onSystemTheme = applyTheme;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && settings.theme === "auto") applyTheme(); });

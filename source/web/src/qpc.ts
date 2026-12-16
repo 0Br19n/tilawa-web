@@ -98,7 +98,21 @@ export const TAJWEED: { i: number[]; light: string; dark: string; name: string; 
   { i: [8], light: "#2FADFF", dark: "#55C8FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
   { i: [1, 2, 15], light: "#A5A5A5", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، وهمزة الوصل، والحرف المدغم" },
 ];
-const TJ_DARK = TAJWEED.flatMap((t) => t.i.map((i) => `${i} ${t.dark}`)).join(", ");
+/**
+ * Other colours for the same rules, chosen in the settings (the owner: «أي مصحف تجويد يريد»). Only colours change:
+ * the rules marked are the Complex's own. `classic` is the font's (the printed tajweed mushaf's).
+ * Each list follows TAJWEED's order: لازم، واجب، جائز، طبيعي، غنة، تفخيم، قلقلة، لا يلفظ — as [day, night].
+ */
+export type TjScheme = "classic" | "soft" | "bold";
+export const TJ_SCHEMES: { id: TjScheme; name: string; c: [string, string][] }[] = [
+  { id: "classic", name: "الأصلية", c: TAJWEED.map((t) => [t.light, t.dark]) },
+  { id: "soft", name: "هادئة", c: [["#9E3B3B", "#D9776F"], ["#C25B4E", "#E99085"], ["#C28A45", "#E3B074"], ["#A8925A", "#CDB884"], ["#4E8F5E", "#7DBF8C"], ["#4F5FA8", "#93A3E6"], ["#4C93B8", "#82BFDD"], ["#A3A39B", "#7E8784"]] },
+  { id: "bold", name: "واضحة", c: [["#8B0000", "#FF4D4D"], ["#E00000", "#FF7A7A"], ["#E65C00", "#FFA040"], ["#B8860B", "#FFD24D"], ["#008A00", "#3DE07A"], ["#1A1AFF", "#8FA0FF"], ["#0091EA", "#4FD3FF"], ["#8C8C8C", "#9AA5A2"]] },
+];
+let tjScheme: TjScheme = "classic";
+export const tjColors = (s: TjScheme = tjScheme) => (TJ_SCHEMES.find((x) => x.id === s) ?? TJ_SCHEMES[0]!).c;
+export function setTjScheme(s: TjScheme) { tjScheme = s; paletteCss(); }
+const tjOver = (night: boolean) => TAJWEED.flatMap((t, k) => t.i.map((i) => `${i} ${tjColors()[k]?.[night ? 1 : 0] ?? (night ? t.dark : t.light)}`)).join(", ");
 const colourFamilies = new Set<string>();
 let paletteTimer = 0;
 function paletteCss() {
@@ -108,10 +122,10 @@ function paletteCss() {
     if (!el) { el = document.createElement("style"); el.id = "tj-palettes"; document.head.append(el); }
     const fams = [...colourFamilies].map((f) => `"${f}"`).join(", ");
     el.textContent = `
-@font-palette-values --tj-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #1A2220, 13 #1A2220, 14 #1A2220; }
-@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3, ${TJ_DARK}; }
-@font-palette-values --tj-err-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #C0392B, 13 #C0392B, 14 #C0392B; }
-@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C, ${TJ_DARK}; }`;
+@font-palette-values --tj-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #1A2220, 13 #1A2220, 14 #1A2220, ${tjOver(false)}; }
+@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3, ${tjOver(true)}; }
+@font-palette-values --tj-err-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #C0392B, 13 #C0392B, 14 #C0392B, ${tjOver(false)}; }
+@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C, ${tjOver(true)}; }`;
   }, 30);
 }
 

@@ -5,7 +5,9 @@ import { fullShell, loadEngine, autoTier } from "../engine";
 import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errList, S, closeSheet } from "./common";
 import { live, starting, syncPlain } from "./live";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
-import { mushafInfo, MUSHAFS, TAJWEED, loadLayout, downloadedPages, type MushafKind } from "../qpc";
+import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
+/** المظهر: the app's colours (the night one shown) */
+const ACCENTS: [string, string, string][] = [["gold", "ذهبي", "#D6B36A"], ["green", "أخضر", "#5FB58A"], ["blue", "أزرق", "#6C9FE6"], ["rose", "وردي", "#D9788C"], ["violet", "بنفسجي", "#A48BE0"]];
 import { Recorder, clearRecs } from "../rec";
 import { shell, syncReminder } from "./widget";
 import { autoBackupNote, autoBackup, saveBackup, openBackup } from "./backup";
@@ -55,6 +57,7 @@ export function settingsSheet() {
     <div class="set"><span>حجم الخط<small>${settings.mushaf === "app" ? "الحجم الأصلي يملأ الصفحة كالمصحف الورقي" : "للمصحف المطبوع حجم ثابت كصفحته الورقية"}</small></span>
       <div class="stepper${settings.mushaf === "app" ? "" : " off"}" id="fs-st"><button data-fs="-1" aria-label="تصغير">−</button><output id="fs">${arNum(Math.round(settings.fontScale * 100))}٪</output><button data-fs="1" aria-label="تكبير">+</button></div></div>
 
+    ${settings.mushaf === "tajweed" ? `<div class="set col"><span>ألوان التجويد<small><button class="linkbtn" id="tjk-open">مفتاح الألوان</button></small></span>${seg("tjScheme", TJ_SCHEMES.map((x) => [x.id, x.name]), settings.tjScheme)}</div>` : ""}
     <div class="btns"><button class="btn wide" id="dl-open">${ICON.down} التحميلات</button></div>
 
     <h3>التلاوة</h3>
@@ -73,6 +76,11 @@ export function settingsSheet() {
       <button class="btn" id="bk-load">${ICON.up} استرجاع نسخة</button>
     </div>
     <p class="note">النسخة ملف فيه إعداداتك وأورادك ومحفوظك وسجلك، تنقله لجوال آخر وتسترجعه منه.</p>
+
+    <details class="more"><summary>المظهر</summary>
+    <div class="set col"><span>لون التطبيق<small>الأزرار والعناوين والعلامات. لا يتغيّر لون المصحف ولا الأخطاء</small></span>
+      <div class="seg wide acc-seg" data-seg="accent">${ACCENTS.map(([v, l, c]) => `<button data-v="${v}" class="${v === settings.accent ? "on" : ""}"><i style="background:${c}"></i>${l}</button>`).join("")}</div></div>
+    </details>
 
     <details class="more"><summary>إعدادات متقدمة</summary>
     <div class="set"><span>تقليب الصفحات مع التلاوة</span>${sw("follow", settings.follow)}</div>
@@ -110,7 +118,8 @@ export function settingsSheet() {
     if (k === "repeat" || k === "autoHint") (settings as unknown as Record<string, number>)[k] = +v; else (settings as unknown as Record<string, string>)[k] = v;
     saveSettings();
     if (k === "digits") return location.reload(); // (every screen is drawn again in the chosen numerals)
-    if (k === "theme") applyTheme();
+    if (k === "theme" || k === "accent") applyTheme();
+    if (k === "tjScheme") setTjScheme(settings.tjScheme);
     if (k === "repeat") repLabel();
     if (k === "jump") $("jump-note").textContent = jumpNote();
     if (k === "tier") { $("tier-note").textContent = tierNote(); if (!live && !starting) loadEngine().catch(() => {}); }
@@ -136,6 +145,7 @@ export function settingsSheet() {
     $("fs").textContent = `${arNum(Math.round(settings.fontScale * 100))}٪`;
     mushaf.rerenderAll();
   }));
+  document.getElementById("tjk-open")?.addEventListener("click", () => tajweedKey(settingsSheet));
   $("dl-open").onclick = () => downloadsView(settingsSheet);
   $<HTMLSelectElement>("ms").onchange = async (e) => {
     const k = (e.target as HTMLSelectElement).value as MushafKind;
@@ -181,12 +191,11 @@ export async function offerMushaf(id: MushafKind) {
 }
 /** مفتاح ألوان التجويد: what each colour of the tajweed mushaf means */
 export function tajweedKey(back?: () => void) {
-  const dark = document.documentElement.dataset.theme !== "light";
+  const dark = document.documentElement.dataset.theme !== "light", cs = tjColors(settings.tjScheme);
   openSheet("ألوان التجويد", `
-    <p class="note">ألوان «مصحف التجويد»: كل لون يدل على حكم، فتطبّقه وأنت تقرأ.</p>
-    <ul class="tjk">${TAJWEED.map((t) => `<li><i style="background:${dark ? t.dark : t.light}"></i><span><b>${t.rule}</b><small>${t.name} · ${t.note}</small></span></li>`).join("")}</ul>
-    <p class="note">الأحمر بدرجاته للمدود: كلما اغمقّ اللون طال المد. والألوان لا تغني عن التلقي من شيخ متقن.</p>
-    ${settings.mushaf === "tajweed" ? "" : `<div class="btns"><button class="btn primary wide" id="tjk-use">اقرأ من مصحف التجويد</button></div>`}`, { tall: true, back });
+    <ul class="tjk sm">${TAJWEED.map((t, k) => `<li><i style="background:${cs[k]?.[dark ? 1 : 0] ?? (dark ? t.dark : t.light)}"></i><span><b>${t.rule}</b><small>${t.note}</small></span></li>`).join("")}</ul>
+    <p class="note">كلما اغمقّ الأحمر طال المد. والألوان لا تغني عن التلقي من شيخ متقن.</p>
+    ${settings.mushaf === "tajweed" ? "" : `<div class="btns"><button class="btn primary wide" id="tjk-use">اقرأ من مصحف التجويد</button></div>`}`, { back });
   document.getElementById("tjk-use")?.addEventListener("click", async () => { await useMushaf("tajweed"); if (settings.mushaf === "tajweed") closeSheet(); });
 }
 // ---------- which mushaf ----------

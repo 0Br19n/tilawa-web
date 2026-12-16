@@ -272,7 +272,10 @@ export class Mushaf {
     box.classList.remove("measure");
     const n = opening ? 15 : rows.length;
     const byW = (W * 0.97 * 100) / maxW;
-    const fs = wide ? (opening ? Math.min(byW, H / 4) : byW) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
+    // (a long, narrow phone turned: the width alone makes three lines a screen, too big to read on; there the size
+    // shows some five lines, and the page is narrower than the screen. A squarer phone keeps the full width.)
+    const byLines = this.wideLines() ? this.screenH() / (this.wideLines() * 1.75) : Infinity;
+    const fs = wide ? (opening ? Math.min(byW, H / 4) : Math.min(byW, byLines)) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
     const lh = opening ? fs * 1.9 : wide ? fs * 1.75 : H / n;
     body.classList.toggle("scroll", wide);
     if (!wide) body.scrollTop = 0; else this.restoreScroll(p, body);
@@ -383,6 +386,12 @@ export class Mushaf {
     return id === to + 1 ? { words, ends } : null; // (out of step: the plain font)
   }
 
+  /** a phone turned sideways (not a tablet or a computer): wide, and a phone's height */
+  private isWide() { return this.el.clientWidth > this.el.clientHeight * 1.15 && this.el.clientHeight < 560; }
+  /** how many lines a sideways screen shows: more on a long narrow phone, none set on a squarer one (full width) */
+  private wideLines() { const a = innerWidth / Math.max(1, innerHeight); return a > 2.1 ? 5.5 : a > 1.9 ? 5 : 0; }
+  /** the screen's height: the lines are counted on it (the bars come and go over the page) */
+  private screenH() { return innerHeight; }
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
   fit(p: number) {
     if (this.kind !== "app") return void this.fitPrinted(p);
@@ -397,10 +406,13 @@ export class Mushaf {
       body.style.fontSize = mid + "px";
       if (body.scrollHeight <= H + 1) lo = mid; else hi = mid;
     }
+    // A phone turned sideways: nobody turns it to see the whole page small. The words are as big as on a printed
+    // page held sideways (some five lines a screen), and the page scrolls; reciting keeps the word in view.
+    if (this.isWide()) lo = Math.max(lo, Math.min(W / 13, this.screenH() / ((this.wideLines() || 4.5) * 1.95)));
     // enlarged: scale the fitted size, but never past ~6 words a line (short pages already fit big)
     const scaled = settings.fontScale > 1 ? Math.max(lo, Math.min(lo * settings.fontScale, W / 6)) : lo * settings.fontScale;
     body.style.fontSize = scaled + "px";
-    body.classList.toggle("scroll", settings.fontScale > 1.01 || body.scrollHeight > H + 1);
+    body.classList.toggle("scroll", settings.fontScale > 1.01 || this.isWide() || body.scrollHeight > H + 1);
     this.restoreScroll(p, body);
   }
   /** An enlarged page drawn again (a mistake removed, a mark changed) stays where it was scrolled to, not at its top. */

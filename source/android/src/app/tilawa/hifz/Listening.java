@@ -1,0 +1,81 @@
+package app.tilawa.hifz;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+
+/**
+ * السماع in the notifications: while the reciter's voice plays, a notification with the ayah and the reciter, and
+ * buttons to go back, pause or play, go on, and stop. Its buttons come back here and are handed to the page
+ * (window.onPlayerAction), which plays the audio. Shown and taken away by the page (Shell.listening).
+ */
+public class Listening extends BroadcastReceiver {
+    static final String CHANNEL = "listening";
+    static final int ID = 40;
+    static java.lang.ref.WeakReference<MainActivity> act = new java.lang.ref.WeakReference<>(null);
+    static MediaSession session;
+
+    static void show(Context c, String title, String sub, boolean playing) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "الاستماع للقارئ", NotificationManager.IMPORTANCE_LOW));
+        if (session == null) {
+            session = new MediaSession(c, "tilawa");
+            session.setCallback(new MediaSession.Callback() {
+                @Override public void onPlay() { hand("toggle"); }
+                @Override public void onPause() { hand("toggle"); }
+                @Override public void onSkipToNext() { hand("next"); }
+                @Override public void onSkipToPrevious() { hand("prev"); }
+                @Override public void onStop() { hand("stop"); }
+            });
+        }
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
+            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
+        session.setActive(true);
+        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 400, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int icon = c.getResources().getIdentifier("ic_stat", "drawable", c.getPackageName());
+        Notification n = new Notification.Builder(c, CHANNEL)
+            .setSmallIcon(icon)
+            .setColor(0xFFD6B36A)
+            .setContentTitle(title)
+            .setContentText(sub)
+            .setContentIntent(pi)
+            .setOngoing(playing)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setDeleteIntent(action(c, "stop", 4))
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "السابقة", action(c, "prev", 1)).build())
+            .addAction(new Notification.Action.Builder(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, playing ? "إيقاف مؤقت" : "تشغيل", action(c, "toggle", 2)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "التالية", action(c, "next", 3)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق", action(c, "stop", 4)).build())
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
+            .build();
+        nm.notify(ID, n);
+    }
+    static void hide(Context c) {
+        ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);
+        if (session != null) { session.setActive(false); session.release(); session = null; }
+    }
+    private static PendingIntent action(Context c, String a, int code) {
+        Intent i = new Intent(c, Listening.class).setAction("app.tilawa.hifz.LISTEN").putExtra("a", a);
+        return PendingIntent.getBroadcast(c, 410 + code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    static void hand(final String a) {
+        final MainActivity m = act.get();
+        if (m == null) return;
+        m.runOnUiThread(new Runnable() { public void run() { m.listeningAction(a); } });
+    }
+    @Override public void onReceive(Context c, Intent i) {
+        String a = i.getStringExtra("a");
+        if (a == null) return;
+        if (act.get() == null) { if ("stop".equals(a)) hide(c); return; } // the app is gone: nothing plays
+        hand(a);
+    }
+}

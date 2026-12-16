@@ -24,10 +24,10 @@ heard.length = 0; St.settings.repeat = 1;
 P.play(10, 11, 0, 0); await run(9);
 ok(P.playing && heard.length >= 5 && heard.every((x) => x === 10 || x === 11), `passage without end: still playing after ${heard.length} ayahs`);
 P.stop();
-heard.length = 0; St.settings.repeat = 0;
+heard.length = 0; St.settings.repInf = true;
 P.play(20, 20); await run(12);
 ok(P.playing && heard.join() === "20", "an ayah without end: the same ayah, still playing");
-P.stop(); St.settings.repeat = 1;
+P.stop(); St.settings.repInf = false; St.settings.repeat = 1;
 heard.length = 0;
 P.play(30); await run(3);
 ok(heard.join() === "30,31,32,33", `from an ayah on: ${heard}`);
@@ -38,5 +38,5 @@ ok(P.id === 42 && P.playing, `next past the passage's end stays at its last ayah
 P.skip(-5); await tick(); ok(P.id === 40, `back before its start stays at its first: ${P.id}`);
 P.stop();
 // settings: 0 is kept (∞)
-St.settings.repeat = 0; St.settings.segRep = 0; St.saveSettings(); St.loadSettings?.();
+
 console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);
