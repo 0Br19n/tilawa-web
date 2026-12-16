@@ -43,5 +43,16 @@ ok(!(await p.evaluate(() => document.getElementById("live-chip").classList.conta
 await pos(q.keys[3], q.keys[3]); await pos(q.keys[4], q.keys[3]); await pos(q.keys[5], q.keys[3]); await p.waitForTimeout(500);
 m = await marks();
 ok(!m.includes(q.keys[3]) && !m.includes(q.keys[4]) && !m.includes(q.keys[5]) && m.length === 3, `read after all: mistakes no longer (${m.length} left)`);
+// 7.26: one of a stretch passed over held: the whole stretch is a mistake no longer, out of the count, and stays in view
+const left = await marks();
+await p.evaluate((k) => window.dismissForTest?.(k), left[1]);
+if ((await marks()).length === left.length) { // (no test hook: a real long press on the word, in the view recited in)
+  const sel = (await p.evaluate(() => document.body.classList.contains("blind"))) ? `#bl-text [data-k="${left[1]}"]` : `#pager .w[data-k="${left[1]}"]`;
+  await p.evaluate((q) => document.querySelector(q).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })), sel);
+  await p.waitForTimeout(500);
+}
+m = await marks();
+ok(m.length === 0 && /الأخطاء ٠/.test((await p.textContent("#cue")).replace(/\s+/g, " ")), `held one word of the stretch: all of it removed (${left.length} → ${m.length}), and the count is zero`);
+ok(await p.evaluate((ks) => ks.every((k) => !!document.querySelector(`#bl-text [data-k="${k}"], #pager .w.said[data-k="${k}"]`)), left), "…and its words stay in view");
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 await b.close(); process.exit(fails || errs.length ? 1 : 0);

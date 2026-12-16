@@ -9,7 +9,7 @@ import { S, ask, toast, closeSheet, esc, ICON } from "./common";
 import type { Passage } from "../engine";
 import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed } from "./live";
 import { mushaf } from "./app";
-import { blindDirty, syncVeil } from "./veil";
+import { blindDirty } from "./veil";
 import { wkey, unkey } from "../mushaf";
 import { hifzSheet } from "./wird";
 import { syncReminder, pageLabel } from "./widget";
@@ -212,18 +212,18 @@ function addTakeMistake(k: string, cls: string) {
 /** «أضف خطأ»: the question's words are shown, and a tap on one marks it. Resolves with the word (or null: cancelled) */
 export function pickWord(keys: string[]): Promise<string | null> {
   return new Promise((resolve) => {
-    const was = { veil: settings.veil, blind: settings.blind };
-    settings.veil = false; settings.blind = false; syncVeil();
+    // in the view the question was recited in (the hidden page, or the running text with no mushaf): nothing else
+    // opens meanwhile, and the way out is back to the window of mistakes (its own «إلغاء», or the phone's back)
     const inPart = new Set(keys);
-    mushaf.go(pageOf(ayahId(...(unkey(itemAt(keys, 0)).slice(0, 2) as [number, number]))), false);
     const bar = document.createElement("div");
     bar.id = "pick-bar";
     bar.innerHTML = `<span>اضغط على الكلمة التي أخطأت فيها</span><button class="btn" type="button">إلغاء</button>`;
     document.body.appendChild(bar);
     document.body.classList.add("picking");
     mushaf.setPart(keys); // (the question's words stand out; the rest of the page is faint)
-    const end = (k: string | null) => { S.pickWord = null; mushaf.setPart(null); bar.remove(); document.body.classList.remove("picking"); settings.veil = was.veil; settings.blind = was.blind; syncVeil(); resolve(k); };
+    const end = (k: string | null) => { S.pickWord = null; S.pickCancel = null; mushaf.setPart(null); bar.remove(); document.body.classList.remove("picking"); resolve(k); };
     bar.querySelector("button")!.onclick = () => end(null);
+    S.pickCancel = () => end(null);
     S.pickWord = (k) => { if (!inPart.has(k)) return void toast("اختر كلمة من آيات هذا السؤال", "", 1800); end(k); };
   });
 }

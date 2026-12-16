@@ -107,7 +107,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   plainKeep = plainTake && check;
   document.body.classList.toggle("plain-take", plainTake);
   commitPending();
-  mushaf.touched = false; // (a new take: the enlarged page follows the reading again until it is touched)
+  mushaf.touchUntil = 0; // (a new take: the enlarged page follows the reading)
   S.pending = null;
   starting = true;
   S.cancelStart = false;
@@ -225,6 +225,10 @@ export let syncedDay = todayKey();
 export function dismissMistake(k: string, scope: "take" | "all" = "take") {
   const [s0, a, w] = unkey(k);
   const wasSkip = mushaf.marks.get(k) === "skipped_passage";
+  // words left out and then «ليس خطأً»: they stay in view where they are (the owner: a forgotten ayah or stretch, its
+  // mistake removed, vanished from the hidden page), as words read
+  const shown: string[] = [];
+  if (wasSkip) shown.push(k);
   mushaf.setMark(k, null);
   if (live) {
     dismissed.add(k);
@@ -234,7 +238,7 @@ export function dismissMistake(k: string, scope: "take" | "all" = "take") {
   }
   for (const [id, e] of S.confirmed) if (wkey(e.location.surah, e.location.ayah, e.location.word) === k) {
     S.confirmed.delete(id); ignored.add(id);
-    skipSpans.get(id)?.forEach((x) => mushaf.setMark(x, null));
+    skipSpans.get(id)?.forEach((x) => { if (mushaf.marks.get(x) === "skipped_passage") shown.push(x); mushaf.setMark(x, null); });
   }
   // a skipped stretch: its following words carry the same mark
   if (wasSkip) {
@@ -245,9 +249,24 @@ export function dismissMistake(k: string, scope: "take" | "all" = "take") {
       if (cw > ay.w.length) { const nx = ayahOr(ayahId(cs, ca) + 1); if (!nx) break; cs = nx.s; ca = nx.a; cw = 1; }
       const kk = wkey(cs, ca, cw);
       if (mushaf.marks.get(kk) !== "skipped_passage") break;
-      mushaf.setMark(kk, null); cw++;
+      // (in a quiz each word passed over is a mistake of its own: while reciting, the whole stretch goes with the one
+      // held, out of the count too; in the window after the question each is removed by its own ✕)
+      if (live) { if (extra.delete(kk)) dismissed.add(kk); }
+      else if (S.pending?.mistakes.some((m) => wkey(m.s, m.a, m.w) === kk)) break;
+      shown.push(kk); mushaf.setMark(kk, null); cw++;
     }
   }
+  // (…and the words before it in the same stretch, when the one held is in its middle)
+  if (wasSkip && live) {
+    let [cs, ca, cw] = [s0, a, w - 1];
+    for (let n = 0; n < 80; n++) {
+      if (cw < 1) { const pv = ayahOr(ayahId(cs, ca) - 1); if (!pv) break; cs = pv.s; ca = pv.a; cw = pv.w.length; }
+      const kk = wkey(cs, ca, cw);
+      if (mushaf.marks.get(kk) !== "skipped_passage" || !extra.has(kk)) break;
+      extra.delete(kk); dismissed.add(kk); shown.push(kk); mushaf.setMark(kk, null); cw--;
+    }
+  }
+  if (shown.length) mushaf.markSaid(shown.filter((x) => !mushaf.said.has(x)));
   const inTake = !!S.pending?.mistakes.some((m) => wkey(m.s, m.a, m.w) === k);
   if (S.pending) S.pending.mistakes = S.pending.mistakes.filter((m) => wkey(m.s, m.a, m.w) !== k);
   if (scope === "all") forgetMistake(s0, a, w);

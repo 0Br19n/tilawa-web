@@ -11,6 +11,7 @@ import { blindDirty } from "./veil";
 import { TAFSIRS, tafsirOf } from "../tafsir";
 import { onPage } from "./scrub";
 import { listenSheet } from "./listen";
+import { repHtml, repWire, repLabel } from "./player";
 
 // ---------- shared bits ----------
 export function rangeText(ids: number[]) {
@@ -110,13 +111,14 @@ export function recordOwnMistake(k: string) {
   if (settings.heat) mushaf.setHeat(state.wscore ?? {});
   undoToast("سُجّل الخطأ", back);
 }
-export function ayahSheet(id: number, word = 0) {
+export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   if (live) return;
   const ay = ayahAt(id);
   const wk = word ? wkey(ay.s, ay.a, word) : "";
   const bms = state.bookmarks;
   const isBm = bms.includes(id);
-  openSheet(`سورة ${surahName(ay.s)} · آية ${arNum(ay.a)}`, `
+  const body = openSheet(`سورة ${surahName(ay.s)} · آية ${arNum(ay.a)}`, `
+    <div class="ay-swipe${from ? ` from-${from > 0 ? "next" : "prev"}` : ""}">
     <div class="ayah-view">${ay.w.map(esc).join(" ")} <span class="am"><span>${arNum(ay.a)}</span></span></div>
     <p class="meta-line">صفحة ${arNum(pageOf(id))} · الجزء ${arNum(juzOf(id))}</p>
     <div class="btns">
@@ -129,7 +131,20 @@ export function ayahSheet(id: number, word = 0) {
     <h3>التفسير</h3>
     <div class="tabs" id="tf-tabs">${TAFSIRS.map((t) => `<button data-tf="${t.id}">${t.name}</button>`).join("")}</div>
     <div id="tf-body" class="tf-body"></div>
-    <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div>`, { tall: true });
+    <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div></div>`, { tall: true });
+  // a swipe across the sheet: the next ayah (as the mushaf's pages turn: the finger to the right) or the one before
+  const sw = body.querySelector<HTMLElement>(".ay-swipe")!;
+  let x0 = 0, y0 = 0, on = false;
+  sw.addEventListener("touchstart", (e) => { const t = e.touches[0]; if (!t || e.touches.length > 1) return void (on = false); x0 = t.clientX; y0 = t.clientY; on = !(e.target as HTMLElement).closest("#tf-tabs"); }, { passive: true });
+  sw.addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0]; if (!on || !t) return; on = false;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const to = id + (dx > 0 ? 1 : -1);
+    if (to < 1 || to > 6236) return;
+    ayahSheet(to, 0, dx > 0 ? 1 : -1);
+    if (pageOf(to) !== mushaf.page) mushaf.go(pageOf(to));
+  }, { passive: true });
   const errB = document.getElementById("a-err");
   if (errB) errB.onclick = () => { recordOwnMistake(wk); closeSheet(); };
   $("a-dl-tf").onclick = () => downloadsView(() => ayahSheet(id));
@@ -153,10 +168,15 @@ export function ayahSheet(id: number, word = 0) {
   document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => (b.onclick = () => showTafsir(b.dataset.tf!)));
   showTafsir(TAFSIRS.some((t) => t.id === settings.tafsir) ? settings.tafsir : "muyassar");
   $("a-play").onclick = () => listenSheet(id);
+  // how many times first, on the same count the player's bar then shows (and changes)
   $("a-rep").onclick = () => {
-    closeSheet();
-    const n = Math.max(5, settings.repeat);
-    player.play(id, id, n);
+    // (once is no repeating: three is offered then, and kept only if he listens or sets a count himself)
+    const was = settings.repeat; let kept = false;
+    if (was < 2 && !settings.repInf) settings.repeat = 3;
+    openSheet("كرّر هذه الآية", `<p class="meta-line">${surahName(ay.s)} · آية ${arNum(ay.a)}</p>${repHtml("ar", "عدد التكرار")}
+      <div class="btns"><button class="btn primary wide" id="ar-go">${ICON.play} استمع</button></div>`, { back: () => ayahSheet(id), onClose: () => { if (!kept) { settings.repeat = was; repLabel(); } } });
+    repWire("ar", "repeat", "repInf", () => { kept = true; });
+    $("ar-go").onclick = () => { kept = true; saveSettings(); repLabel(); closeSheet(); player.play(id, id); };
   };
   $("a-bm").onclick = () => {
     state.bookmarks = isBm ? bms.filter((b) => b !== id) : [...bms, id];

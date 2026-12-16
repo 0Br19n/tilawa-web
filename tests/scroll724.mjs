@@ -46,7 +46,12 @@ for (const heat of [false, true]) {
   for (const k of keys.slice(Math.floor(keys.length * 0.6), Math.floor(keys.length * 0.9))) await pos(k);
   await p.waitForTimeout(900);
   const y2 = await top();
-  ok(Math.abs(y2 - y1) < 4, `touched: the reading goes on and the page stays (${y1} → ${y2})`);
+  ok(Math.abs(y2 - y1) < 4, `touched: the reading goes on and the page stays for a while (${y1} → ${y2})`);
+  await p.waitForTimeout(4300);
+  for (const k of keys.slice(Math.floor(keys.length * 0.9))) await pos(k);
+  await p.waitForTimeout(900);
+  const y3 = await top();
+  ok(y3 > y2 + 20, `a few seconds after the finger is lifted it follows the reading again (${y2} → ${y3})`);
   await b2.close();
 }
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");

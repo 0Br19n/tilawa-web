@@ -1,5 +1,13 @@
 import { dayKey, surahs } from "./data";
 export type Theme = "auto" | "light" | "dark";
+export const ACCENT_IDS = ["gold", "green", "teal", "blue", "violet", "rose", "copper", "silver"] as const;
+export type Accent = (typeof ACCENT_IDS)[number];
+export const NIGHT_BGS = ["deep", "black", "charcoal", "navy", "brown", "slate"] as const;
+export type NightBg = (typeof NIGHT_BGS)[number];
+export const DAY_BGS = ["cream", "white", "sepia", "gray", "mint", "sky"] as const;
+export type DayBg = (typeof DAY_BGS)[number];
+export const DOCK_KEYS = ["hifzhub", "veil", "pron", "listen"] as const;
+export type DockKey = (typeof DOCK_KEYS)[number];
 export interface Settings {
   theme: Theme;
   fontScale: number; // 0.8 – 2.5
@@ -12,7 +20,10 @@ export interface Settings {
   repeat: number; // per-ayah repeat when listening (1…50)
   segRep: number; // the whole passage listened to, how many times (1…50)
   tjScheme: "classic" | "soft" | "bold"; // the colours of the tajweed mushaf
-  accent: "gold" | "green" | "blue" | "rose" | "violet"; // المظهر: the app's colour
+  accent: Accent; // المظهر: the app's colour
+  nightBg: NightBg; // …the night's background
+  dayBg: DayBg; // …the day's background
+  dock: DockKey[]; // …the four buttons of the bar below, in their order (the microphone stays in the middle)
   repInf: boolean; // each ayah without end (the count above is kept for when it is turned off)
   segInf: boolean; // the passage without end
   goal: number; // minutes per day
@@ -22,6 +33,7 @@ export interface Settings {
   autoBackup: boolean; // a backup file written once a week (Android)
   digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
+  keepDays: 0 | 30 | 90 | 180 | 365; // السجل: takes and the wird's log older than this are deleted (0: kept always)
   pron: boolean; // فحص النطق والتجويد: the engine also judges makharij, harakat, shadda, madd and tajweed
   plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
   tafsir: string; // last tafsir tab
@@ -59,8 +71,8 @@ export function deleteSession(id: string) {
 
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
-  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
+  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", nightBg: "deep", dayBg: "cream", dock: [...DOCK_KEYS], goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
+ recordTakes: false, keepDays: 0, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -109,7 +121,12 @@ function cleanSettings(v: unknown): Settings {
   s.segRep = Math.round(num(s.segRep, 1, 50, DEFAULTS.segRep));
   s.repInf = s.repInf === true; s.segInf = s.segInf === true;
   s.tjScheme = one(s.tjScheme, ["classic", "soft", "bold"] as const, "classic");
-  s.accent = one(s.accent, ["gold", "green", "blue", "rose", "violet"] as const, "gold");
+  s.keepDays = one(s.keepDays, [0, 30, 90, 180, 365] as const, 0);
+  s.accent = one(s.accent, ACCENT_IDS, "gold");
+  s.nightBg = one(s.nightBg, NIGHT_BGS, "deep");
+  s.dayBg = one(s.dayBg, DAY_BGS, "cream");
+  // (the bar's order: each of its four buttons once, else the usual order)
+  s.dock = Array.isArray(s.dock) && s.dock.length === 4 && DOCK_KEYS.every((k) => (s.dock as unknown[]).includes(k)) ? [...s.dock] : [...DOCK_KEYS];
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
   for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
@@ -192,7 +209,7 @@ export function addSession(rec: SessionRec) {
 
 /** "مسح سجل التقدّم والعلامات": history, bookmarks and searches only — settings and downloaded audio stay. */
 export function clearAll() {
-  for (const k of ["sessions", "covered", "bookmarks", "recent", "wscore"]) localStorage.removeItem("tasmee." + k);
+  for (const k of ["sessions", "covered", "bookmarks", "recent", "wscore", "wlog", "wdays", "streak0"]) localStorage.removeItem("tasmee." + k);
 }
 
 // ---------- stats ----------
@@ -202,10 +219,12 @@ export function stats(all: SessionRec[] = state.sessions) {
   const byDay = new Map<string, number>();
   for (const s of ss) byDay.set(dayKey(s.start), (byDay.get(dayKey(s.start)) ?? 0) + s.ms);
   const today = byDay.get(dayKey(Date.now())) ?? 0;
-  let streak = 0;
+  let streak = 0, streakFrom = "";
   const d = new Date();
   if (!byDay.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1); // today not yet counted
-  while (byDay.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
+  while (byDay.has(dayKey(d.getTime()))) { streak++; streakFrom = dayKey(d.getTime()); d.setDate(d.getDate() - 1); }
+  // (days in a row that reach back into takes deleted by «مدة حفظ السجل»: what those days added is remembered)
+  if (streakFrom) try { const s0 = JSON.parse(localStorage.getItem("tasmee.streak0") ?? "null") as { day?: string; n?: number } | null; if (s0 && s0.day === streakFrom && typeof s0.n === "number" && s0.n > 0) streak += Math.round(s0.n); } catch {}
   const totalMs = ss.reduce((n, s) => n + s.ms, 0);
   // weak spots
   const weak = new Map<string, { m: Mistake; n: number }>();
@@ -215,7 +234,7 @@ export function stats(all: SessionRec[] = state.sessions) {
     if (e) e.n++; else weak.set(k, { m, n: 1 });
   }
   return {
-    byDay, todayMin: today / 60000, streak, totalMin: totalMs / 60000, sessions: ss.length,
+    byDay, todayMin: today / 60000, streak, streakFrom, totalMin: totalMs / 60000, sessions: ss.length,
     covered: state.covered.length,
     weak: [...weak.values()].sort((a, b) => b.n - a.n).slice(0, 12),
     dayKey,
@@ -258,7 +277,7 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar", "wlog", "wdays"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar", "wlog", "wdays", "streak0"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
   // (a value that cannot be read is left out: the rest of the backup is still worth having)

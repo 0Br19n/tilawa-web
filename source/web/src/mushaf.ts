@@ -75,7 +75,9 @@ export class Mushaf {
     let lp = 0, longDone = false, sx = 0, sy = 0;
     const cancel = () => clearTimeout(lp);
     host.addEventListener("pointerdown", (e) => {
-      this.touched = true; // (the reciter has his hand on the page: it no longer scrolls by itself)
+      // (the reciter has his hand on the page: it does not scroll by itself while the finger is down, and for a few
+      // seconds after it is lifted; then it follows the reading again)
+      this.touchUntil = Infinity;
       longDone = false; cancel();
       const w = (e.target as HTMLElement).closest<HTMLElement>(".w");
       if (!w) return;
@@ -98,6 +100,12 @@ export class Mushaf {
       }, 500);
     });
     host.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) cancel(); });
+    // (a finger that starts scrolling the page is "cancelled" as a pointer while it is still down: the touch itself
+    // says when it is lifted)
+    const lift = () => { if (this.touchUntil === Infinity) this.touchUntil = Date.now() + 4000; };
+    window.addEventListener("pointerup", lift, true);
+    const touchLift = (e: TouchEvent) => { if (!e.touches.length) lift(); };
+    window.addEventListener("touchend", touchLift, { capture: true, passive: true }); window.addEventListener("touchcancel", touchLift, { capture: true, passive: true });
     host.addEventListener("pointerup", cancel);
     host.addEventListener("pointercancel", cancel);
     host.addEventListener("scroll", cancel, { passive: true });
@@ -155,17 +163,36 @@ export class Mushaf {
     }
   }
 
+  private ensT = 0;
+  /** the page and the ones on either side drawn now; the next ones out drawn (and far ones let go) once the swipe
+   *  has settled and the phone is idle: drawing a page in the middle of a swipe made it stutter */
   private ensure(p: number) {
-    for (let q = p - 2; q <= p + 2; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
-    for (const q of [...this.rendered]) if (Math.abs(q - p) > 4) {
-      this.slide(q).innerHTML = "";
-      this.rendered.delete(q);
-    }
+    for (let q = p - 1; q <= p + 1; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
+    clearTimeout(this.ensT);
+    this.ensT = window.setTimeout(() => {
+      const later = (f: () => void) => ((window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((g: () => void) => setTimeout(g, 0)))(f, { timeout: 800 });
+      later(() => {
+        const at = this.cur;
+        for (let q = at - 2; q <= at + 2; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
+        for (const q of [...this.rendered]) if (Math.abs(q - at) > 4) {
+          this.slide(q).innerHTML = "";
+          this.rendered.delete(q);
+        }
+      });
+    }, 300);
   }
 
   setHeat(h: Record<string, number>) {
     this.heat = h;
-    this.rerenderAll();
+    // the colours of the words drawn now, changed in place (drawing every page again made each mistake marked or
+    // removed slow on a phone)
+    const via = new Map<string, number>();
+    for (const [from, to] of this.alias) { const v = h[from]; if (v) via.set(to, Math.max(via.get(to) ?? 0, v)); }
+    this.el.querySelectorAll<HTMLElement>(".w[data-k]").forEach((el) => {
+      const k = el.dataset.k!, v = Math.max(h[k] ?? 0, via.get(k) ?? 0);
+      const c = el.className.replace(/(^|\s)h\d+(?=\s|$)/g, "");
+      el.className = v ? `${c} h${v}` : c;
+    });
   }
 
   rerenderAll() {
@@ -249,6 +276,7 @@ export class Mushaf {
     });
   }
 
+  private natW = new Map<string, number[]>();
   /** printed pages keep their lines: one size that fits the widest line and all 15 lines on the screen */
   private fitPrinted(p: number) {
     const page = this.slide(p).querySelector<HTMLElement>(".page.ready");
@@ -265,12 +293,18 @@ export class Mushaf {
     if (!H) return void requestAnimationFrame(() => this.fitPrinted(p));
     const rows = [...box.querySelectorAll<HTMLElement>(".ql")];
     const opening = page.classList.contains("opening");
-    box.style.fontSize = "100px";
-    box.style.width = "";
-    box.classList.add("measure");
-    const nat = rows.map((r) => (r.classList.contains("qh") || r.classList.contains("qb") ? 0 : r.scrollWidth));
+    // (the lines' own widths, measured once a page: they do not change with the room)
+    const nk = `${p}|${this.kind}|${rows.length}|${box.textContent?.length ?? 0}`;
+    let nat = this.natW.get(nk);
+    if (!nat) {
+      box.style.fontSize = "100px";
+      box.style.width = "";
+      box.classList.add("measure");
+      nat = rows.map((r) => (r.classList.contains("qh") || r.classList.contains("qb") ? 0 : r.scrollWidth));
+      box.classList.remove("measure");
+      if (nat.some((x) => x > 0)) { if (this.natW.size > 400) this.natW.clear(); this.natW.set(nk, nat); }
+    }
     const maxW = Math.max(1, ...nat);
-    box.classList.remove("measure");
     const n = opening ? 15 : rows.length;
     const byW = (W * 0.97 * 100) / maxW;
     // (a long, narrow phone turned: the width alone makes three lines a screen, too big to read on; there the size
@@ -329,7 +363,8 @@ export class Mushaf {
     this.holdScroll(p);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
     this.rendered.add(p);
-    this.fit(p);
+    // (a page in its own font is hidden until the font is there: laid out then, not twice)
+    if (!g || this.fontReady.has(p)) this.fit(p);
     if (!g) return;
     // shown once the page's font is there; if it cannot be had (never downloaded, no internet), in the plain font
     const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.holdScroll(p); this.rendered.delete(p); this.render(p); } };
@@ -393,6 +428,10 @@ export class Mushaf {
   private wideLines() { const a = innerWidth / Math.max(1, innerHeight); return a > 2.1 ? 5.5 : a > 1.9 ? 5 : 0; }
   /** the screen's height: the lines are counted on it (the bars come and go over the page) */
   private screenH() { return innerHeight; }
+  /** fitted sizes, kept on the phone between openings: a page read before opens without being measured again */
+  private fitSize: Map<string, number> = (() => { try { const o = JSON.parse(localStorage.getItem("tasmee.fit") ?? "{}"); return new Map(o.v === __APP_VERSION__ && o.m ? Object.entries(o.m as Record<string, number>).filter(([, x]) => typeof x === "number" && x > 0) : []); } catch { return new Map(); } })();
+  private fitSaveT = 0;
+  private fitAgain = new Set<number>();
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
   fit(p: number) {
     if (this.kind !== "app") return void this.fitPrinted(p);
@@ -401,11 +440,28 @@ export class Mushaf {
     const H = body.clientHeight;
     if (!H) return void requestAnimationFrame(() => this.fit(p));
     const W = body.clientWidth;
-    let lo = 14, hi = Math.min(40, W / 11);
-    for (let i = 0; i < 7; i++) {
-      const mid = (lo + hi) / 2;
-      body.style.fontSize = mid + "px";
-      if (body.scrollHeight <= H + 1) lo = mid; else hi = mid;
+    // the size that fits is found once for a page in a room of this size (seven layouts of the whole page each time
+    // were most of the work of turning a page)
+    const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`;
+    let lo = this.fitSize.get(key) ?? 0;
+    if (!lo) {
+      lo = 14; let hi = Math.min(40, W / 11);
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2;
+        body.style.fontSize = mid + "px";
+        if (body.scrollHeight <= H + 1) lo = mid; else hi = mid;
+      }
+      // (kept only when measured in the fonts the page is shown in: before they are in, the size is a guess)
+      if (document.fonts.status === "loaded" && document.fonts.check('16px "Quran"')) {
+        if (this.fitSize.size > 1500) this.fitSize.clear();
+        this.fitSize.set(key, lo);
+        clearTimeout(this.fitSaveT);
+        this.fitSaveT = window.setTimeout(() => { try { localStorage.setItem("tasmee.fit", JSON.stringify({ v: __APP_VERSION__, m: Object.fromEntries(this.fitSize) })); } catch { /* full: measured again next time */ } }, 2000);
+      } else if (document.fonts.status === "loading" && !this.fitAgain.has(p)) {
+        // …and the page is measured again once they are
+        this.fitAgain.add(p);
+        document.fonts.ready.then(() => setTimeout(() => { this.fitAgain.delete(p); if (this.kind === "app" && this.rendered.has(p)) this.fit(p); }, 50), () => this.fitAgain.delete(p));
+      }
     }
     // A phone turned sideways: nobody turns it to see the whole page small. The words are as big as on a printed
     // page held sideways (some five lines a screen), and the page scrolls; reciting keeps the word in view.
@@ -439,9 +495,9 @@ export class Mushaf {
     return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
   }
 
-  /** a touch on the page during a take: from then on an enlarged page is not scrolled to the word being read (the
-   *  owner: holding a word to mark it, the page moved under the finger and another word was marked). A new take resets it. */
-  touched = false;
+  /** a touch on the page: until a few seconds after the finger is lifted, an enlarged page is not scrolled to the word
+   *  being read (the owner: holding a word to mark it, the page moved under the finger and another word was marked) */
+  touchUntil = 0;
   setCurrent(k: string | null) {
     if (this.curWord) this.q(this.curWord)?.classList.remove("cur");
     this.curWord = k;
@@ -449,7 +505,7 @@ export class Mushaf {
     const el = this.q(k);
     el?.classList.add("cur");
     // keep the word visible on scrollable (enlarged) pages
-    if (el && !this.touched && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (el && Date.now() >= this.touchUntil && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   markSaid(keys: string[]) {

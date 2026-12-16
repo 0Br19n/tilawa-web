@@ -13,7 +13,6 @@ import { ensureThabit, loadThabit } from "../thabit";
 import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
 import { logW, WLOG, WDAYS } from "../wlog";
-import { wirdLog } from "./wirdlog";
 
 export function startWird(only?: "new" | "near" | "far") {
   const plan = ensureDay(loadPlan());
@@ -136,7 +135,6 @@ export function hifzSheet() {
     <div class="btns">
       <button class="btn" id="hz-map">${ICON.grid} المحفوظ</button>
       <button class="btn" id="hz-edit">${ICON.sliders} إعدادات الخطة</button>
-      <button class="btn wide hz-log" id="hz-log">${ICON.log} سجل الأوراد</button>
     </div>`, { tall: true, back: hifzHub });
   body.scrollTop = at; // (a tap in the sheet does not send it back to its top)
   wireGo(body);
@@ -158,7 +156,6 @@ export function hifzSheet() {
     syncSeg(); syncReminder(); hifzSheet();
   }));
   $("hz-map").onclick = () => mapView(hifzSheet);
-  $("hz-log").onclick = () => wirdLog(hifzSheet);
   body.querySelectorAll<HTMLElement>("[data-sheikh]").forEach((b) => (b.onclick = () => sheikhDone(b.dataset.sheikh as "new" | "near" | "far")));
   $("hz-edit").onclick = () => hifzSetup(true);
   body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {

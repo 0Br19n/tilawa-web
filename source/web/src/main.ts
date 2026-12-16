@@ -30,6 +30,7 @@ init_lazy();
 
 // ---------- Android back ----------
 (window as unknown as { onBack: () => boolean }).onBack = () => {
+  if (S.pickCancel) { S.pickCancel(); return true; } // («أضف خطأ»: back to the window of mistakes, nowhere else)
   if (S.askClose) { S.askClose(false); return true; }
   if (S.sheetStep && !$("sheet").hidden && S.sheetStep()) return true;
   if (sheetBack && !$("sheet").hidden) { sheetBack(); return true; }

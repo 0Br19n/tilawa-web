@@ -40,13 +40,21 @@ ok((await p.locator("#ask .exres").count()) === 1 && /انتهيت من السؤ
 ok((await p.locator(`#ask [data-x="${gap}"]`).count()) === 1, "the one word left out is listed as a mistake");
 ok(await p.evaluate((k) => !!document.querySelector(`#pager .w.m[data-k="${k}"], #pager .w.skipped_passage[data-k="${k}"]`), gap), "…and marked in its place (not hidden)");
 await p.click(`#ask [data-x="${gap}"]`); await p.waitForTimeout(200);
+ok(await p.evaluate((k) => !!document.querySelector(`#pager .w.said[data-k="${k}"]`), gap), "its mistake removed, the word stays in view where it is");
 ok((await p.locator("#ask .ex-errs li").count()) === 0 && /الأخطاء|أخطاؤك إلى الآن: ٠/.test(await txt("#ask")), "✕ takes it off: " + (await txt("#ask")).match(/أخطاؤك إلى الآن: \S+/)?.[0]);
+const view0 = await p.evaluate(() => [document.body.className.match(/\bveiled\b|\bblind\b/g)?.join(" "), document.querySelector("#pager")?.scrollLeft]);
+await p.click("#ask [data-add]"); await p.waitForTimeout(300);
+ok(JSON.stringify(await p.evaluate(() => [document.body.className.match(/\bveiled\b|\bblind\b/g)?.join(" "), document.querySelector("#pager")?.scrollLeft])) === JSON.stringify(view0) && await p.locator("#top").isHidden() && await p.locator("#dock").isHidden(), "«أضف خطأ» stays in the view recited in, nothing else to tap: " + view0);
+await p.evaluate(() => window.onBack()); await p.waitForTimeout(250);
+ok((await p.locator("#pick-bar").count()) === 0 && await p.locator("#ask").isVisible() && !!(await p.evaluate(() => window.quizNow())), "the phone's back: to the window of mistakes, the quiz goes on");
 await p.click("#ask [data-add]"); await p.waitForTimeout(300);
 ok((await p.locator("#pick-bar").isVisible()) && (await p.locator("#ask").isHidden()), "«أضف خطأ»: the window steps aside, a line says to tap the word");
 await p.screenshot({ path: "/tmp/v724-pick.png" });
 const tgt = q.keys[2];
-await p.evaluate((k) => { const e = document.querySelector(`#pager .w[data-k="${k}"]`); e.scrollIntoView({ block: "center" }); }, tgt); await p.waitForTimeout(150);
-await p.click(`#pager .w[data-k="${tgt}"]`); await p.waitForTimeout(300);
+// (with no mushaf, the word is tapped in the running text the question was recited in)
+const sel = (await p.evaluate(() => document.body.classList.contains("blind"))) ? `#bl-text [data-k="${tgt}"]` : `#pager .w[data-k="${tgt}"]`;
+await p.evaluate((q) => document.querySelector(q).scrollIntoView({ block: "center" }), sel); await p.waitForTimeout(150);
+await p.click(sel); await p.waitForTimeout(300);
 ok((await p.locator("#pick-bar").count()) === 0 && (await p.locator(`#ask [data-x="${tgt}"]`).count()) === 1 && /أخطاؤك إلى الآن: ١/.test(await txt("#ask")), "the tapped word is added to the question's mistakes");
 await p.screenshot({ path: "/tmp/v724-review.png" });
 await p.click('#ask [data-a="yes"]'); await liveOn(); await p.waitForTimeout(600);

@@ -5,7 +5,8 @@ import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
 import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask, S } from "./common";
 import { hifzHub } from "./hub";
-import { getRec, getRecWithTimes, type RecTimes } from "../rec";
+import { getRec, getRecWithTimes, delRec, type RecTimes } from "../rec";
+import { wirdLog } from "./wirdlog";
 import { srcFor, reciterName } from "../audio";
 import { mushaf, player } from "./app";
 import { shell } from "./widget";
@@ -14,7 +15,13 @@ import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
 import { syncHeat } from "./veil";
 export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني" };
 /** السجل: every take, newest first, by day: what was read, for how long, and its mistakes */
-export function historyView(shown = 40, open: string | null = null): HTMLElement {
+/** the two halves of السجل: the takes, and the days of the memorization wird */
+export const logTabs = (on: "takes" | "wird") => `<div class="seg wide hs-tabs" id="hs-tabs"><button data-v="takes" class="${on === "takes" ? "on" : ""}">التلاوات</button><button data-v="wird" class="${on === "wird" ? "on" : ""}">الأوراد</button></div>`;
+export function wireLogTabs(body: HTMLElement) {
+  body.querySelector<HTMLElement>('#hs-tabs [data-v="takes"]')!.onclick = () => historyView();
+  body.querySelector<HTMLElement>('#hs-tabs [data-v="wird"]')!.onclick = () => wirdLog(hifzHub);
+}
+export function historyView(shown = 40, open: string | null = null, back: () => void = hifzHub): HTMLElement {
   const every = state.sessions; // read once: each reading parses the whole record
   const st = stats(every);
   const all = every.filter((s) => s.ms > 0).sort((a, b) => b.start - a.start);
@@ -45,7 +52,7 @@ export function historyView(shown = 40, open: string | null = null): HTMLElement
         <div class="btns"><button class="btn" data-go="${s.ayahs.length ? Math.min(...s.ayahs) : 1}">${ICON.book} اذهب إلى موضعها</button><button class="btn" data-share="${s.id}">${ICON.up} شارك</button><button class="btn" data-del="${s.id}" style="color:var(--carmine)">احذف من السجل</button></div>
       </div>` : ""}</div>`;
   }
-  const body = openSheet("السجل", `
+  const body = openSheet("السجل", `${back === hifzHub ? logTabs("takes") : ""}
     <div class="hero-stats">
       <div><b>${arNum(st.streak)}</b><small>${st.streak === 1 ? "يوم" : "أيام"} متتالية</small></div>
       <div><b>${arNum(Math.round(weekMin))}</b><small>دقيقة هذا الأسبوع</small></div>
@@ -53,17 +60,18 @@ export function historyView(shown = 40, open: string | null = null): HTMLElement
     </div>
     ${all.length ? weekReport(all) : ""}
     ${all.length ? html : `<p class="empty">لا تلاوات بعد. كل تلاوة بالمايك تُحفظ هنا بمدتها وما قرأته وأخطائها.</p>`}
-    ${all.length > shown ? `<div class="btns"><button class="btn wide" id="hs-more">عرض المزيد</button></div>` : ""}`, { tall: true, back: hifzHub });
+    ${all.length > shown ? `<div class="btns"><button class="btn wide" id="hs-more">عرض المزيد</button></div>` : ""}`, { tall: true, back });
+  if (back === hifzHub) wireLogTabs(body);
   wireGo(body);
   S.sheetClose = cmpStop; // (a comparison playing stops with the sheet)
   body.querySelectorAll<HTMLElement>("[data-hs]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.hs!, y = body.scrollTop; // (the sheet's own scroll: kept, not back to the top)
-    historyView(shown, open === id ? null : id).scrollTop = y;
+    historyView(shown, open === id ? null : id, back).scrollTop = y;
   }));
   body.querySelectorAll<HTMLElement>("[data-del]").forEach((b) => (b.onclick = () => {
     if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "اضغط مرة أخرى للحذف"; return; }
-    const y = body.scrollTop, back = snapshot(); deleteSession(b.dataset.del!); historyView(shown).scrollTop = y;
-    undoToast("حُذفت من السجل", () => { back(); if ($("sheet-title").textContent === "السجل") historyView(shown, open).scrollTop = y; });
+    const y = body.scrollTop, undo = snapshot(); deleteSession(b.dataset.del!); historyView(shown, null, back).scrollTop = y;
+    undoToast("حُذفت من السجل", () => { undo(); if ($("sheet-title").textContent === "السجل") historyView(shown, open, back).scrollTop = y; });
   }));
   body.querySelectorAll<HTMLElement>("[data-share]").forEach((b) => (b.onclick = () => { const r = state.sessions.find((x) => x.id === b.dataset.share); if (r) shareTake(r); }));
   // the open take's recording, to listen to (it goes with «شارك» too)
@@ -72,12 +80,19 @@ export function historyView(shown = 40, open: string | null = null): HTMLElement
     if (!got || !el.isConnected) return;
     const url = URL.createObjectURL(got.blob);
     const ids = Object.keys(got.times).map(Number).filter((id) => ayahAt(id)).sort((a, b) => a - b);
-    el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>${ids.length ? compareHtml(ids) : ""}`;
+    el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>${ids.length ? compareHtml(ids) : ""}<button class="btn hs-delrec" type="button">${ICON.x} احذف التسجيل</button>`;
     if (ids.length) wireCompare(el, url, got.times, ids);
+    // the recording alone goes (it takes room on the phone); the take stays in السجل with its mistakes
+    el.querySelector<HTMLElement>(".hs-delrec")!.onclick = async () => {
+      if (!(await ask("حذف التسجيل", "يُحذف صوت هذه التلاوة من الجوال، وتبقى التلاوة في السجل بأخطائها وتاريخها.", "احذف التسجيل", { danger: true }))) return;
+      cmpStop(); await delRec(Number(el.dataset.rec)); URL.revokeObjectURL(url);
+      const y = body.scrollTop; historyView(shown, open, back).scrollTop = y;
+      toast("حُذف التسجيل، وبقيت التلاوة", "", 2400);
+    };
     const sh = el.parentElement?.querySelector<HTMLElement>("[data-share]");
     if (sh) sh.innerHTML = `${ICON.up} شارك مع التسجيل`;
   });
-  document.getElementById("hs-more")?.addEventListener("click", () => { const y = body.scrollTop; historyView(shown + 40, open).scrollTop = y; });
+  document.getElementById("hs-more")?.addEventListener("click", () => { const y = body.scrollTop; historyView(shown + 40, open, back).scrollTop = y; });
   return body;
 }
 // ---------- قارن بصوت القارئ: each ayah of the take in his voice and then the reciter's ----------

@@ -170,9 +170,15 @@ public class MainActivity extends Activity {
                     == android.content.res.Configuration.UI_MODE_NIGHT_YES;
             }
             @android.webkit.JavascriptInterface
-            public void theme(final boolean dark) {
+            public void theme(final boolean dark) { themeColor(dark, dark ? "#0C1211" : "#F7F5EF"); }
+            /** the phone's bars and the page behind the app in the background chosen in المظهر */
+            @android.webkit.JavascriptInterface
+            public void themeColor(final boolean dark, final String hex) {
+                int c;
+                try { c = android.graphics.Color.parseColor(hex); } catch (Exception e) { c = dark ? 0xFF0C1211 : 0xFFF7F5EF; }
+                final int bgc = c | 0xFF000000;
                 runOnUiThread(new Runnable() { public void run() {
-                    int bg = dark ? 0xFF0C1211 : 0xFFF7F5EF;
+                    int bg = bgc;
                     getWindow().setStatusBarColor(bg);
                     getWindow().setNavigationBarColor(bg);
                     android.view.View d = getWindow().getDecorView();

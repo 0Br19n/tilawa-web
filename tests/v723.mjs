@@ -98,11 +98,10 @@ await p.close();
 // ---- المظهر
 p = await open();
 await p.click("#set-top"); await p.waitForTimeout(400);
-ok(await p.evaluate(() => { const d = [...document.querySelectorAll("details.more")].find((x) => /المظهر/.test(x.querySelector("summary").textContent)); return d && !d.open; }), "«المظهر»: a closed fold");
-await p.evaluate(() => { [...document.querySelectorAll("details.more")].find((x) => /المظهر/.test(x.querySelector("summary").textContent)).open = true; });
-await p.click('[data-seg="accent"] [data-v="green"]'); await p.waitForTimeout(300);
-ok(await p.evaluate(() => document.documentElement.dataset.accent === "green" && getComputedStyle(document.documentElement).getPropertyValue("--gilt").trim().toLowerCase() === "#5fb58a"), "green: the app's colour changes");
-await p.evaluate(() => [...document.querySelectorAll("details.more")].find((x) => /المظهر/.test(x.querySelector("summary").textContent)).scrollIntoView());
+// (7.26: «المظهر» is a sheet of its own, opened from a row in the settings: tests/look726.mjs)
+await p.click("#look-open"); await p.waitForTimeout(300);
+await p.click('[data-lk="accent"] [data-v="green"]'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => document.documentElement.dataset.accent === "green" && getComputedStyle(document.documentElement).getPropertyValue("--gilt").trim().toLowerCase() === "#58c9a4"), "green: the app's colour changes");
 await p.screenshot({ path: "/tmp/v723_accent.png" });
 await p.close();
 ok(!errs.length, "no page errors " + errs.join(" | "));

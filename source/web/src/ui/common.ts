@@ -44,6 +44,7 @@ export const S: {
   meQuiz: boolean;
   /** «أضف خطأ» after a question: a tap on a word picks it */
   pickWord: ((k: string) => void) | null;
+  pickCancel: (() => void) | null;
   meCue: string;
 } = {
   sheetClose: null,
@@ -67,6 +68,7 @@ export const S: {
   exam: null,
   meQuiz: false,
   pickWord: null,
+  pickCancel: null,
   meCue: "",
 };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -133,11 +135,25 @@ export function applyTheme() {
   const sh = (window as unknown as { Shell?: { night?(): boolean } }).Shell;
   const systemDark = sh?.night ? sh.night() : matchMedia("(prefers-color-scheme: dark)").matches;
   const dark = settings.theme === "dark" || (settings.theme === "auto" && systemDark);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.documentElement.dataset.accent = settings.accent;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0C1211" : "#F7F5EF");
-  (window as unknown as { Shell?: { theme(d: boolean): void } }).Shell?.theme(dark);
+  const de = document.documentElement;
+  de.dataset.theme = dark ? "dark" : "light";
+  de.dataset.accent = settings.accent;
+  de.dataset.nbg = settings.nightBg;
+  de.dataset.dbg = settings.dayBg;
+  // the phone's own bars and the page behind the app take the background chosen
+  const paper = getComputedStyle(de).getPropertyValue("--paper").trim() || (dark ? "#0C1211" : "#F7F5EF");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", paper);
+  const shell = (window as unknown as { Shell?: { theme(d: boolean): void; themeColor?(d: boolean, hex: string): void } }).Shell;
+  if (shell?.themeColor && /^#[0-9a-f]{6}$/i.test(paper)) shell.themeColor(dark, paper); else shell?.theme(dark);
+  applyDock();
   if (booted) syncReminder(); // (the home-screen widget follows the app's look)
+}
+/** the bar below: its four buttons in the order chosen in المظهر, two on each side of the microphone */
+export function applyDock() {
+  const el = (k: string) => (k === "veil" || k === "pron" ? document.getElementById(k) : document.querySelector<HTMLElement>(`#dock [data-open="${k}"]`));
+  settings.dock.forEach((k, i) => { const b = el(k); if (b) { b.style.gridColumn = String([1, 2, 4, 5][i]); b.style.gridRow = "1"; } });
+  const mic = document.getElementById("mic");
+  if (mic) { mic.style.gridColumn = "3"; mic.style.gridRow = "1"; }
 }
 // ---------- toast ----------
 export function toast(html: string, cls = "", ms = 2600): HTMLElement {

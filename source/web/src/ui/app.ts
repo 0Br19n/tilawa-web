@@ -13,6 +13,7 @@ import { syncVeil, syncHeat } from "./veil";
 import { loadEngine } from "../engine";
 import { syncReminder, shell } from "./widget";
 import { autoBackup } from "./backup";
+import { pruneLogs } from "../prune";
 
 export let bootMs = 0;
 export let engineMs = 0;
@@ -61,6 +62,7 @@ export async function boot() {
   booted = true; bootMs = performance.now();
   syncReminder(); // refresh the notification text with today's ورد
   setTimeout(() => autoBackup(), 6000);
+  setTimeout(() => { try { pruneLogs(); } catch { /* next time */ } }, 9000); // «مدة حفظ السجل» (after the weekly backup)
   setTimeout(() => (window as unknown as { onOpenFrom: () => void }).onOpenFrom(), 400);
   // the first time: how the app works
   if (!localStorage.getItem("tasmee.tour")) setTimeout(() => { if ($("sheet").hidden && !live) tourSheet(); }, 900);

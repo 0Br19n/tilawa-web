@@ -1,9 +1,11 @@
 // سجل الأوراد: the days of the memorization wird, newest first; a day opened shows each part and what was done in it.
 import { wlog, wdays, dayOrd, type WDay, type WEv } from "../wlog";
-import { arNum } from "../data";
-import { settings } from "../store";
+import { arNum, dayKey } from "../data";
+import { settings, state } from "../store";
 import { openSheet, ICON } from "./common";
 import { pagesN } from "../hifz";
+import { historyView, logTabs, wireLogTabs, KIND_AR } from "./history";
+import { rangeText, plural } from "./shared";
 
 const dateOf = (k: string) => { const [y, m, d] = k.split("-").map(Number); return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1); };
 const loc = () => (settings.digits === "en" ? "ar-u-nu-latn" : "ar-u-nu-arab");
@@ -33,9 +35,10 @@ export function wirdLog(back?: () => void) {
     const done = d ? dayDone(d) : false;
     return `<li><button class="row wl-day" data-day="${k}"><span class="wl-dot ${done ? "ok" : d && bits.length ? "part" : ""}"></span><span class="main"><b>${dayName(k)}</b><small>${bits.join(" · ") || "قراءات"}${sheikh ? " · عند شيخ" : ""}</small></span></button></li>`;
   };
-  openSheet("سجل الأوراد", keys.length
+  const body = openSheet("السجل", logTabs("wird") + (keys.length
     ? `<p class="note">كل يوم وما تمّ فيه من ورد الحفظ. اضغط اليوم لتفاصيله.</p><ul class="list wl">${keys.map(line).join("")}</ul>`
-    : `<p class="empty">لا شيء في السجل بعد. ما تقرؤه وتسمّعه من ورد الحفظ يُكتب هنا يوماً بيوم.</p>`, { tall: true, ...(back ? { back } : {}) });
+    : `<p class="empty">لا شيء في السجل بعد. ما تقرؤه وتسمّعه من ورد الحفظ يُكتب هنا يوماً بيوم.</p>`), { tall: true, ...(back ? { back } : {}) });
+  wireLogTabs(body);
   document.querySelectorAll<HTMLElement>("#sheet-body [data-day]").forEach((b) => (b.onclick = () => wirdDay(b.dataset.day!, () => wirdLog(back))));
 }
 
@@ -55,6 +58,17 @@ function wirdDay(k: string, back: () => void) {
     sec.push(`<h3>${nm}</h3><ul class="wl-parts">${items.join("")}</ul>`);
   }
   const ev = (e: WEv) => `<li><time>${timeOf(e.t)}</time><span>${e.x}${e.by === "sheikh" ? ' <em class="wl-tag">عند شيخ</em>' : e.by === "hand" ? ' <em class="wl-tag">يدوياً</em>' : ""}</span>${e.ok === true ? `<span class="wl-ok">${ICON.check}</span>` : e.ok === false ? `<span class="wl-no">${ICON.x}</span>` : ""}</li>`;
-  openSheet(dayName(k), `${sec.join("") || `<p class="note">لم يُحفظ شكل ورد هذا اليوم.</p>`}
+  // the day's takes, as in السجل: each opens there, with its mistakes, its recording and «قارن بصوت القارئ»
+  const all = state.sessions.filter((x) => x.ms > 0).sort((a, b) => b.start - a.start);
+  const takes = all.filter((x) => dayKey(x.start) === k);
+  const take = (x: (typeof all)[number]) => `<li><button class="row wl-take" data-take="${x.id}"><span class="main"><b>${rangeText(x.ayahs)}</b><small>${timeOf(x.start)} · ${x.kind ? KIND_AR[x.kind] : "تلاوة"} · ${x.kind === "read" ? "بلا تصحيح" : x.mistakes.length ? plural(x.mistakes.length, "خطأ واحد", "خطآن", "أخطاء", "خطأً") : "بلا أخطاء"}</small></span></button></li>`;
+  const body = openSheet(dayName(k), `${sec.join("") || `<p class="note">لم يُحفظ شكل ورد هذا اليوم.</p>`}
+    ${takes.length ? `<h3>تلاوات اليوم</h3><ul class="list">${takes.map(take).join("")}</ul>` : ""}
     ${evs.length ? `<h3>ما جرى</h3><ul class="wl-evs">${evs.slice().reverse().map(ev).join("")}</ul>` : ""}`, { tall: true, back });
+  const self = () => wirdDay(k, back);
+  body.querySelectorAll<HTMLElement>("[data-take]").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.take!, i = all.findIndex((x) => x.id === id);
+    const h = historyView(Math.max(40, i + 1), id, self);
+    h.querySelector<HTMLElement>(".hs.open")?.scrollIntoView({ block: "start" });
+  }));
 }

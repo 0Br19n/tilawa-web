@@ -1,4 +1,7 @@
 // الإعدادات, and choosing a mushaf.
+import { lookSheet, ACCENTS } from "./look";
+import { KEEP_DAYS, keepName, staleTakes, pruneLogs } from "../prune";
+import { plural } from "./shared";
 import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
 import { fullShell, loadEngine, autoTier } from "../engine";
@@ -6,8 +9,6 @@ import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errLis
 import { live, starting, syncPlain } from "./live";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
 import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
-/** المظهر: the app's colours (the night one shown) */
-const ACCENTS: [string, string, string][] = [["gold", "ذهبي", "#D6B36A"], ["green", "أخضر", "#5FB58A"], ["blue", "أزرق", "#6C9FE6"], ["rose", "وردي", "#D9788C"], ["violet", "بنفسجي", "#A48BE0"]];
 import { Recorder, clearRecs } from "../rec";
 import { shell, syncReminder } from "./widget";
 import { autoBackupNote, autoBackup, saveBackup, openBackup } from "./backup";
@@ -49,6 +50,7 @@ export function settingsSheet() {
     `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const sw = (name: string, on: boolean) => `<button class="sw ${on ? "on" : ""}" data-sw="${name}" role="switch" aria-checked="${on}"></button>`;
   const body = openSheet("الإعدادات", `
+    <button class="lk-open" id="look-open" type="button"><span class="lk-dots">${ACCENTS.slice(0, 4).map(([, , n, d]) => `<i style="background:${document.documentElement.dataset.theme === "dark" ? n : d}"></i>`).join("")}</span><span class="main"><b>المظهر</b><small>الألوان والخلفية وترتيب الشريط السفلي</small></span><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
     <h3>المصحف</h3>
     <div class="set"><span>الوضع الليلي<small>تلقائي: يتبع إعداد الجوال</small></span>${seg("theme", [["auto", "تلقائي"], ["light", "نهاري"], ["dark", "ليلي"]], settings.theme)}</div>
     <div class="set"><span>الأرقام<small>في القوائم والعدّادات. أرقام الآيات في المصحف تبقى كما هي</small></span>${seg("digits", [["ar", "&#1633;&#1634;&#1635;"], ["en", "123"]], settings.digits)}</div>
@@ -70,6 +72,8 @@ export function settingsSheet() {
 
     <h3>بياناتك</h3>
     <div class="set"><span>احفظ تسجيل تلاواتي<small>يُسجَّل صوتك في كل تلاوة لتسمعه أو ترسله لشيخك من «السجل». يبقى في جهازك فقط: آخر ${arNum(30)} تسجيلاً، ومن التلاوة الطويلة أول ${arNum(Recorder.MAX_MIN)} دقيقة</small></span>${sw("recordTakes", settings.recordTakes)}</div>
+    <div class="set"><span>مدة حفظ السجل<small>التلاوات وتسجيلاتها وسجل الأوراد الأقدم من هذه المدة تُحذف وحدها. محفوظك وألوان أخطائك لا تتأثر</small></span>
+      <select class="sel" id="keep" aria-label="مدة حفظ السجل">${KEEP_DAYS.map((d) => `<option value="${d}" ${d === settings.keepDays ? "selected" : ""}>${keepName(d)}</option>`).join("")}</select></div>
     ${shell()?.autoBackup ? `<div class="set"><span>نسخة احتياطية كل أسبوع<small id="ab-note">${autoBackupNote()}</small></span>${sw("autoBackup", settings.autoBackup)}</div>` : ""}
     <div class="btns" style="margin-top:4px">
       <button class="btn" id="bk-save">${ICON.down} حفظ نسخة الآن</button>
@@ -77,10 +81,6 @@ export function settingsSheet() {
     </div>
     <p class="note">النسخة ملف فيه إعداداتك وأورادك ومحفوظك وسجلك، تنقله لجوال آخر وتسترجعه منه.</p>
 
-    <details class="more"><summary>المظهر</summary>
-    <div class="set col"><span>لون التطبيق<small>الأزرار والعناوين والعلامات. لا يتغيّر لون المصحف ولا الأخطاء</small></span>
-      <div class="seg wide acc-seg" data-seg="accent">${ACCENTS.map(([v, l, c]) => `<button data-v="${v}" class="${v === settings.accent ? "on" : ""}"><i style="background:${c}"></i>${l}</button>`).join("")}</div></div>
-    </details>
 
     <details class="more"><summary>إعدادات متقدمة</summary>
     <div class="set"><span>تقليب الصفحات مع التلاوة</span>${sw("follow", settings.follow)}</div>
@@ -147,6 +147,19 @@ export function settingsSheet() {
   }));
   document.getElementById("tjk-open")?.addEventListener("click", () => tajweedKey(settingsSheet));
   $("dl-open").onclick = () => downloadsView(settingsSheet);
+  $("look-open").onclick = () => lookSheet(settingsSheet);
+  $<HTMLSelectElement>("keep").onchange = async (e) => {
+    const el = e.target as HTMLSelectElement, d = Number(el.value) as (typeof KEEP_DAYS)[number];
+    if (d) {
+      // (deleting cannot be taken back: said first, with how much goes now)
+      const n = staleTakes(d);
+      const yes = await ask("مدة حفظ السجل", `ما هو أقدم من <strong>${keepName(d)}</strong> من التلاوات وتسجيلاتها وسجل الأوراد يُحذف، الآن ثم يوماً بيوم. ${n ? `يُحذف الآن <strong>${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}</strong>.` : "لا شيء أقدم منها الآن."} المحذوف لا يُسترجع.`, "احذف الأقدم", { danger: true });
+      if (!yes) { el.value = String(settings.keepDays); return; }
+    }
+    settings.keepDays = d; saveSettings();
+    const n = pruneLogs();
+    if (n) toast(`حُذفت ${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")} قديمة`, "", 2600);
+  };
   $<HTMLSelectElement>("ms").onchange = async (e) => {
     const k = (e.target as HTMLSelectElement).value as MushafKind;
     await useMushaf(k);
