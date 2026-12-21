@@ -1,4 +1,5 @@
 // الأوراد: the list of today's wirds.
+import { talqinSheet } from "./talqin";
 import { syncLock } from "./lock";
 import { downloadsView, historyView, mapView, reviewView } from "./lazy";
 import { stats, state } from "../store";
@@ -6,7 +7,7 @@ import { ensureDay, loadPlan, dayProgress, pagesN } from "../hifz";
 import { khatmToday, loadKhatm, khatmDay } from "../khatm";
 import { ICON, openSheet, toast, closeSheet, S } from "./common";
 import { ensureThabit, loadThabit, thabitProgress } from "../thabit";
-import { arNum, surahName, ayahAt, pageRange, pageOf } from "../data";
+import { arNum, pageRange, pageOf } from "../data";
 import { thabitLine, thabitSheet, startThabit } from "./thabit";
 import { plural } from "./shared";
 import { shell, loadRems, remSummary, remindersSheet } from "./widget";
@@ -25,7 +26,6 @@ export function hifzHub() {
   const plan = ensureDay(loadPlan());
   const hp = dayProgress(plan);
   const k = khatmToday(loadKhatm()), kd = khatmDay(k);
-  const last = lastRecited();
   const bar = (done: number, total: number) => `<div class="wbar"><i style="width:${total ? Math.min(100, Math.round((done / total) * 100)) : 0}%"></i></div>`;
   // Each wird a card in two parts (7.29, the owner): the yellow button goes on with today's wird from where it stopped
   // (the reading in the wird's order, then what is recited from memory), and the rest of the card opens the wird's
@@ -49,7 +49,7 @@ export function hifzHub() {
     ${kept < 3 ? `<button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>` : ""}
     <h3 class="wh">أدوات</h3>
     <div class="wgrid">
-      ${tile("resume", ICON.play, "أكمل تلاوتي", last ? `${surahName(ayahAt(last).s)} ${arNum(ayahAt(last).a)}` : "")}
+      ${tile("talqin", ICON.headph, "التلقين", "يقرأ القارئ وتعيد بعده")}
       ${tile("quiz", ICON.target, "اختبرني")}
       ${tile("map", ICON.grid, "المحفوظ", plan.memorized.length ? pagesN(plan.memorized.length) : "")}
       ${tile("history", ICON.chart, "السجل", st.sessions ? `${plural(st.sessions, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}` : "")}
@@ -102,6 +102,7 @@ export function wireFeatureRows(body: HTMLElement) {
       if (live || starting) return void toast("أوقف التلاوة أولاً ثم استمع");
       closeSheet(); const [from, to] = pageRange(mushaf.page); player.play(from, to);
     }
+    else if (f === "talqin") talqinSheet();
     else if (f === "resume" && !last) toast("لا تلاوة سابقة بعد. اضغط المايك وابدأ من أي موضع", "", 3000);
     else if (f === "resume" && last) {
       const nx = Math.min(6236, last + 1);

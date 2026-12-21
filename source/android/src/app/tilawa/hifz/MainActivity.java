@@ -215,6 +215,13 @@ public class MainActivity extends Activity {
                     if (on) Listening.show(MainActivity.this, title, sub, playing); else Listening.hide(MainActivity.this);
                 }});
             }
+            /** (7.30) the same, with where the listening is in its passage and the bar's place and length in ms (-1: not known) */
+            @android.webkit.JavascriptInterface
+            public void listening2(final String title, final String sub, final String more, final boolean playing, final boolean on, final double pos, final double dur) {
+                runOnUiThread(new Runnable() { public void run() {
+                    if (on) Listening.show(MainActivity.this, title, sub, more == null ? "" : more, playing, (long) pos, (long) dur); else Listening.hide(MainActivity.this);
+                }});
+            }
             @android.webkit.JavascriptInterface
             public void keepOn(final boolean on) {
                 runOnUiThread(new Runnable() { public void run() {

@@ -2,7 +2,7 @@
 globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
 const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
 globalThis.caches = { open: async () => ({ match: async () => undefined }) };
-class FakeAudio { constructor() { this.ls = {}; this.currentTime = 0; } addEventListener(t, f) { this.ls[t] = f; } play() { return Promise.resolve(); } pause() {} removeAttribute() {} end() { this.ls.ended?.(); } }
+class FakeAudio { constructor() { this.ls = {}; this.currentTime = 0; } addEventListener(t, f) { this.ls[t] = f; } play() { return Promise.resolve(); } pause() {} load() {} removeAttribute() {} end() { this.ls.ended?.(); } }
 globalThis.Audio = FakeAudio;
 import fs from "fs";
 globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });

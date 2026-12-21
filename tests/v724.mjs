@@ -70,6 +70,8 @@ await p.evaluate(() => window.goPage?.(50));
 await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(500);
 const pg = await p.evaluate(() => document.querySelector("#pager .page.cur, #pager .page")?.dataset.page);
 const uv = () => p.evaluate(() => [document.getElementById("ls-uf").value, document.getElementById("ls-ut").value]);
+ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "range"), "it opens on «مقطع»");
+await p.click('#ls-by [data-v="page"]'); await p.waitForTimeout(150);
 let [f, to] = await uv();
 ok(f === to && (await txt("#ls-what")).includes("صفحة واحدة"), `page: from and to are the page one is on (${f}): ${await txt("#ls-what")}`);
 await p.selectOption("#ls-ut", String(+f + 2)); await p.waitForTimeout(150);

@@ -435,7 +435,7 @@ export function quizMe() {
   if (!mem.length) mem = [...new Set(state.covered.map(pageOf))];
   const page = mushaf.page, [pa, pb] = pageRange(page);
   const keep = quizSel && (quizSel.by !== "mem" || mem.length) ? quizSel : null;
-  const pick = rangePicker({ id: "qz", page, at: pa, tabs: [["mem", "المحفوظ"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"], ["range", "مقطع"]],
+  const pick = rangePicker({ id: "qz", page, at: pa, tabs: [["mem", "المحفوظ"], ["range", "مقطع"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"]], // (after «المحفوظ», in the order of the listening options)
     by: keep?.by ?? (mem.length ? "mem" : "page"), a: keep && keep.by !== "mem" ? keep.a : pa, b: keep && keep.by !== "mem" ? keep.b : pb,
     own: () => (mem.length ? `من محفوظك كله · ${pagesN(mem.length)}` : "لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً") });
   const body = openSheet("اختبرني", `

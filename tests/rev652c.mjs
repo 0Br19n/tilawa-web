@@ -13,9 +13,9 @@ const txt = (sel) => p.textContent(sel).then((x) => (x ?? "").replace(/\s+/g, " 
 const body = () => p.evaluate(() => document.body.innerText);
 const hub = async () => { await p.evaluate(() => { document.getElementById("ask")?.querySelector('[data-a="no"]')?.click(); document.getElementById("sheet-x")?.click(); }); await p.waitForTimeout(300); await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); };
 
-// «أكمل تلاوتي» with nothing recited
-await hub(); await p.click('[data-f="resume"]'); await p.waitForTimeout(300);
-ok(/لا تلاوة سابقة بعد/.test(await body()), "«أكمل تلاوتي» with no earlier take says so");
+// (7.30: «أكمل تلاوتي» gave its place in «أدوات» to «التلقين»)
+await hub();
+ok(await p.evaluate(() => !document.querySelector('#sheet [data-f="resume"]') && !!document.querySelector('#sheet [data-f="talqin"]')), "«أدوات»: التلقين, and no «أكمل تلاوتي»");
 // the wizard: the sheet's own back arrow goes one step back
 await p.click('[data-f="addwird"]'); await p.waitForTimeout(300); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
 await p.click("#wz-next"); await p.waitForTimeout(200); await p.click("#wz-next"); await p.waitForTimeout(200);

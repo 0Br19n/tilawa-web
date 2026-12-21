@@ -65,6 +65,9 @@ export function settingsSheet() {
     <h3>الفتح عليك</h3>
     <div class="set"><span>إذا سكتّ<small>يفتح عليك كلمة وحده بعد هذه المدة</small></span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
 
+    <h3>السماع</h3>
+    <div class="set"><span>إذا قلّبت أثناء السماع<small>متى يرجعك المصحف إلى الآية التي يقرؤها القارئ</small></span>
+      <select class="sel" id="lback" aria-label="الرجوع لموضع القراءة أثناء السماع">${([["now", "فوراً"], ["wait", "بعد ٥ ثوانٍ"], ["never", "لا يرجع"]] as const).map(([v, l]) => `<option value="${v}" ${v === settings.listenBack ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <h3>بياناتك</h3>
     <div class="set"><span>احفظ تسجيل تلاواتي<small>يُسجَّل صوتك في كل تلاوة لتسمعه أو ترسله لشيخك من «السجل». يبقى في جهازك فقط: آخر ${arNum(30)} تسجيلاً، ومن التلاوة الطويلة أول ${arNum(Recorder.MAX_MIN)} دقيقة</small></span>${sw("recordTakes", settings.recordTakes)}</div>
     <div class="set"><span>مدة حفظ السجل<small>التلاوات وتسجيلاتها وسجل الأوراد الأقدم من هذه المدة تُحذف وحدها. محفوظك وألوان أخطائك لا تتأثر</small></span>
@@ -142,6 +145,7 @@ export function settingsSheet() {
   $("dl-open").onclick = () => downloadsView(settingsSheet);
   $("look-open").onclick = () => lookSheet(settingsSheet);
   $("mode-open").onclick = () => modeSheet();
+  $<HTMLSelectElement>("lback").onchange = (e) => { const v = (e.target as HTMLSelectElement).value; settings.listenBack = v === "now" || v === "never" ? v : "wait"; saveSettings(); };
   $<HTMLSelectElement>("keep").onchange = async (e) => {
     const el = e.target as HTMLSelectElement, d = Number(el.value) as (typeof KEEP_DAYS)[number];
     if (d) {

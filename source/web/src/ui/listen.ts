@@ -27,16 +27,18 @@ export function listenSheet(id: number) {
 }
 
 /**
- * المزيد من خيارات الاستماع: what to listen to (the page, its surah or its juz, or a passage from an ayah to an ayah),
+ * المزيد من خيارات الاستماع: what to listen to (a passage from an ayah to an ayah, or the page, its surah or its juz),
  * the reciter, and how many times the passage and each ayah are repeated (a slider of 1 to 20, and «بلا نهاية» apart).
- * It always opens on the page in view (or on the ayah it was opened from, to that page's end).
+ * It always opens on «مقطع», on the page in view: from its first ayah (or the ayah it was opened from) to its last.
  */
 export function listenMore(fromAyah?: number, back?: () => void) {
   if (live || starting) return void toast("أوقف التلاوة أولاً ثم استمع");
   const page = fromAyah ? pageOf(fromAyah) : mushaf.page;
   const [pa, pb] = pageRange(page);
-  const pick = rangePicker({ id: "ls", page, at: fromAyah ?? pa, tabs: [["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"], ["range", "مقطع"]],
-    by: fromAyah ? "range" : "page", a: fromAyah ?? pa, b: pb });
+  // (7.30, the owner: «مقطع» comes first and is what it opens on: from the page's first ayah, or the ayah it was opened
+  // from, to the page's last)
+  const pick = rangePicker({ id: "ls", page, at: fromAyah ?? pa, tabs: [["range", "مقطع"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"]],
+    by: "range", a: fromAyah ?? pa, b: pb });
   const body = openSheet("خيارات الاستماع", `
     ${pick.html}
     <h3>القارئ</h3>

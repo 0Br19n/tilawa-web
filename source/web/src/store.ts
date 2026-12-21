@@ -28,6 +28,7 @@ export interface Settings {
   segInf: boolean; // the passage without end
   goal: number; // minutes per day
   follow: boolean; // turn pages automatically
+  listenBack: "now" | "wait" | "never"; // السماع: when the page is turned by hand while listening, the mushaf comes back to the ayah being read at once, a few seconds after the last touch, or not at all
   jump: "hold" | "follow"; // «وضع القراءة»: التنقّل ("follow" = on: the reading is followed wherever it goes; "hold": the follow keeps to its place)
   showMistakes: boolean; // (older versions: off = follow quietly; now `plain`)
   autoBackup: boolean; // a backup file written once a week (Android)
@@ -63,7 +64,7 @@ export interface SessionRec {
   /** pages read to their end for a wird (repetitions and review) */
   passes?: number;
 }
-export type TakeKind = "tasmee" | "read" | "hifz" | "thabit" | "quiz";
+export type TakeKind = "tasmee" | "read" | "hifz" | "thabit" | "quiz" | "talqin";
 /** a record taken out of the history (its mistakes stay in the colours of the words) */
 export function deleteSession(id: string) {
   // (its recording, if any, stays until the oldest are cleared: «تراجع» can bring the take back with it)
@@ -72,7 +73,7 @@ export function deleteSession(id: string) {
 
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
-  tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", nightBg: "deep", dayBg: "cream", dock: [...DOCK_KEYS], goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
+  tier: "auto", listenBack: "wait", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", nightBg: "deep", dayBg: "cream", dock: [...DOCK_KEYS], goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
  recordTakes: false, keepDays: 180, pron: false, verifier: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
@@ -113,6 +114,7 @@ function cleanSettings(v: unknown): Settings {
   s.tier = one(s.tier, ["auto", "full", "lite"] as const, DEFAULTS.tier);
   s.hint = one(s.hint, ["word", "ayah"] as const, DEFAULTS.hint);
   s.jump = one(s.jump, ["hold", "follow"] as const, DEFAULTS.jump);
+  s.listenBack = one(s.listenBack, ["now", "wait", "never"] as const, DEFAULTS.listenBack);
   s.digits = one(s.digits, ["ar", "en"] as const, DEFAULTS.digits);
   s.fontScale = num(s.fontScale, 0.8, 2.5, DEFAULTS.fontScale);
   // (7.22 kept "without end" as 0 in the count itself)

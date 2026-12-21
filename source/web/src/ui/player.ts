@@ -71,20 +71,42 @@ export function keepScreen() {
 }
 /** the notification while the reciter's voice plays (Android): the ayah, the reciter, and its buttons */
 function syncNote() {
-  const sh = (window as unknown as { Shell?: { listening?(t: string, s: string, playing: boolean, on: boolean): void } }).Shell;
+  const sh = (window as unknown as { Shell?: { listening?(t: string, s: string, playing: boolean, on: boolean): void; listening2?(t: string, s: string, more: string, playing: boolean, on: boolean, pos: number, dur: number): void } }).Shell;
   if (!sh?.listening) return;
   try {
     if (!player.id) return sh.listening("", "", false, false);
-    sh.listening($("pl-title").textContent ?? "", $("pl-reciter").textContent ?? "", player.playing, true);
+    const a = ayahAt(player.id), title = `${surahName(a.s)} ${arNum(a.a)}`;
+    const [i, n] = player.span;
+    const more = [n > 1 ? `الآية ${arNum(i + 1)} من ${arNum(n)}` : "", player.rounds !== 1 ? `المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""].filter(Boolean).join(" · ");
+    // (7.30) the notification's bar: the whole of it is the passage, an equal share for each ayah, and inside its share
+    // it moves with the ayah's own time; it starts again with each repeat. One ayah alone: the bar is the ayah.
+    const d = Math.round(player.dur * 1000);
+    if (sh.listening2) sh.listening2(title, reciterName(settings.reciter), more, player.playing, true, d ? Math.round(i * d + Math.min(player.pos * 1000, d)) : -1, d ? n * d : -1);
+    else sh.listening($("pl-title").textContent ?? "", $("pl-reciter").textContent ?? "", player.playing, true);
   } catch { /* an older app */ }
+}
+/** the last time the page was paged or scrolled by hand (السماع waits before it brings the reader back) */
+let lastBrowse = 0, backT = 0;
+const BACK_MS = 5000;
+/** the mushaf goes to the ayah being read: at once, or once the hand has left the page alone for a few seconds, or never */
+function followListen() {
+  clearTimeout(backT);
+  if (!player.id || settings.listenBack === "never") return;
+  const p = pageOf(player.id);
+  if (p === mushaf.page) return;
+  const wait = settings.listenBack === "wait" ? lastBrowse + BACK_MS - Date.now() : 0;
+  if (wait > 0) { backT = window.setTimeout(followListen, wait + 50); return; }
+  mushaf.go(p);
 }
 
 /** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
 export function init() {
   repLabel();
+  let fresh = true;
   player.onAyah = (id) => {
     mushaf.setPlaying(id);
     if (!id) {
+      fresh = true; clearTimeout(backT); backT = 0;
       syncNote(); syncDockListen();
       // (✕: the bar below comes back with the same short rise)
       const d = $("dock"); d.classList.remove("back"); void d.offsetWidth; d.classList.add("back");
@@ -95,9 +117,16 @@ export function init() {
     $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}${player.rounds !== 1 ? ` · المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
     $("pl-reciter").textContent = reciterName(settings.reciter);
     syncNote(); syncDockListen();
-    const p = pageOf(id);
-    if (p !== mushaf.page) mushaf.go(p);
+    // (7.30) a page turned by hand while listening is left alone for a while (or for good, or not at all: السماع in the
+    // settings); a listening just started goes to its place at once
+    if (fresh) { fresh = false; lastBrowse = 0; }
+    followListen();
   };
+  player.onTime = syncNote;
+  // (the hand on the page: the return to the ayah being read is put off until it has left the page alone)
+  const browsed = () => { if (!player.id) return; lastBrowse = Date.now(); clearTimeout(backT); if (settings.listenBack === "wait") backT = window.setTimeout(followListen, BACK_MS + 50); };
+  $("pager").addEventListener("pointerdown", browsed, { passive: true });
+  $("pager").addEventListener("touchmove", browsed, { passive: true });
   addEventListener("pointerdown", () => { lastTouch = Date.now(); keepScreen(); }, true);
   setInterval(keepScreen, 15000);
   player.onState = (playing, err) => {

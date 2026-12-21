@@ -21,7 +21,13 @@ public class Listening extends BroadcastReceiver {
     static java.lang.ref.WeakReference<MainActivity> act = new java.lang.ref.WeakReference<>(null);
     static MediaSession session;
 
-    static void show(Context c, String title, String sub, boolean playing) {
+    static void show(Context c, String title, String sub, boolean playing) { show(c, title, sub, "", playing, -1, -1); }
+    /**
+     * (7.30) `more`: where the listening is in its passage ("الآية ٢ من ٥ · المقطع ١ من ٣"). `pos` and `dur` (ms; -1: not
+     * known) draw the notification's bar: the page gives the whole passage as the length and the place in it, and the
+     * system moves the bar on by the clock until the page says otherwise (a new ayah, a repeat, a pause).
+     */
+    static void show(Context c, String title, String sub, String more, boolean playing, long pos, long dur) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "الاستماع للقارئ", NotificationManager.IMPORTANCE_LOW));
         if (session == null) {
@@ -36,7 +42,13 @@ public class Listening extends BroadcastReceiver {
         }
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
-            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
+            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, dur > 0 && pos >= 0 ? pos : PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1f : 0f).build());
+        android.media.MediaMetadata.Builder md = new android.media.MediaMetadata.Builder()
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, sub)
+            .putString(android.media.MediaMetadata.METADATA_KEY_ALBUM, more);
+        if (dur > 0) md.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, dur);
+        session.setMetadata(md.build());
         session.setActive(true);
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 400, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -46,6 +58,7 @@ public class Listening extends BroadcastReceiver {
             .setColor(0xFFD6B36A)
             .setContentTitle(title)
             .setContentText(sub)
+            .setSubText(more.isEmpty() ? null : more)
             .setContentIntent(pi)
             .setOngoing(playing)
             .setShowWhen(false)

@@ -188,6 +188,7 @@ export async function stopLive(review = false) {
   const l = live;
   if (!l) return;
   live = null;
+  if (S.talqin) { S.talqin = null; if (player.id) player.stop(); } // (التلقين ends with its take; the reciter falls silent)
   S.cueSay = null; syncSeg();
   clearTimeout(examEndT); clearTimeout(endT);
   // (stopped while the follow waited at a word: the mistake of that place shows on it now)
@@ -538,6 +539,8 @@ function seamBasmala(id: number): boolean {
   return surahEnding(lastPos);
 }
 export function onPosition(e: PositionEvent) {
+  // (التلقين: while the reciter reads, or between two stretches, nothing heard is taken for the reader's)
+  if (liveKind === "talqin" && S.talqin?.passed) return;
   if (!synth) clearTimeout(endT);
   $("live-chip").classList.toggle("locked", e.state === "locked");
   // the engine took back words it had shown (the reciter started at another ayah than the declared one)
@@ -753,7 +756,8 @@ export function onPosition(e: PositionEvent) {
     // (the end that comes next: of the part being learnt, of today's half, or of the page)
     const d0 = liveKind === "hifz" ? drillOf(p) : null;
     const dEnd = d0 ? (() => { const k = unkey(itemAt(d0.step.keys, d0.step.keys.length - 1)); return { id: ayahId(k[0], k[1]), w: k[2] }; })() : null;
-    const ends: [Pos, () => boolean][] = dEnd ? [[dEnd, () => !drillOf(p) || drillPassed === `${p}:${d0!.at.s}:${d0!.at.n}`]]
+    const tq0 = liveKind === "talqin" ? S.talqin : null;
+    const ends: [Pos, () => boolean][] = tq0 ? [[tq0.end, () => S.talqin !== tq0 || tq0.passed]] : dEnd ? [[dEnd, () => !drillOf(p) || drillPassed === `${p}:${d0!.at.s}:${d0!.at.n}`]]
       : [...(seg && !seg.pageEnd ? [[seg.end, () => segPassed === `${p}`] as [Pos, () => boolean]] : []), [pageEndOf(p), () => advancedFrom === p]];
     const hit = ends.find(([x, done]) => ord(x) - ord(cur) >= 1 && ord(x) - ord(cur) <= 2 && !done());
     if (hit) armEnd(cur, hit[0], e, hit[1]);
@@ -772,6 +776,17 @@ export function onPosition(e: PositionEvent) {
       else if (ord(pt.end) - ord(cur) <= 1) examEndT = window.setTimeout(() => { if (live && S.exam === e0 && e0.i === i0 && !S.goingOn) examStep(); }, 3500);
     }
     return;
+  }
+  // التلقين (ui/talqin.ts): the stretch repeated after the reciter was read to its end
+  if (liveKind === "talqin" && S.talqin) {
+    const tq = S.talqin;
+    if (!tq.passed && Date.now() >= S.quietUntil && ord(cur) >= ord(tq.end)) {
+      tq.passed = true;
+      if (covered(tq.keys) < 0.6) { toast("لم أسمعه كاملاً، أعده", "", 2400); setTimeout(() => { if (S.talqin === tq) { restartKeys(tq.keys, pageOf(ayahId(...(unkey(itemAt(tq.keys, 0)).slice(0, 2) as [number, number])))); tq.passed = false; } }, 900); }
+      else tq.onEnd();
+      return;
+    }
+    if (tq.passed) return; // (the reciter is reading, or the next stretch is being set: nothing counts)
   }
   // a new page learnt part by part (ربط / تلقين): only the parts count until they are all done
   const dr = liveKind === "hifz" ? drillOf(p) : null;
@@ -895,10 +910,20 @@ export function wirdSegment(p: number): Seg | null {
 /** show where today's half page stops */
 /** The part to recite now is coloured on the page, with one fixed line saying so: easier to follow by eye than a
  * mark at its end and passing messages. (While reciting only: a page being browsed is left as it is.) */
+/** the follow starts afresh on these words (a stretch read again): they are no longer read, their marks go, and the
+ *  mushaf shows their page */
+export function restartKeys(keys: string[], pg: number, quiet = 1500) {
+  if (!live) return;
+  if (mushaf.page !== pg) mushaf.go(pg, false); else mushaf.toTop(pg);
+  mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); });
+  lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = "";
+  $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + quiet; blindDirty();
+}
 export function syncSeg() {
   if (!mushaf) return;
   mushaf.setSegEnd(null);
   const cue = $("cue");
+  if (S.talqin && live && liveKind === "talqin") { mushaf.setPart(S.talqin.keys); cue.classList.remove("big"); cue.innerHTML = S.talqin.cue; cue.hidden = false; return; }
   const on = !!live && !plainTake && liveKind === "hifz";
   const dr = on ? drillOf(mushaf.page) : null;
   const s = on && !dr ? wirdSegment(mushaf.page) : null;

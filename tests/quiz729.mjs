@@ -43,7 +43,7 @@ const hifz = { enabled: true, start: 582, dir: 1, perDay: 1, reps: 3, near: 2, f
 {
   const h = await open({ "tasmee.hifz": hifz }, 590);
   await h.sheet();
-  ok((await h.txt("#sheet-title")) === "اختبرني" && (await h.p.evaluate(() => [...document.querySelectorAll("#qz-by button")].map((x) => x.textContent).join("|"))) === "المحفوظ|الصفحة|السورة|الجزء|مقطع", "«اختبرني» opens its sheet: المحفوظ, then pages, surahs, juz, a passage");
+  ok((await h.txt("#sheet-title")) === "اختبرني" && (await h.p.evaluate(() => [...document.querySelectorAll("#qz-by button")].map((x) => x.textContent).join("|"))) === "المحفوظ|مقطع|الصفحة|السورة|الجزء", "«اختبرني» opens its sheet: المحفوظ, then a passage, pages, surahs, juz");
   ok((await h.on()) === "mem" && /من محفوظك كله · ٢٠ صفحة/.test(await h.what()) && !(await h.shown("#qz-unit")) && !(await h.shown("#qz-range")), "as it opens: the whole of what is memorized, with nothing to pick: " + (await h.what()));
   await h.p.screenshot({ path: "/tmp/quiz729-mem.png" });
   let q = await h.ask();

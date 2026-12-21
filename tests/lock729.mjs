@@ -57,7 +57,7 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   ok(!s.wird && s.bar === "" && s.slides.length === 604, "before a wird is started: the whole mushaf, no line");
   await h.go("hifz"); await h.live();
   s = await h.st();
-  ok(s.wird && /^ورد الحفظ · ص ٥٦٢–٥٦٣، ٥٨٠–٥٨٢$/.test(s.bar) && s.slides.join() === "562,563,580,581,582" && s.page === 582, `started from الأوراد: the mushaf holds the wird's pages alone, with its line: «${s.bar}»`);
+  ok(s.wird && /^ورد الحفظ · الجديد · ص ٥٨٢$/.test(s.bar) && s.slides.join() === "582" && s.page === 582, `started from الأوراد: the mushaf holds the wird's pages alone, with its line: «${s.bar}»`);
   const box = await h.p.evaluate(() => { const b = document.getElementById("wird-bar").getBoundingClientRect(), pg = document.getElementById("pager").getBoundingClientRect(), top = document.getElementById("top").getBoundingClientRect(); return [Math.round(top.bottom), Math.round(b.top), Math.round(b.bottom), Math.round(pg.top)]; });
   ok(box[1] >= box[0] - 1 && box[3] >= box[2] - 1, `the line sits between the top bar and the page, over neither: ${box}`);
   await h.p.screenshot({ path: "/tmp/lock729-live.png" });
@@ -73,23 +73,20 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   await h.p.waitForTimeout(2500); // (a take of a few seconds: shorter ones are not kept)
   await h.stop();
   s = await h.st();
-  ok(s.wird && s.slides.length === 5 && s.page === 582 && (await h.takes()).length === 1, "the microphone stopped: the take is kept, and the mushaf stays on the wird's pages");
-  // paging: only between the wird's pages
+  ok(s.wird && s.slides.length === 1 && s.page === 582 && (await h.takes()).length === 1, "the microphone stopped: the take is kept, and the mushaf stays on the wird's pages");
+  // paging: الجديد is one page, so there is nowhere to page to (the owner, 7.30: each part alone)
   const seen = [];
-  for (let i = 0; i < 6; i++) { await h.swipe(1); seen.push((await h.st()).page); }
-  ok(seen.join() === "581,580,563,562,562,562", "paging back goes through the wird's pages and stops at its first: " + seen);
-  seen.length = 0;
-  for (let i = 0; i < 5; i++) { await h.swipe(-1); seen.push((await h.st()).page); }
-  ok(seen.join() === "563,580,581,582,582", "and forward to its last, no further: " + seen);
+  for (let i = 0; i < 2; i++) { await h.swipe(1); seen.push((await h.st()).page); }
+  for (let i = 0; i < 2; i++) { await h.swipe(-1); seen.push((await h.st()).page); }
+  ok(seen.join() === "582,582,582,582", "paging while الجديد is open stays on الجديد's page: " + seen);
   // the strip of pages is not opened
   await h.p.evaluate(() => document.querySelector("#pager .slide:not(:empty) [data-scrub]")?.click()); await h.p.waitForTimeout(300);
   ok(!(await h.p.evaluate(() => document.body.classList.contains("scrubbing"))), "the strip to move by pages does not open while locked");
   // search: a place outside opens in the ayah's sheet; one inside is gone to
-  await h.swipe(1); await h.swipe(1); // (on 580)
   await h.p.click("#search-top"); await h.p.waitForTimeout(400); await h.p.fill("#q", "الصراط المستقيم"); await h.p.waitForTimeout(600);
   const out = await h.p.evaluate(() => { const e = document.querySelector("#sheet [data-go]"); e?.click(); return e?.dataset.go; }); await h.p.waitForTimeout(500);
   s = await h.st();
-  ok(!!out && s.page === 580 && s.sheet !== "" && (await h.p.evaluate(() => !!document.querySelector("#sheet .ayah-view, #sheet .av, #sheet-body .qtxt"))), `a search result outside the wird (ayah ${out}): its sheet opens, the mushaf stays on 580 («${s.sheet}»)`);
+  ok(!!out && s.page === 582 && s.sheet !== "" && (await h.p.evaluate(() => !!document.querySelector("#sheet .ayah-view, #sheet .av, #sheet-body .qtxt"))), `a search result outside the wird (ayah ${out}): its sheet opens, the mushaf stays on 582 («${s.sheet}»)`);
   await h.p.screenshot({ path: "/tmp/lock729-search.png" });
   await h.p.evaluate(() => document.getElementById("sheet-x")?.click()); await h.p.waitForTimeout(300);
   await h.p.click("#search-top"); await h.p.waitForTimeout(400); await h.p.fill("#q", "عم يتساءلون"); await h.p.waitForTimeout(600);
@@ -102,9 +99,19 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   s = await h.st();
   ok(s.page === 582 && s.sheet !== "" && s.sheet !== "الفهرس", `the index: a surah outside the wird opens in the ayah's sheet («${s.sheet}»), the mushaf stays`);
   await h.p.evaluate(() => document.getElementById("sheet-x")?.click()); await h.p.waitForTimeout(300);
-  // the microphone while locked: a take of the wird, from the page in view
-  await h.swipe(1); await h.swipe(1);
-  ok((await h.st()).page === 580, "(on page 580, of الجوار)");
+  // الجديد done: «أكمل» goes on to الجوار, and the mushaf is on الجوار's pages alone
+  await h.set("tasmee.hifz", "v.day.reps[582] = 3");
+  await h.go("hifz"); await h.live();
+  s = await h.st();
+  ok(/^ورد الحفظ · الجوار · ص ٥٨٠–٥٨١$/.test(s.bar) && s.slides.join() === "580,581" && s.page === 580, "الجديد read: «أكمل» opens الجوار, locked to its two pages: " + s.bar);
+  for (const k of k582.slice(0, 6)) await h.pos(k, k582[0]);
+  await h.p.waitForTimeout(600);
+  ok(/خارج الورد/.test((await h.st()).chip), "with الجوار open, a reading from الجديد's page is not followed");
+  await h.stop();
+  seen.length = 0;
+  for (const d of [-1, -1, 1, 1]) { await h.swipe(d); seen.push((await h.st()).page); }
+  ok(seen.join() === "581,581,580,580", "paging goes between الجوار's two pages only: " + seen);
+  // the microphone while locked: a take of the same part, from the page in view
   await h.p.click("#mic"); await h.live();
   s = await h.st();
   ok(/الجوار · صفحة ٥٨٠/.test(s.cue) && s.wird, "the microphone pressed on a page of الجوار: the take is the wird's: " + s.cue.slice(0, 40));
@@ -128,7 +135,7 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   await h.p.click('#ask [data-a="no"]'); await h.p.waitForTimeout(400);
   s = await h.st();
   let tk = await h.takes();
-  ok(s.wird && s.slides.length === 5 && tk.length === 2 && tk[1].m.join() === `${k580[7]}=manual`, "«ابقَ في الورد»: still locked, and what was read is kept as a take with its one mistake: " + JSON.stringify(tk[1]));
+  ok(s.wird && s.slides.length === 2 && tk.length === 2 && tk[1].m.join() === `${k580[7]}=manual`, "«ابقَ في الورد»: still locked, and what was read is kept as a take with its one mistake: " + JSON.stringify(tk[1]));
   // ✕ with no take in hand: out at once
   await h.p.click("#wird-x"); await h.p.waitForTimeout(500);
   s = await h.st();
@@ -139,7 +146,7 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   ok((await h.st()).page === 583, "…and on past the wird's last page (583)");
   // «اخرج من الورد» from the window
   await h.go("hifz"); await h.live();
-  await h.read(k582.slice(0, 8)); await h.p.waitForTimeout(3500);
+  await h.read(k580.slice(0, 8)); await h.p.waitForTimeout(3500);
   await h.p.click("#wird-x"); await h.idle();
   await h.p.click('#ask [data-a="yes"]'); await h.p.waitForTimeout(500);
   s = await h.st(); tk = await h.takes();
@@ -215,7 +222,7 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   const h = await open({ "tasmee.hifz": hifz }, { veil: true });
   await h.go("hifz"); await h.live();
   let s = await h.st();
-  ok(s.wird && s.slides.length === 5 && await h.p.evaluate(() => document.body.classList.contains("veiled")), "ayahs hidden: the lock and its line are the same");
+  ok(s.wird && s.slides.length === 1 && await h.p.evaluate(() => document.body.classList.contains("veiled")), "ayahs hidden: the lock and its line are the same");
   await h.p.screenshot({ path: "/tmp/lock729-veil.png" });
   // no mushaf at all
   await h.p.click("#vmode"); await h.p.waitForTimeout(500);
@@ -230,23 +237,27 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   await h.p.evaluate(() => document.querySelector("#pager .slide:not(:empty) .pg-body, #pager .slide:not(:empty)")?.click()); await h.p.waitForTimeout(500);
   s = await h.st();
   const bare = await h.p.evaluate(() => document.body.classList.contains("bare"));
-  ok(bare ? s.bar === "" && s.wird && s.slides.length === 5 : true, bare ? "the bars hidden: the wird's line goes with them, and the mushaf is still on the wird's pages" : "(the tap did not hide the bars in this view)");
+  ok(bare ? s.bar === "" && s.wird && s.slides.length === 1 : true, bare ? "the bars hidden: the wird's line goes with them, and the mushaf is still on the wird's pages" : "(the tap did not hide the bars in this view)");
   await h.close();
 }
 // 6. التنقّل inside a wird: between its own pages only
 {
-  const h = await open({ "tasmee.hifz": hifz }, { jump: "follow" });
+  const h = await open({ "tasmee.hifz": { ...hifz, day: { ...hifz.day, reps: { 582: 3 } } } }, { jump: "follow" });
   await h.go("hifz"); await h.live();
-  const k582 = await h.keys(582), k580 = await h.keys(580), k590 = await h.keys(590);
-  await h.read(k582.slice(0, 8));
+  const k582 = await h.keys(582), k580 = await h.keys(580), k581 = await h.keys(581), k590 = await h.keys(590);
+  await h.read(k580.slice(0, 8));
   for (const k of k590.slice(0, 8)) await h.pos(k, k590[0]);
   await h.p.waitForTimeout(600);
   let s = await h.st();
-  ok(s.page === 582 && /خارج الورد/.test(s.chip), "التنقّل on: a place outside the wird is still not gone to: " + s.chip);
-  for (const k of k580.slice(0, 8)) await h.pos(k, k580[0]);
+  ok(s.page === 580 && /خارج الورد/.test(s.chip), "التنقّل on: a place outside the wird is still not gone to: " + s.chip);
+  for (const k of k582.slice(0, 8)) await h.pos(k, k582[0]);
+  await h.p.waitForTimeout(600);
+  s = await h.st();
+  ok(s.page === 580 && /خارج الورد/.test(s.chip), "nor a page of another part of the wird (الجديد's, with الجوار open)");
+  for (const k of k581.slice(20, 30)) await h.pos(k, k581[20]);
   await h.p.waitForTimeout(900);
   s = await h.st();
-  ok(s.page === 580 && !/خارج الورد/.test(s.chip), `a page of the wird: gone to (page ${s.page}): ` + s.chip);
+  ok(s.page === 581 && !/خارج الورد/.test(s.chip), `a page of the same part: gone to (page ${s.page}): ` + s.chip);
   await h.stop();
   await h.close();
 }

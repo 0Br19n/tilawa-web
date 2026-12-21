@@ -13,7 +13,7 @@ import { shell } from "./widget";
 import { wkey, unkey } from "../mushaf";
 import { loadSimilar, SIM_KEY, dismissMistake } from "./live";
 import { syncHeat } from "./veil";
-export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني" };
+export const KIND_AR: Record<TakeKind, string> = { tasmee: "تسميع", read: "قراءة", hifz: "ورد الحفظ", thabit: "ورد التثبيت", quiz: "اختبرني", talqin: "تلقين" };
 /** السجل: every take, newest first, by day: what was read, for how long, and its mistakes */
 /** the two halves of السجل: the takes, and the days of the memorization wird */
 export const logTabs = (on: "takes" | "wird") => `<div class="seg wide hs-tabs" id="hs-tabs"><button data-v="takes" class="${on === "takes" ? "on" : ""}">التلاوات</button><button data-v="wird" class="${on === "wird" ? "on" : ""}">الأوراد</button></div>`;

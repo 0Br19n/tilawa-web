@@ -11,11 +11,13 @@ export const RECITERS: [string, string][] = [
   ["Saood_ash-Shuraym_128kbps", "سعود الشريم"],
   ["Yasser_Ad-Dussary_128kbps", "ياسر الدوسري"],
   ["Abu_Bakr_Ash-Shaatree_128kbps", "أبو بكر الشاطري"],
+  // (7.30, asked for by the owner. Checked on everyayah 2026-12-21: all 6236 ayahs are there, served like the others)
+  ["Muhsin_Al_Qasim_192kbps", "عبد المحسن القاسم"],
 ];
 /** the whole mushaf of each reciter, in bytes (measured from the source's own archives) */
 const RECITER_BYTES: Record<string, number> = {
   Alafasy_128kbps: 1.71e9, Husary_128kbps: 2.47e9, Minshawy_Murattal_128kbps: 1.67e9, Abdul_Basit_Murattal_192kbps: 2.7e9,
-  MaherAlMuaiqly128kbps: 1.21e9, "Abdurrahmaan_As-Sudais_192kbps": 1.83e9, "Saood_ash-Shuraym_128kbps": 1.06e9, "Yasser_Ad-Dussary_128kbps": 1.5e9, "Abu_Bakr_Ash-Shaatree_128kbps": 1.43e9,
+  MaherAlMuaiqly128kbps: 1.21e9, "Abdurrahmaan_As-Sudais_192kbps": 1.83e9, "Saood_ash-Shuraym_128kbps": 1.06e9, "Yasser_Ad-Dussary_128kbps": 1.5e9, "Abu_Bakr_Ash-Shaatree_128kbps": 1.43e9, Muhsin_Al_Qasim_192kbps: 1.65e9,
 };
 export const reciterBytes = (id: string) => RECITER_BYTES[id] ?? 1.5e9;
 export const reciterName = (id: string) => RECITERS.find(([v]) => v === id)?.[1] ?? id;
@@ -136,21 +138,33 @@ export class Player {
   rounds = 1; // the passage, how many times (0 = without end)
   round = 1; // which time this is
   private blobUrl = "";
+  /** (7.30) the ayah that comes next, made ready while this one plays, so that no gap is heard between them */
+  private pre: { id: number; rec: string; el: HTMLAudioElement; blob: string; local: boolean } | null = null;
   playing = false;
   local = false;
   onAyah: (id: number | null) => void = () => {};
   onState: (playing: boolean, err?: string) => void = () => {};
+  /** the place in the ayah moved otherwise than by playing on (it began, began again, or its length became known) */
+  onTime: () => void = () => {};
 
-  constructor() {
-    this.audio.crossOrigin = "anonymous";
-    this.audio.preload = "auto";
-    this.audio.addEventListener("ended", () => this.advance());
-    this.audio.addEventListener("error", () => {
-      if (!this.playing) return;
+  constructor() { this.wire(this.audio); }
+  private make() { const el = new Audio(); el.crossOrigin = "anonymous"; el.preload = "auto"; return el; }
+  private wire(el: HTMLAudioElement) {
+    el.crossOrigin = "anonymous";
+    el.preload = "auto";
+    el.addEventListener("ended", () => { if (el === this.audio) this.advance(); });
+    el.addEventListener("loadedmetadata", () => { if (el === this.audio) this.onTime(); });
+    el.addEventListener("error", () => {
+      if (el !== this.audio || !this.playing) return;
       this.stop();
       this.onState(false, "تعذّر تشغيل التلاوة. حمّل السورة للاستماع بلا إنترنت، أو تأكد من الاتصال.");
     });
   }
+  /** where the playing is in this ayah, and the ayah's length, in seconds (0 while not known) */
+  get pos() { return this.audio.currentTime || 0; }
+  get dur() { const d = this.audio.duration; return Number.isFinite(d) ? d : 0; }
+  /** this ayah's place in the passage and the passage's count of ayahs (1 of 1 when no passage was set) */
+  get span(): [number, number] { return this.stopAt ? [this.id - this.from, this.stopAt - this.from + 1] : [0, 1]; }
 
   /** stopAt: last ayah id to play (0 = keep going) */
   play(id: number, stopAt = 0, times = 0, rounds = 1) {
@@ -165,26 +179,66 @@ export class Player {
     this.load(id);
   }
 
+  private dropPre() {
+    const p = this.pre; this.pre = null;
+    if (!p) return;
+    p.el.removeAttribute("src");
+    if (p.blob) URL.revokeObjectURL(p.blob);
+  }
+  /** the ayah after this one, when this one is on its last time (0: none, or the same ayah again) */
+  private nextId() {
+    if (this.stopAt && this.id >= this.stopAt) return this.rounds === 0 || this.round < this.rounds ? this.from : 0;
+    return this.id >= 6236 ? 0 : this.id + 1;
+  }
+  private async prepare() {
+    const next = this.nextId(), rec = settings.reciter;
+    if (!next || next === this.id) return this.dropPre();
+    if (this.pre?.id === next && this.pre.rec === rec) return;
+    this.dropPre();
+    const at = this.id;
+    const { src, local } = await srcFor(next);
+    if (this.id !== at || !this.playing || this.pre || settings.reciter !== rec) { if (local) URL.revokeObjectURL(src); return; }
+    const el = this.make();
+    this.wire(el);
+    el.src = src; el.load();
+    this.pre = { id: next, rec, el, blob: local ? src : "", local };
+  }
   private async load(id: number) {
-    const { src, local } = await srcFor(id);
-    if (this.id !== id || !this.playing) { if (local) URL.revokeObjectURL(src); return; }
-    if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
-    this.blobUrl = local ? src : "";
-    this.local = local;
-    this.audio.src = src;
+    const p = this.pre;
+    if (p && p.id === id && p.rec === settings.reciter) {
+      // (made ready while the ayah before it played: it starts at once)
+      this.pre = null;
+      this.audio.pause(); this.audio.removeAttribute("src");
+      if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
+      this.audio = p.el; this.blobUrl = p.blob; this.local = p.local;
+    } else {
+      this.dropPre();
+      const { src, local } = await srcFor(id);
+      if (this.id !== id || !this.playing) { if (local) URL.revokeObjectURL(src); return; }
+      if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
+      this.blobUrl = local ? src : "";
+      this.local = local;
+      this.audio.src = src;
+    }
     this.audio.play().catch(() => {});
     this.onAyah(id);
     this.onState(true);
+    void this.prepare();
   }
 
   private each() { return this.times || (settings.repInf ? Infinity : settings.repeat); }
   private advance() {
     if (!this.playing) return;
     this.left--;
-    if (this.left > 0) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); return; }
+    if (this.left > 0) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onTime(); return; }
     if (this.stopAt && this.id >= this.stopAt) {
       // the passage once more (its own count, or without end), from its first ayah
-      if (this.rounds === 0 || this.round < this.rounds) { this.round++; this.id = this.from; this.left = this.each(); return void this.load(this.id); }
+      if (this.rounds === 0 || this.round < this.rounds) {
+        this.round++; this.id = this.from; this.left = this.each();
+        // (a passage of one ayah: the same sound from its start, with nothing to load)
+        if (this.stopAt === this.from) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onAyah(this.id); return; }
+        return void this.load(this.id);
+      }
       return this.stop();
     }
     if (this.id >= 6236) return this.stop();
@@ -207,6 +261,7 @@ export class Player {
   }
   stop() {
     this.playing = false;
+    this.dropPre();
     this.audio.pause();
     this.audio.removeAttribute("src");
     if (this.blobUrl) { URL.revokeObjectURL(this.blobUrl); this.blobUrl = ""; }

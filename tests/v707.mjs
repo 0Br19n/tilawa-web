@@ -40,7 +40,7 @@ ok(!(await p.isVisible("#map")) && await p.evaluate(() => JSON.parse(localStorag
 // downloads
 await p.click('[data-open="settings"]'); await p.waitForTimeout(400); await p.click("#dl-open"); await p.waitForTimeout(600);
 const t = await p.evaluate(() => [...document.querySelectorAll(".rec-row small")].map((e) => e.textContent));
-ok(t.length === 9 && t.every((x) => /قرابة .* جيجا/.test(x)), "each reciter shows its size: " + t[0] + " | " + t[1]);
+ok(t.length === 10 && t.every((x) => /قرابة .* جيجا/.test(x)), "each reciter shows its size: " + t[0] + " | " + t[1]);
 await p.evaluate(() => document.querySelector(".rec-row").scrollIntoView()); await p.screenshot({ path: `/tmp/dl-${scheme}.png` });
 await ctx.close(); }
 console.log(fail ? "FAILED " + fail : "ALL OK"); await b.close();

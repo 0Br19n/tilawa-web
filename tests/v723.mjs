@@ -21,7 +21,10 @@ ok(xs[0] < xs[1] && xs[1] < xs[2], `gear at the left edge, then search, bookmark
 await p.screenshot({ path: "/tmp/v723_top.png", clip: { x: 0, y: 0, width: 390, height: 60 } });
 // ---- listening: the dock opens on the page in view
 await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(400);
-ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "page" && document.getElementById("ls-range").hidden && document.getElementById("ls-uf").value === "462" && document.getElementById("ls-ut").value === "462"), "opens on «الصفحة», page ٤٦٢: " + await p.textContent("#ls-what"));
+// (7.30, the owner: «مقطع» is first and what it opens on, the page in view from its first ayah to its last)
+ok(await p.evaluate(() => document.querySelector("#ls-by button")?.dataset.v === "range" && document.querySelector("#ls-by .on")?.dataset.v === "range" && !document.getElementById("ls-range").hidden && document.getElementById("ls-unit").hidden) && / ٣٢ إلى ٤٠ · ٩ آية/.test(await p.textContent("#ls-what")), "opens on «مقطع», the page in view (٤٦٢) from its first ayah to its last: " + await p.textContent("#ls-what"));
+await p.click('#ls-by [data-v="page"]'); await p.waitForTimeout(150);
+ok(await p.evaluate(() => document.getElementById("ls-range").hidden && document.getElementById("ls-uf").value === "462" && document.getElementById("ls-ut").value === "462"), "«الصفحة»: page ٤٦٢: " + await p.textContent("#ls-what"));
 await p.click('#ls-by [data-v="surah"]'); await p.waitForTimeout(150);
 ok(/سورة واحدة · ٧٥ آية/.test(await p.textContent("#ls-what")) && await p.evaluate(() => document.getElementById("ls-uf").value === "39"), "«السورة»: " + await p.textContent("#ls-what"));
 await p.click('#ls-by [data-v="juz"]'); await p.waitForTimeout(150);
@@ -40,7 +43,7 @@ await p.click("#sheet-x"); await p.waitForTimeout(300);
 // reopened: again the page in view (not the last passage)
 await p.evaluate(() => window.dispatchEvent(new Event("noop")));
 await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(300);
-ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "page"), "opened again: on the page, not the last choice");
+ok(await p.evaluate(() => document.querySelector("#ls-by .on")?.dataset.v === "range") && / ٣٢ إلى ٤٠ · ٩ آية/.test(await p.textContent("#ls-what")), "opened again: «مقطع» on the page in view, not the last choice");
 await p.click("#sheet-x"); await p.waitForTimeout(300);
 // ---- the player: open over the page, see-through; put away into «السماع» below, which is coloured while it plays
 await p.evaluate(() => { document.getElementById("pl-title").textContent = "الزمر ٣٢"; });
