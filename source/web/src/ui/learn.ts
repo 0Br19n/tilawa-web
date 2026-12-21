@@ -1,4 +1,5 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
+import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
 import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
@@ -117,6 +118,7 @@ export function wirdNext(p: number, role: "new" | "near" | "far") {
       : tasmeeOf(pl, role).left.length ? "تسميعه" : hasQuiz(pl, role) && !quizOk(pl, role) ? "اختباره" : "";
     stopLive().then(() => {
       toast(owes ? `أتممت قراءة ${name} ✓<br>بقي <b>${owes} غيباً</b>، من ورد الحفظ` : `أتممت ${name} اليوم ✓`, "", 4200);
+      lockDone("hifz"); // (the wird's reading all done: the mushaf is free again; with another part left, it stays locked)
       if ($("sheet").hidden) hifzSheet();
     });
   }, 1600);
@@ -136,6 +138,7 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   // ورد التثبيت counts the whole page (a half of the memorization wird is not one)
   const th = !half ? thabitCount(p, !r.role) : null;
   if (r.role || th) S.passes++;
+  syncLock(); // (a page sent back to be read is read: today's pages of the wird may have changed)
   if (!inWird) { if (r.role) syncReminder(); return r.role || th ? { again: false } : null; }
   if (!r.role) return th;
   syncReminder(); // what is left of today's wird has changed

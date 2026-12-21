@@ -1,6 +1,6 @@
 // Small helpers of several sheets, the result sheet of a take, a mistake's sheet and the ayah sheet.
 import { downloadsView, reciterDownloads, reviewView } from "./lazy";
-import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits } from "../data";
+import { ayahAt, surahName, arNum, pageOf, pageRange, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits } from "../data";
 import { closeSheet, openSheet, $, S, esc, CLASS_AR, ICON, snapshot, undoToast, toast } from "./common";
 import { mushaf, player } from "./app";
 import { settings, state, addManualMistake, saveSettings, type Mistake } from "../store";
@@ -37,13 +37,20 @@ export const fmtMB = (b: number) => b > 1e9 ? `${arNum(Math.round(b / 1e8) / 10)
 export const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
 export const timesN = (n: number) => plural(n, "مرة", "مرتين", "مرات", "مرة");
 export function wireGo(root: HTMLElement) {
+  // (7.29: with the mushaf locked to a wird, a place outside it opens in the ayah's sheet and the mushaf stays: the
+  // owner, «نتيجة بحث خارج الورد تُفتح في نافذة الآية ولا تنقل»)
   root.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => (b.onclick = () => {
     const id = Number(b.dataset.go);
+    if (!mushaf.shows(pageOf(id))) return void ayahSheet(id);
     closeSheet();
     mushaf.go(pageOf(id));
     setTimeout(() => mushaf.flash(id), 350);
   }));
-  root.querySelectorAll<HTMLElement>("[data-page]").forEach((b) => (b.onclick = () => { closeSheet(); mushaf.go(Number(b.dataset.page)); }));
+  root.querySelectorAll<HTMLElement>("[data-page]").forEach((b) => (b.onclick = () => {
+    const pg = Number(b.dataset.page);
+    if (!mushaf.shows(pg)) return void ayahSheet(pageRange(pg)[0]);
+    closeSheet(); mushaf.go(pg);
+  }));
 }
 export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
   if (!recited.length) {

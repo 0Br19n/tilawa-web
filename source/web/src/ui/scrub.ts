@@ -22,6 +22,8 @@ export function scrubItem(by: ScrubBy, i: number) {
 }
 export function scrubOpen(by: ScrubBy) {
   if (live || starting) return toast("أوقف التلاوة أولاً");
+  // (7.29: locked to a wird's pages: there is nowhere else to move to)
+  if (S.wird) return toast("المصحف على صفحات الورد الآن<br><small>قلّب بينها، أو اخرج من الورد بـ✕ أعلى الصفحة</small>", "", 3200);
   if (scrub?.by === by) return scrubClose();
   const n = by === "page" ? TOTAL_PAGES : by === "juz" ? 30 : 240;
   const idx = scrubIndex(by, mushaf.page);

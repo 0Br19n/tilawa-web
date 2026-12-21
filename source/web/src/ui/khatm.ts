@@ -1,4 +1,5 @@
 // ورد الختمة: its sheet and setup.
+import { lockWird, unlockWird, lockDone, syncLock } from "./lock";
 import { loadKhatm, khatmDay, khatmToday, khatmPass, daysLeft, saveKhatm, khatmGoal, startKhatm } from "../khatm";
 import { mushaf } from "./app";
 import { syncReminder, pageLabel, confirmDone } from "./widget";
@@ -20,14 +21,18 @@ export function khatmReached(p: number) {
   if (r) syncReminder();
   if (r === "khatm") toast(`<b>ختمت القرآن</b><br><small>هذه ختمتك رقم ${arNum(k.done)}، وتبدأ الختمة التالية من الفاتحة</small>`, "", 6000);
   else if (r && !before && khatmDay(k).met) toast("أتممت ورد الختمة لليوم، بارك الله فيك ✓", "", 3000);
+  if (r) lockDone("khatm"); // (the day's pages read: the lock ends, and the reading may go on)
 }
 export function khatmGo(k = khatmToday(loadKhatm())) {
   closeSheet();
+  // (today's pages still to read: the mushaf keeps to them; «زد على وردك», after the day's goal, reads on freely)
+  if (!khatmDay(k).met) lockWird("khatm"); else unlockWird();
   mushaf.go(k.pos, false);
   // the engine knows where the reading picks up: from this page to the end of its surah
   setTimeout(() => startLive(passageFrom(pageRange(k.pos)[0])), 300);
 }
 export function khatmSheet() {
+  syncLock();
   const k = khatmToday(loadKhatm());
   if (!k.enabled) return khatmSetup();
   const d = khatmDay(k);

@@ -13,6 +13,7 @@ import { ensureThabit, loadThabit } from "../thabit";
 import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
 import { logW, WLOG, WDAYS } from "../wlog";
+import { lockWird, syncLock } from "./lock";
 
 export function startWird(only?: "new" | "near" | "far") {
   const plan = ensureDay(loadPlan());
@@ -42,6 +43,7 @@ export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
   if (!plan.day) return;
   closeSheet();
   S.nextKind = "hifz";
+  lockWird("hifz"); // (7.29: the mushaf keeps to the wird's pages until ✕ or the wird's reading is done)
   mushaf.go(next, false);
   if (plan.day.half && next === plan.day.newPages[0]) {
     const sp = pageSplit(next);
@@ -71,6 +73,7 @@ export function undoPlan(before: string) {
 /** (the automated tests work the sheets with every fold open) */
 export const foldsOpen = !!navigator.webdriver;
 export function hifzSheet() {
+  syncLock();
   const plan = ensureDay(loadPlan());
   if (!plan.enabled || !plan.day) return hifzSetup();
   const d = plan.day;

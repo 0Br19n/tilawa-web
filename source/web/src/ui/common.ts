@@ -46,6 +46,9 @@ export const S: {
   pickWord: ((k: string) => void) | null;
   pickCancel: (() => void) | null;
   meCue: string;
+  /** (7.29) the mushaf is locked to a wird's pages (ui/lock.ts): from a take started from the wird, until ✕, until the
+   *  wird's reading is done, or until something else is started */
+  wird: { kind: "hifz" | "thabit" | "khatm"; pages: number[] } | null;
 } = {
   sheetClose: null,
   sheetStep: null,
@@ -70,6 +73,7 @@ export const S: {
   pickWord: null,
   pickCancel: null,
   meCue: "",
+  wird: null,
 };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

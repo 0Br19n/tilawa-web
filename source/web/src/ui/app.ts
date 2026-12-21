@@ -7,13 +7,13 @@ import { $, S, toast, opens, ask, snapshot, undoToast } from "./common";
 import { onPage, scrubOpen } from "./scrub";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
-import { live, markOwnMistake, dismissMistake, owed } from "./live";
-import { ayahSheet, mistakeSheet } from "./shared";
+import { live, starting, markOwnMistake, dismissMistake, owed } from "./live";
+import { ayahSheet, mistakeSheet, plural } from "./shared";
 import { syncVeil, syncHeat } from "./veil";
 import { loadEngine } from "../engine";
 import { syncReminder, shell } from "./widget";
 import { autoBackup } from "./backup";
-import { pruneLogs } from "../prune";
+import { pruneLogs, staleTakes, staleLog, keepMigrate, keepName, KEEP_OK } from "../prune";
 
 export let bootMs = 0;
 export let engineMs = 0;
@@ -62,13 +62,32 @@ export async function boot() {
   booted = true; bootMs = performance.now();
   syncReminder(); // refresh the notification text with today's ورد
   setTimeout(() => autoBackup(), 6000);
-  setTimeout(() => { try { pruneLogs(); } catch { /* next time */ } }, 9000); // «مدة حفظ السجل» (after the weekly backup)
+  setTimeout(() => void autoPrune(), 9000); // «مدة حفظ السجل» (after the weekly backup)
   setTimeout(() => (window as unknown as { onOpenFrom: () => void }).onOpenFrom(), 400);
   // the first time: how the app works
   if (!localStorage.getItem("tasmee.tour")) setTimeout(() => { if ($("sheet").hidden && !live) tourSheet(); }, 900);
   else askMadina();
 }
 /** The app does not carry the Madina mushaf's pages (it would be ~100 MB bigger): the first time, it offers them. */
+/** «مدة حفظ السجل» when the app opens. Nothing is deleted by itself before the reciter has agreed once: asked with how
+ *  many takes would go, and a no makes the keeping time «دائماً» (the owner, 12-17). */
+export async function autoPrune() {
+  try {
+    keepMigrate();
+    const d = settings.keepDays;
+    if (!d) return;
+    if (!localStorage.getItem(KEEP_OK)) {
+      const n = staleTakes(d);
+      if (!n && !staleLog(d)) return; // (nothing old enough yet: asked the day there is)
+      if (live || starting || S.exam || S.meQuiz || S.askClose) return; // (not over a recitation or another question: next time)
+      const yes = await ask("مدة حفظ السجل", `التطبيق يحذف وحده ما هو أقدم من <strong>${keepName(d)}</strong> من التلاوات وتسجيلاتها وسجل الأوراد. ${n ? `عندك الآن <strong>${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}</strong> أقدم من ذلك.` : "عندك الآن من سجل الأوراد ما هو أقدم من ذلك."} أحذفها؟<br><small>المحذوف لا يُسترجع. محفوظك وخطتك وألوان أخطائك لا تتأثر، وتغيّر المدة متى شئت من الإعدادات.</small>`, "احذف", { no: "أبقِ السجل كله", danger: true });
+      if (!yes) { settings.keepDays = 0; saveSettings(); toast("مدة حفظ السجل: دائماً<br><small>لن يُحذف شيء. تغيّرها من الإعدادات</small>", "", 4200); return; }
+      localStorage.setItem(KEEP_OK, "1");
+    }
+    const gone = pruneLogs();
+    if (gone) toast(`حُذفت ${plural(gone, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")} أقدم من ${keepName(d)}`, "", 2600);
+  } catch { /* next time */ }
+}
 export async function askMadina() {
   if (!shell() || localStorage.getItem("tasmee.askedMadina") || opens < 2) return;
   if ((await downloadedPages("madina")) >= 604) return;

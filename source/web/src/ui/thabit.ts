@@ -1,4 +1,5 @@
 // ورد التثبيت: its sheet, its setup, and starting its readings and quizzes.
+import { lockWird, lockDone, syncLock } from "./lock";
 import { mapView } from "./lazy";
 import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, type Thabit } from "../thabit";
 import { arNum, TOTAL_PAGES } from "../data";
@@ -36,7 +37,7 @@ export function thabitCount(p: number, say: boolean): { again: boolean } | null 
     // (only a take started from ورد التثبيت is moved: ordinary reciting is left where it is)
     const l = live;
     if (l && liveKind === "thabit" && next && next !== p + 1) { S.leaving = p; setTimeout(() => { if (live === l) { S.goingOn = true; stopLive(); const go = () => (stopping ? setTimeout(go, 300) : startThabit()); setTimeout(go, 800); } }, 1600); }
-    else if (l && liveKind === "thabit" && !next) { S.leaving = p; setTimeout(() => { if (live === l) stopLive().then(() => { if ($("sheet").hidden) thabitSheet(); }); }, 1600); }
+    else if (l && liveKind === "thabit" && !next) { S.leaving = p; setTimeout(() => { if (live === l) stopLive().then(() => { lockDone("thabit"); if ($("sheet").hidden) thabitSheet(); }); }, 1600); }
     return { again: false };
   }
   if (say) toast(`التثبيت: التكرار ${arNum(r.reps)} من ${arNum(t.reps)}`, "", 2200);
@@ -51,6 +52,7 @@ export function startThabit() {
   if (!next && thabitQuizOwed(t)) return thabitQuiz();
   if (!next) return toast("أتممت ورد التثبيت اليوم، بارك الله فيك ✓");
   closeSheet();
+  lockWird("thabit");
   mushaf.go(next, false);
   S.nextKind = "thabit";
   setTimeout(() => { S.nextKind = "thabit"; startLive(pagePassage(next), true); }, 300);
@@ -83,6 +85,7 @@ export function thabitQuiz(again = false) {
 }
 /** ورد التثبيت: today's pages, each with its count */
 export function thabitSheet() {
+  syncLock();
   const t = ensureThabit(loadThabit(), loadPlan().memorized);
   if (!t.enabled || !t.day) return thabitSetup();
   const d = t.day, pr = thabitProgress(t);

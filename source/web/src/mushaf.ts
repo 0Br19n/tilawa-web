@@ -62,6 +62,29 @@ export class Mushaf {
   private slides: HTMLElement[] = [];
   /** the slide of page p (all 604 are made at the start) */
   private slide(p: number) { return itemAt(this.slides, p - 1); }
+  /** (7.29) the pages that can be shown, in order: a wird's own while the mushaf is locked to it; null: all of them.
+   *  The others are taken out of the pager, so a swipe goes from one of the wird's pages to its next. */
+  private only: number[] | null = null;
+  private idx(p: number) { return this.only ? this.only.indexOf(p) : p - 1; }
+  private pageAt(i: number) { return this.only ? this.only[Math.min(this.only.length - 1, Math.max(0, i))] ?? this.cur : Math.min(TOTAL_PAGES, Math.max(1, i + 1)); }
+  /** can this page be shown now? */
+  shows(p: number) { return !this.only || this.only.includes(p); }
+  get locked() { return !!this.only; }
+  setOnly(pages: number[] | null) {
+    const want = pages && pages.length ? [...new Set(pages)].filter((x) => Number.isInteger(x) && x >= 1 && x <= TOTAL_PAGES).sort((a, b) => a - b) : null;
+    if ((want?.join() ?? "") === (this.only?.join() ?? "")) return;
+    this.only = want && want.length ? want : null;
+    const keep = this.only ? new Set(this.only) : null;
+    // (a page out of the pager is not laid out: it is drawn afresh when it comes back)
+    for (const q of [...this.rendered]) if (keep && !keep.has(q)) { this.slide(q).innerHTML = ""; this.rendered.delete(q); }
+    this.el.replaceChildren(...(this.only ? this.only.map((q) => this.slide(q)) : this.slides));
+    // the page in view stays if it is one of them; else the nearest of them
+    const was = this.cur;
+    const to = this.only ? (keep!.has(was) ? was : this.only.reduce((b, q) => (Math.abs(q - was) < Math.abs(b - was) ? q : b), itemAt(this.only, 0))) : was;
+    this.ensure(to);
+    this.el.scrollTo({ left: -this.idx(to) * this.width(), behavior: "auto" });
+    if (to !== was) { this.cur = to; this.listeners.forEach((f) => f(to)); }
+  }
   private rendered = new Set<number>();
   private cur = 1;
   private listeners: Listener[] = [];
@@ -172,7 +195,7 @@ export class Mushaf {
   private width() { return this.el.clientWidth || window.innerWidth; }
 
   private sync() {
-    const p = Math.min(TOTAL_PAGES, Math.max(1, Math.round(Math.abs(this.el.scrollLeft) / this.width()) + 1));
+    const p = this.pageAt(Math.round(Math.abs(this.el.scrollLeft) / this.width()));
     this.ensure(p);
     if (p !== this.cur) {
       this.cur = p;
@@ -182,9 +205,10 @@ export class Mushaf {
 
   go(p: number, smooth = true) {
     p = Math.min(TOTAL_PAGES, Math.max(1, p));
+    if (!this.shows(p)) return; // (locked to a wird: a page outside it is not gone to)
     this.ensure(p);
-    const far = Math.abs(p - this.cur) > 2;
-    this.el.scrollTo({ left: -(p - 1) * this.width(), behavior: smooth && !far ? "smooth" : "auto" });
+    const far = Math.abs(this.idx(p) - this.idx(this.cur)) > 2;
+    this.el.scrollTo({ left: -this.idx(p) * this.width(), behavior: smooth && !far ? "smooth" : "auto" });
     if (p !== this.cur) {
       this.cur = p;
       this.listeners.forEach((f) => f(p));
@@ -195,14 +219,17 @@ export class Mushaf {
   /** the page and the ones on either side drawn now; the next ones out drawn (and far ones let go) once the swipe
    *  has settled and the phone is idle: drawing a page in the middle of a swipe made it stutter */
   private ensure(p: number) {
-    for (let q = p - 1; q <= p + 1; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
+    // (the neighbours are the pages on either side in the pager: with a wird's pages alone, its next and its one before)
+    const around = (c: number, n: number) => { const i = this.idx(c), out: number[] = []; if (i < 0) return out; for (let j = i - n; j <= i + n; j++) { if (this.only ? j >= 0 && j < this.only.length : j >= 0 && j < TOTAL_PAGES) out.push(this.pageAt(j)); } return out; };
+    for (const q of around(p, 1)) if (!this.rendered.has(q)) this.render(q);
     clearTimeout(this.ensT);
     this.ensT = window.setTimeout(() => {
       const later = (f: () => void) => ((window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((g: () => void) => setTimeout(g, 0)))(f, { timeout: 800 });
       later(() => {
         const at = this.cur;
-        for (let q = at - 2; q <= at + 2; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
-        for (const q of [...this.rendered]) if (Math.abs(q - at) > 4) {
+        for (const q of around(at, 2)) if (!this.rendered.has(q)) this.render(q);
+        const near = new Set(around(at, 4));
+        for (const q of [...this.rendered]) if (!near.has(q)) {
           this.slide(q).innerHTML = "";
           this.rendered.delete(q);
         }

@@ -17,6 +17,7 @@ import { autoBackup } from "./backup";
 import { onChecker, drillOf, drillSave, drillCue, onPagePass } from "./learn";
 import { khatmReached } from "./khatm";
 import { loadThabit } from "../thabit";
+import { lockedMic, lockedOut, unlockWird } from "./lock";
 
 // ---------- live recitation ----------
 export let live: Live | null = null;
@@ -180,7 +181,9 @@ export function takeKeys(on: (k: string) => boolean): string[] {
   if (st && extra.has(st) && !mushaf.marks.has(st) && on(st)) out.push(st);
   return out;
 }
-export async function stopLive() {
+/** `review`: the caller shows the take's mistakes itself (✕ on a wird's line): no summary, no message, and the take is
+ *  not saved until the caller has done with it */
+export async function stopLive(review = false) {
   setBars(true);
   const l = live;
   if (!l) return;
@@ -211,14 +214,15 @@ export async function stopLive() {
   ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
   S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.wav() : undefined, times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
   const quiet = S.goingOn; S.goingOn = false;
-  if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
+  if (review) { /* kept in hand for the caller's window */ }
+  else if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
   // the phone could not keep up with the full model: use the light one next time
   if (l.maxLag > 3000 && settings.tier !== "lite" && activeTier !== "lite") {
     if (settings.tier === "auto") rememberTooSlow(); else { settings.tier = "lite"; saveSettings(); }
     toast("جهازك كان يتأخر في المتابعة بالنموذج الكامل، فسأستعمل الخفيف من المرة القادمة.", "", 4500);
   }
   blindDirty();
-  if (quiet) { /* the next page starts by itself */ }
+  if (quiet || review) { /* the next page starts by itself; or the caller's own window follows */ }
   else if (plainTake) { if (recited.length) toast(`انتهت القراءة · ${pagesN(new Set(recited.map(pageOf)).size)}`, "", 2500); }
   else if (settings.showSummary) summarySheet(recited, ms2, ms);
   else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${arNum(ms2.length)} ${ms2.length === 1 ? "خطأ" : "أخطاء"}` : "انتهت التلاوة", "", 2500);
@@ -564,7 +568,9 @@ export function onPosition(e: PositionEvent) {
   }
   // A take of the memorization wird stays in the wird: reading on into a page that is not one of today's is not
   // followed (the owner: «ما يخليني أتقدم»). To read elsewhere the microphone is stopped, which ends the wird's take.
-  if (liveKind === "hifz" && !S.exam && !S.meQuiz && e.state === "locked" && !inWird(pageOf(id))) {
+  // (7.29: the same for any wird the mushaf is locked to: ورد التثبيت and today's pages of the khatma too, and with
+  // التنقّل on as well, which goes only between the wird's own pages)
+  if (!S.exam && !S.meQuiz && e.state === "locked" && (S.wird ? lockedOut(pageOf(id)) : liveKind === "hifz" && !inWird(pageOf(id)))) {
     // (with الأخطاء off a place outside the wird is left unfollowed quietly, as it always was)
     // Said only when the reading is really elsewhere: a page started over makes the engine run on a word or two past
     // its end into the next page, and going back to the start is not leaving (the owner: «رجعت البداية»).
@@ -753,7 +759,7 @@ export function onPosition(e: PositionEvent) {
     if (hit) armEnd(cur, hit[0], e, hit[1]);
   }
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
-  const stayInWird = (pg: number) => liveKind === "hifz" && !S.exam && !S.meQuiz && (pg >= TOTAL_PAGES || !inWird(pg + 1));
+  const stayInWird = (pg: number) => !S.exam && !S.meQuiz && (S.wird ? pg >= TOTAL_PAGES || lockedOut(pg + 1) : liveKind === "hifz" && (pg >= TOTAL_PAGES || !inWird(pg + 1)));
   const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
   // the review quiz: the question's last word reached
   if (S.exam && !S.goingOn) {
@@ -950,7 +956,8 @@ export function init() {
     if (!document.hidden) {
       // back on another day (the app was left open overnight): the reminders, the home-screen widget and the weekly
       // backup follow the new day, as when the app is opened
-      if (todayKey() !== syncedDay) { syncedDay = todayKey(); syncReminder(); autoBackup(); }
+      // (a wird the mushaf was locked to was yesterday's: the lock ends with its day)
+      if (todayKey() !== syncedDay) { syncedDay = todayKey(); syncReminder(); autoBackup(); if (!live) unlockWird(); }
       return;
     }
     appLeft();
@@ -962,6 +969,8 @@ export function init() {
     if (live) return void stopLive();
     if (stopping) return void toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);
     if (starting) { S.cancelStart = true; micUI("idle"); return; }
+    // (the mushaf locked to a wird: the take is the wird's, from the page in view)
+    if (lockedMic()) return;
     // just chose "continue from the last recitation": the engine knows where it picks up (to the end of that surah)
     const r = S.resumeAt && mushaf.page === pageOf(S.resumeAt) ? S.resumeAt : 0;
     S.resumeAt = 0;

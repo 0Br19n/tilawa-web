@@ -530,13 +530,17 @@ body.nosel, body.nosel * { -webkit-user-select: none !important; user-select: no
 /* الأوراد: today's wirds as cards, the tools as tiles */
 .wh { font-size: 13px; color: var(--soft); font-weight: 600; margin: 14px 2px 8px; }
 .wh:first-child { margin-top: 2px; }
-.wcard { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--hair); border-radius: 18px; background: var(--tile); text-align: start; margin-bottom: 8px; }
+.wcard { width: 100%; display: flex; align-items: center; gap: 10px; padding: 0; padding-inline-end: 14px; border: 1px solid var(--hair); border-radius: 18px; background: var(--tile); text-align: start; margin-bottom: 8px; }
+/* (7.29) two parts: the card's body opens the wird's sheet, its yellow button goes on with the wird */
+.wcard .wc-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px; text-align: start; border-radius: 18px; }
+.wcard .wc-main:active { background: color-mix(in srgb, var(--gilt) 8%, transparent); }
+.wcard .go:active { transform: scale(.96); }
 .wcard .ti { width: 44px; height: 44px; border-radius: 15px; background: var(--paper); color: var(--gilt); display: grid; place-items: center; flex: none; }
 .wcard .ti svg { width: 21px; height: 21px; }
 .wcard .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .wcard b { font-size: 15.5px; font-weight: 600; } .wcard small { color: var(--soft); font-size: 12.5px; }
-.wcard .go { flex: none; font-size: 13px; font-weight: 600; color: var(--paper); background: var(--gilt-fill); padding: 7px 14px; border-radius: 12px; }
-.wcard.done .go { background: transparent; color: var(--teal); border: 1px solid currentColor; }
+.wcard .go { flex: none; font-size: 13.5px; font-weight: 600; color: var(--paper); background: var(--gilt-fill); padding: 10px 18px; border-radius: 13px; min-height: 40px; }
+.wcard.done .go { background: transparent; color: var(--teal); border: 1px solid currentColor; padding: 8px 12px; font-size: 12.5px; }
 .wcard.done .ti { color: var(--teal); }
 .wbar { height: 4px; border-radius: 2px; background: var(--hair); overflow: hidden; margin-top: 4px; }
 .wbar i { display: block; height: 100%; background: var(--gilt-fill); border-radius: 2px; }
@@ -799,6 +803,8 @@ button.time { min-width: 92px; text-align: center; }
 /* خيارات الاستماع: what to listen to, and repeats as a slider with «بلا نهاية» apart */
 .ls-by { margin-bottom: 8px; }
 .ls-by button { flex: 1; }
+/* (five tabs, as in «اختبرني»: a little tighter so each word stays on its line) */
+.ls-by.many button { padding-inline: 2px; font-size: 12.5px; white-space: nowrap; }
 .ls-what { margin: 4px 2px 10px; color: var(--soft); font-size: 14px; }
 .ls-rep { padding: 10px 2px 12px; border-bottom: 1px solid var(--hair); }
 .ls-rep-top { display: flex; justify-content: space-between; align-items: baseline; }
@@ -943,3 +949,16 @@ body.veiled .w.stop:not(.said):not(.m):not(.hint) { text-shadow: 0 0 .45em var(-
 /* (said again while the reciter is still elsewhere) */
 #live-chip.again { animation: chip-again .5s; }
 @keyframes chip-again { 0%, 100% { transform: translateX(50%) scale(1); } 35% { transform: translateX(50%) scale(1.14); } }
+
+/* (7.29) the mushaf locked to a wird's pages: a line above the page with the wird's name and its pages, and ✕ to leave
+   it. It goes with the other bars when the page is tapped to hide them. */
+:root { --wird-h: 30px; }
+#wird-bar { position: fixed; top: calc(var(--top-h) + env(safe-area-inset-top)); inset-inline: 0; height: var(--wird-h); z-index: 5; display: flex; align-items: center; justify-content: center;
+  padding-inline: 44px; font-size: 12.5px; color: var(--soft); background: color-mix(in srgb, var(--gilt) 9%, var(--paper)); border-block: 1px solid var(--hair); white-space: nowrap; }
+#wird-bar[hidden], body.bare #wird-bar, body.picking #wird-bar { display: none; }
+#wird-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#wird-name b { color: var(--gilt); font-weight: 600; }
+#wird-x { position: absolute; inset-inline-end: 2px; top: 0; height: 100%; width: 44px; display: grid; place-items: center; color: var(--soft); }
+#wird-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#wird-x:active { color: var(--gilt); }
+body.wird:not(.bare) #pager, body.wird:not(.bare) #blind { top: calc(var(--top-h) + env(safe-area-inset-top) + var(--wird-h)); }

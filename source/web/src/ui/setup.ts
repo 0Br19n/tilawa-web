@@ -44,14 +44,14 @@ export function hifzSetup(edit = false) {
       <p class="note" id="skip-note"></p>
 `)}
     ${grp(2, "كم تحفظ كل يوم؟", "الجديد: ما تحفظه اليوم وتكرره حتى يثبت.", `
-      <div class="set"><span>صفحات الجديد كل يوم<small>من نصف صفحة فأكثر</small></span><div class="stepper"><button data-st="perDay:-1" aria-label="أنقص صفحات الجديد">−</button><output id="o-per"></output><button data-st="perDay:1" aria-label="زد صفحات الجديد">+</button></div></div>
-      <div class="set"><span>تكرار الجديد<small>كم مرة تتلوه غيباً ليُحسب محفوظاً</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>
-      <div class="set col"><span>طريقة حفظ الجديد<small id="o-how-note"></small></span><div class="seg wide" id="o-how"><button data-v="page">تكرار الصفحة</button><button data-v="link">بالربط</button></div></div>
+      <div class="set"><span>صفحات الجديد كل يوم<small>من نصف صفحة فأكثر · الصفر يوقفه</small></span><div class="stepper"><button data-st="perDay:-1" aria-label="أنقص صفحات الجديد">−</button><output id="o-per"></output><button data-st="perDay:1" aria-label="زد صفحات الجديد">+</button></div></div>
+      <div class="set" data-newrow><span>تكرار الجديد<small>كم مرة تتلوه غيباً ليُحسب محفوظاً</small></span><div class="stepper"><button data-st="reps:-1" aria-label="أنقص التكرار">−</button><output id="o-reps"></output><button data-st="reps:1" aria-label="زد التكرار">+</button></div></div>
+      <div class="set col" data-newrow><span>طريقة حفظ الجديد<small id="o-how-note"></small></span><div class="seg wide" id="o-how"><button data-v="page">تكرار الصفحة</button><button data-v="link">بالربط</button></div></div>
       <details class="more" id="o-fine"><summary>تعديل دقيق للربط</summary>
         <div class="set"><span>تكرار كل مقطع</span><div class="stepper"><button data-st="partReps:-1" aria-label="أنقص تكرار المقطع">−</button><output id="o-preps"></output><button data-st="partReps:1" aria-label="زد تكرار المقطع">+</button></div></div>
         <div class="set"><span>تكرار الربط<small>المقاطع السابقة مع الجديد معاً</small></span><div class="stepper"><button data-st="joinReps:-1" aria-label="أنقص تكرار الربط">−</button><output id="o-jreps"></output><button data-st="joinReps:1" aria-label="زد تكرار الربط">+</button></div></div>
       </details>
-      <div class="set"><span>التلقين قبل القراءة<small>تسمع الجديد من القارئ قبل أن تقرأه. يحتاج إنترنت أو سورة محمّلة</small></span><button class="sw" id="o-talqin" role="switch"></button></div>`)}
+      <div class="set" data-newrow><span>التلقين قبل القراءة<small>تسمع الجديد من القارئ قبل أن تقرأه. يحتاج إنترنت أو سورة محمّلة</small></span><button class="sw" id="o-talqin" role="switch"></button></div>`)}
     ${grp(3, "كيف تراجع؟", "الجوار: آخر ما حفظته، كل يوم. والمراجعة: محفوظك الأقدم بالتناوب.", `
       <div class="set"><span>الجوار<small>آخر كم صفحة حفظتها · الصفر يوقفه</small></span><div class="stepper"><button data-st="near:-1" aria-label="أنقص الجوار">−</button><output id="o-near"></output><button data-st="near:1" aria-label="زد الجوار">+</button></div></div>
       <div class="set"><span>تكرار الجوار<small>كم مرة تقرأ كل صفحة منه</small></span><div class="stepper"><button data-st="nearReps:-1" aria-label="أنقص تكرار الجوار">−</button><output id="o-nrev"></output><button data-st="nearReps:1" aria-label="زد تكرار الجوار">+</button></div></div>
@@ -66,7 +66,7 @@ export function hifzSetup(edit = false) {
       </details>`)}
     ${grp(5, "القيود", "القيود تجعل الالتزام أصعب، لكنها تضمن أن ما تحفظه متقن. كلها اختيارية: شغّل ما تريد، وغيّرها متى شئت.", `
       <div class="set col"><span>إذا بقي من ورد أمس شيء<small id="o-hold-note"></small></span><div class="seg wide" id="o-hold"><button data-v="none">أكمل عادي</button><button data-v="new">أوقف الجديد</button><button data-v="all">أوقف الكل</button></div></div>
-      <div class="set"><span>تسميع الجديد<small>تسمّعه غيباً بعد التكرار، ولا يُحسب محفوظاً حتى تجتاز</small></span><button class="sw" id="o-tnew" role="switch"></button></div>
+      <div class="set" data-newrow><span>تسميع الجديد<small>تسمّعه غيباً بعد التكرار، ولا يُحسب محفوظاً حتى تجتاز</small></span><button class="sw" id="o-tnew" role="switch"></button></div>
       <details class="more" id="o-mrow-new"><summary>تعديل دقيق لتسميع الجديد</summary>
         <div class="set"><span>أقصى عدد للأخطاء<small id="o-tmax-new-note"></small></span><div class="stepper"><button data-st="tmaxNew:-1" aria-label="أنقص أقصى الأخطاء">−</button><output id="o-tmax-new"></output><button data-st="tmaxNew:1" aria-label="زد أقصى الأخطاء">+</button></div></div>
       </details>
@@ -100,10 +100,12 @@ export function hifzSetup(edit = false) {
       ${edit ? `<button class="btn wide" id="hz-del" style="color:var(--carmine)">إيقاف الورد</button>` : ""}</div></div>`, { tall: true, back: edit ? hifzSheet : hifzHub });
   let step = 1;
   const STEPS = 5;
-  const LIM: Record<string, [number, number]> = { partReps: [1, 10], joinReps: [0, 10], tmaxNew: [-1, 20], tmaxNear: [-1, 20], tmaxFar: [-1, 20], qnNear: [0, 40], qnFar: [0, 40], qlenNear: [1, 12], qlenFar: [1, 12], revReps: [1, 20], nearReps: [1, 20], reps: [0, 40], near: [0, 40], far: [0, 60], farDays: [1, 120], juzN: [1, 4], before: [0, 603] };
+  const LIM: Record<string, [number, number]> = { partReps: [1, 10], joinReps: [0, 10], tmaxNew: [-1, 20], tmaxNear: [-1, 20], tmaxFar: [-1, 20], qnNear: [0, 40], qnFar: [0, 40], qlenNear: [1, 12], qlenFar: [1, 12], revReps: [1, 20], nearReps: [1, 20], reps: [0, 40], near: [0, 40], far: [0, 60], farDays: [0, 120], juzN: [0, 4], before: [0, 603] }; // (7.29: المراجعة down to zero whichever way it is counted)
   // ---- scattered memorized pages: whole surahs, or page ranges ----
   const picked = new Set<number>();
   const scPages = () => [...picked].sort((a, b) => a - b);
+  /** has المراجعة an amount, the way it is counted now? (each way goes down to zero, which stops it) */
+  const farOn = () => (o.farBy === "juz" ? o.juzN > 0 : o.farBy === "days" ? o.farDays > 0 : o.far > 0);
   // what the plan will count as memorized: the recorded pages (unless chosen afresh) and those picked here
   const memNow = () => new Set<number>([...(edit ? cur.memorized : msrc === "app" ? recorded : []), ...picked]);
   const lastPg = (su: number) => pageOf(ayahId(su, surahAt(su).n));
@@ -148,26 +150,29 @@ export function hifzSetup(edit = false) {
       $(`o-qn-${r}-note`).textContent = qn ? "" : "بحسب صفحاتها: أقل من ٥ سؤالان، وإلى ١٥ ثلاثة، وإلى ٣٠ أربعة، وفوقها خمسة";
       $(`o-qlen-${r}`).textContent = QLEN(ql);
     } $("o-tnote").hidden = !o.tnew && o.tnear === "off" && o.tfar === "off";
-    $("o-per").textContent = o.perDay === 0.5 ? "نصف" : arNum(o.perDay);
+    $("o-per").textContent = o.perDay === 0.5 ? "نصف" : o.perDay ? arNum(o.perDay) : "موقوف";
+    // (no new pages: what is only about them is put away)
+    body.querySelectorAll<HTMLElement>("[data-newrow]").forEach((el) => (el.hidden = !o.perDay));
+    if (!o.perDay) { $("o-fine").hidden = true; $("o-mrow-new").hidden = true; }
     $("o-near").textContent = o.near ? arNum(o.near) : "موقوف";
     // المراجعة: pages a day, or a full pass over the older memorized pages every so many days
     const byDays = o.farBy === "days", byJuz = o.farBy === "juz";
     $("farby-row").hidden = $("far-row").hidden = byJuz;
     swv("o-byjuz", byJuz); $("juz-row").hidden = !byJuz;
-    $("o-juzn").textContent = arNum(o.juzN);
+    $("o-juzn").textContent = o.juzN ? arNum(o.juzN) : "موقوفة";
     body.querySelectorAll<HTMLElement>("#o-rord button").forEach((b) => b.classList.toggle("on", b.dataset.v === o.revOrder));
     $("o-rord-note").textContent = o.revOrder === "auto" ? "يتبع طريقتك: إن أعدت الصفحة أعادها لك، وإن انتقلت لما بعدها مشى معك" : o.revOrder === "page" ? "كل صفحة تكرارها كله ثم التي بعدها" : "الصفحات كلها مرة، ثم تعيدها كلها";
 
     body.querySelectorAll<HTMLElement>("#farby button").forEach((b) => b.classList.toggle("on", b.dataset.v === o.farBy));
     body.querySelectorAll<HTMLElement>('#far-row [data-st]').forEach((b) => (b.dataset.st = `${byDays ? "farDays" : "far"}:${b.dataset.st!.split(":")[1]}`));
     $("far-lbl").textContent = byDays ? "تختم محفوظك كل" : "صفحات كل يوم";
-    $("o-far").textContent = byDays ? plural(o.farDays, "يوم", "يومين", "أيام", "يوماً") : o.far ? arNum(o.far) : "موقوفة";
+    $("o-far").textContent = byDays ? (o.farDays ? plural(o.farDays, "يوم", "يومين", "أيام", "يوماً") : "موقوفة") : o.far ? arNum(o.far) : "موقوفة";
     // what the choice comes to: by days → the pages a day it works out to; by pages → the days a full pass takes
     const st0 = startNow();
     const pv = previewReview({ start: st0 || o.start, dir: o.dir, near: o.near, before: 0, extra: scPages(), fresh: msrc === "new" }, edit && cur.enabled ? cur : undefined);
     const split = pv.mem ? `محفوظك ${pagesN(pv.mem)}${pv.near ? `، منها ${arNum(pv.near)} في الجوار` : ""}` : "لا محفوظ قديم بعد";
     const daysN = (n: number) => plural(n, "يوم واحد", "يومين", "أيام", "يوماً");
-    $("far-note").textContent = byJuz ? (pv.pool ? `${o.juzN === 1 ? "جزء" : o.juzN === 2 ? "جزآن" : `${arNum(o.juzN)} أجزاء`} كل يوم مما حفظت (المراجعة على ${pagesN(pv.pool)}: ${split})` : `لا شيء للمراجعة الآن (${split})`) : byDays
+    $("far-note").textContent = (byJuz ? !o.juzN : byDays ? !o.farDays : false) ? "المراجعة موقوفة" : byJuz ? (pv.pool ? `${o.juzN === 1 ? "جزء" : o.juzN === 2 ? "جزآن" : `${arNum(o.juzN)} أجزاء`} كل يوم مما حفظت (المراجعة على ${pagesN(pv.pool)}: ${split})` : `لا شيء للمراجعة الآن (${split})`) : byDays
       ? (pv.pool ? `${pagesN(Math.ceil(pv.pool / o.farDays))} كل يوم الآن (المراجعة على ${pagesN(pv.pool)}: ${split})، وتزيد كلما زاد حفظك`
                  : `لا صفحات الآن (${split})، وتبدأ وتزيد كلما زاد حفظك`)
       : !o.far ? "المراجعة موقوفة"
@@ -207,13 +212,13 @@ export function hifzSetup(edit = false) {
     $("wz-sum").hidden = !lastStep;
     if (lastStep) {
       const from = o.startBy === "page" ? `صفحة ${arNum(st0 || o.start)}` : `سورة ${surahName(Number($<HTMLSelectElement>("su").value))}`;
-      const rev = byJuz ? `${o.juzN === 1 ? "جزء" : o.juzN === 2 ? "جزآن" : `${arNum(o.juzN)} أجزاء`} يومياً` : byDays ? `تختمها كل ${daysN(o.farDays)}` : o.far ? `${pagesN(o.far)} يومياً` : "موقوفة";
+      const rev = !farOn() ? "موقوفة" : byJuz ? `${o.juzN === 1 ? "جزء" : o.juzN === 2 ? "جزآن" : `${arNum(o.juzN)} أجزاء`} يومياً` : byDays ? `تختمها كل ${daysN(o.farDays)}` : `${pagesN(o.far)} يومياً`;
       $("wz-sum").innerHTML = `<b>خطتك</b><ul>
         <li><span>البداية</span><span>${from} · ${o.dir === 1 ? "نحو الناس" : "نحو الفاتحة"}</span></li>
-        <li><span>الجديد</span><span>${o.perDay === 0.5 ? "نصف صفحة" : pagesN(o.perDay)} يومياً${o.method === "link" ? " · بالربط" : ""}${o.talqin ? " · مع التلقين" : ""}${o.reps ? ` · تكرار ${arNum(o.reps)}` : ""}</span></li>
+        <li><span>الجديد</span><span>${!o.perDay ? "موقوف (مراجعة فقط)" : `${o.perDay === 0.5 ? "نصف صفحة" : pagesN(o.perDay)} يومياً${o.method === "link" ? " · بالربط" : ""}${o.talqin ? " · مع التلقين" : ""}${o.reps ? ` · تكرار ${arNum(o.reps)}` : ""}`}</span></li>
         <li><span>الجوار</span><span>${o.near ? `آخر ${pagesN(o.near)}${o.nearReps > 1 ? ` · ${timesN(o.nearReps)} لكل صفحة` : ""}` : "موقوف"}</span></li>
         <li><span>المراجعة</span><span>${rev}${o.revReps > 1 ? ` · ${timesN(o.revReps)} لكل صفحة` : ""}</span></li>
-        <li><span>القيود</span><span>${[o.strict ? "لا ورد قبل إتمام السابق" : o.gate ? "لا جديد قبل المراجعة" : "", o.tnew ? "تسميع الجديد" : "", o.tnear !== "off" ? `${o.tnear === "quiz" ? "اختبار" : "تسميع"} الجوار` : "", o.tfar !== "off" ? `${o.tfar === "quiz" ? "اختبار" : "تسميع"} المراجعة` : ""].filter(Boolean).join(" · ") || "بلا قيود"}</span></li>
+        <li><span>القيود</span><span>${[o.strict ? "لا ورد قبل إتمام السابق" : o.gate ? "لا جديد قبل المراجعة" : "", o.tnew && o.perDay ? "تسميع الجديد" : "", o.tnear !== "off" ? `${o.tnear === "quiz" ? "اختبار" : "تسميع"} الجوار` : "", o.tfar !== "off" ? `${o.tfar === "quiz" ? "اختبار" : "تسميع"} المراجعة` : ""].filter(Boolean).join(" · ") || "بلا قيود"}</span></li>
         <li><span>محفوظك السابق</span><span>${pv.mem ? pagesN(pv.mem) : "لا شيء"}</span></li></ul>`;
     }
   };
@@ -285,7 +290,8 @@ export function hifzSetup(edit = false) {
   body.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => {
     const step = () => { const [k = "", dv] = b.dataset.st!.split(":");
       // pages a day: half a page, then whole pages
-      if (k === "perDay") { const v = o.perDay; o.perDay = Number(dv) > 0 ? (v < 1 ? 1 : Math.min(20, v + 1)) : v <= 1 ? 0.5 : v - 1; draw(); return; }
+      // (7.29: down to zero, which stops الجديد: a wird of review only)
+      if (k === "perDay") { const v = o.perDay; o.perDay = Number(dv) > 0 ? (v === 0 ? 0.5 : v < 1 ? 1 : Math.min(20, v + 1)) : v <= 0.5 ? 0 : v <= 1 ? 0.5 : v - 1; draw(); return; }
       const lim = LIM[k]; if (!lim) return; const [lo, hi] = lim; (o as unknown as Record<string, number>)[k] = Math.max(lo, Math.min(hi, ((o as unknown as Record<string, number>)[k] ?? 0) + Number(dv))); draw(); };
     b.onclick = step;
     b.onpointerdown = () => { release(); wait = window.setTimeout(() => (tick = window.setInterval(() => (b.isConnected ? step() : release()), 70)), 400); };
@@ -305,6 +311,10 @@ export function hifzSetup(edit = false) {
     }
     release();
     const sc = scPages();
+    // (7.29: each of the three can be zero, but not all of them, and not a wird of review with nothing memorized)
+    if (!o.perDay && !o.near && !farOn()) return void toast("الجديد والجوار والمراجعة كلها موقوفة.<br><small>زد واحداً منها ليكون في الورد شيء</small>", "", 3600);
+    if (!o.perDay && !previewReview({ start: o.start, dir: o.dir, near: o.near, before: 0, extra: sc, fresh: msrc === "new" }, edit && cur.enabled ? cur : undefined).mem)
+      return void toast("الجديد موقوف ولا محفوظ عندك تراجعه.<br><small>زد الجديد، أو حدّد محفوظك أولاً</small>", "", 3800);
     // what is memorized is about to change: asked first
     if (!edit && msrc === "new" && recorded.length
       && !(await ask("استبدال المحفوظ المسجّل", `اخترت أن تحدد محفوظك من جديد: المسجّل في التطبيق (<strong>${pagesN(recorded.length)}</strong>) يُستبدل ${sc.length ? `بما اخترته هنا (<strong>${pagesN(sc.length)}</strong>)` : "<strong>بلا شيء</strong>، فتبدأ الخطة بلا محفوظ"}.`, "استبدل وابدأ", { danger: true }))) return;

@@ -1,11 +1,11 @@
 // Quizzes and recitals from memory (اختبار، اختبرني).
 import { state, settings, forgetTakeMistake, addManualMistake, type TakeKind } from "../store";
 import { ayahId, ayahAt, pageOf, pageRange, arNum, normalize, surahName, TOTAL_PAGES, ayahOr, itemAt } from "../data";
-import { loadPlan, todayKey, ensureDay, needTest, mustRead, setMustRead, roleOf, halfName, testMax, markTested, tasmeeOf, readDone, nearPages, quizSize, quizPassed, hasQuiz, quizOk } from "../hifz";
+import { loadPlan, todayKey, ensureDay, needTest, mustRead, setMustRead, roleOf, halfName, testMax, markTested, tasmeeOf, readDone, nearPages, quizSize, quizPassed, hasQuiz, quizOk, pagesN } from "../hifz";
 import { pickQuiz } from "../quiz";
 import { logW } from "../wlog";
 import { plural } from "./shared";
-import { S, ask, toast, closeSheet, esc, ICON } from "./common";
+import { S, ask, toast, closeSheet, openSheet, esc, ICON, $ } from "./common";
 import type { Passage } from "../engine";
 import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed } from "./live";
 import { mushaf } from "./app";
@@ -13,6 +13,9 @@ import { blindDirty } from "./veil";
 import { wkey, unkey } from "../mushaf";
 import { hifzSheet } from "./wird";
 import { syncReminder, pageLabel } from "./widget";
+import { rangePicker } from "./range";
+import { hifzHub } from "./hub";
+import { unlockWird } from "./lock";
 
 /**
  * اختبرني: a random ayah from what is memorized (or, with no plan, from what was recited before). The page is hidden,
@@ -20,7 +23,7 @@ import { syncReminder, pageLabel } from "./widget";
  */
 export const quizAsked: number[] = [];
 /** what اختبرني asks now, and a word on why (see quiz.ts) */
-export function quizPick(pages: number[]): { id: number; why: string } {
+export function quizPick(pages: number[], lim?: [number, number]): { id: number; why: string } {
   const weak = new Map<number, number[]>(); // page → the ayahs with a weak word
   for (const k of Object.keys(state.wscore ?? {})) {
     const [su, a] = unkey(k), id = ayahId(su, a);
@@ -34,7 +37,9 @@ export function quizPick(pages: number[]): { id: number; why: string } {
   const seen = (pg: number, t: number) => { if ((last.get(pg) ?? 0) < t) last.set(pg, t); };
   for (const se of state.sessions) for (const a of se.ayahs) seen(pageOf(a), se.start);
   for (const [pg, t] of Object.entries(loadPlan().lastRev)) seen(Number(pg), Number(t) || 0);
-  const q = pickQuiz({ pages, weak, last, range: pageRange, asked: quizAsked, now: Date.now() });
+  // (a range chosen in «اختبرني»: on its first and last pages only the ayahs inside it are asked)
+  const range = (pg: number): [number, number] => { const [f, t] = pageRange(pg); return lim ? [Math.max(f, lim[0]), Math.min(t, lim[1])] : [f, t]; };
+  const q = pickQuiz({ pages, weak, last, range, asked: quizAsked, now: Date.now() });
   quizAsked.push(q.id); if (quizAsked.length > 12) quizAsked.shift();
   const why = q.why === "ayah" ? "آية أخطأت فيها من قبل" : q.why === "page" ? "صفحة فيها خطأ سابق" : q.why === "old" ? `لم تتلُ هذه الصفحة منذ ${plural(q.days, "يوم", "يومين", "أيام", "يوماً")}` : "";
   return { id: q.id, why };
@@ -131,6 +136,7 @@ export async function reviewedFirst(pages: number[], clear: () => void): Promise
   return yes;
 }
 export async function examRun(e: Exam) {
+  unlockWird(); // (a recital from memory has its own place: the mushaf is no longer kept to the wird's pages)
   if (live || starting) return void toast("أوقف التلاوة أولاً");
   // a quiz left in its middle: go on with it, or drop it (a question gone badly) and start a new one
   try {
@@ -201,7 +207,7 @@ export async function examStep() {
   });
 }
 /** a mistake put into the take just ended: on the page, in its record and on the colours */
-function addTakeMistake(k: string, cls: string) {
+export function addTakeMistake(k: string, cls: string) {
   const m = mistakeOf(k, cls);
   mushaf.setMark(k, cls);
   const p = S.pending;
@@ -415,13 +421,39 @@ export function nextExam(plan: ReturnType<typeof loadPlan>): (() => void) | null
   }
   return null;
 }
+/** what «اختبرني» was last asked from, while the app stays open (it opens on the whole of what is memorized again the
+ *  next time the app is opened) */
+let quizSel: { by: string; a: number; b: number } | null = null;
+/**
+ * «اختبرني»: from the whole of what is memorized unless a range is chosen (7.29, the owner): pages, surahs, juz, or
+ * from an ayah to an ayah, picked as in the listening options, each starting where the reader is.
+ */
 export function quizMe() {
   if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = loadPlan();
-  let pages = plan.memorized;
-  if (!pages.length) pages = [...new Set(state.covered.map(pageOf))];
-  if (!pages.length) return void toast("احفظ أو اتلُ شيئاً أولاً، ثم أختبرك فيه");
-  const { id, why } = quizPick(pages);
+  let mem = plan.memorized;
+  if (!mem.length) mem = [...new Set(state.covered.map(pageOf))];
+  const page = mushaf.page, [pa, pb] = pageRange(page);
+  const keep = quizSel && (quizSel.by !== "mem" || mem.length) ? quizSel : null;
+  const pick = rangePicker({ id: "qz", page, at: pa, tabs: [["mem", "المحفوظ"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"], ["range", "مقطع"]],
+    by: keep?.by ?? (mem.length ? "mem" : "page"), a: keep && keep.by !== "mem" ? keep.a : pa, b: keep && keep.by !== "mem" ? keep.b : pb,
+    own: () => (mem.length ? `من محفوظك كله · ${pagesN(mem.length)}` : "لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً") });
+  const body = openSheet("اختبرني", `
+    ${pick.html}
+    <p class="note">يسألك من موضع فيما اخترت: تبدأ منه غيباً وتكمل، وتوقف المايك متى شئت.</p>
+    <div class="btns"><button class="btn primary wide" id="qz-go">${ICON.target} اختبرني</button></div>`, { back: hifzHub });
+  pick.wire(body);
+  $("qz-go").onclick = () => {
+    const by = pick.by(), [a, b] = pick.span();
+    if (by === "mem") { if (!mem.length) return void toast("لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً"); quizSel = { by, a, b }; return quizAsk(mem); }
+    quizSel = { by, a, b };
+    quizAsk(Array.from({ length: pageOf(b) - pageOf(a) + 1 }, (_, i) => pageOf(a) + i), [a, b]);
+  };
+}
+/** a question of «اختبرني»: an ayah of these pages (inside `lim`, when a range was chosen), recited from memory from there on */
+function quizAsk(pages: number[], lim?: [number, number]) {
+  const { id, why } = quizPick(pages, lim);
+  unlockWird();
   const pg = pageOf(id);
   const ay = ayahAt(id);
   const q = quizPrompt(id);

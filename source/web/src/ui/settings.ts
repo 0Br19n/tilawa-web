@@ -1,6 +1,6 @@
 // الإعدادات, and choosing a mushaf.
 import { lookSheet, ACCENTS } from "./look";
-import { KEEP_DAYS, keepName, staleTakes, pruneLogs } from "../prune";
+import { KEEP_DAYS, keepName, staleTakes, pruneLogs, KEEP_OK } from "../prune";
 import { plural } from "./shared";
 import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
@@ -149,6 +149,7 @@ export function settingsSheet() {
       const n = staleTakes(d);
       const yes = await ask("مدة حفظ السجل", `ما هو أقدم من <strong>${keepName(d)}</strong> من التلاوات وتسجيلاتها وسجل الأوراد يُحذف، الآن ثم يوماً بيوم. ${n ? `يُحذف الآن <strong>${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}</strong>.` : "لا شيء أقدم منها الآن."} المحذوف لا يُسترجع.`, "احذف الأقدم", { danger: true });
       if (!yes) { el.value = String(settings.keepDays); return; }
+      localStorage.setItem(KEEP_OK, "1"); // (a time chosen here: deleting by itself is agreed to)
     }
     settings.keepDays = d; saveSettings();
     const n = pruneLogs();

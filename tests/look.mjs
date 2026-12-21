@@ -51,7 +51,7 @@ await p.click(".undo"); await p.waitForTimeout(400);
 ok((await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.hifz")).day.reps[10])) === 1, "«تراجع» puts it back");
 // اختبرني
 await p.evaluate(() => document.getElementById("sheet-x")?.click()); await p.waitForTimeout(300);
-await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="quiz"]');
+await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="quiz"]'); await p.waitForTimeout(400); await p.click("#qz-go");
 await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(500);
 const tt = await txt("#cue");
 ok(await p.evaluate(() => document.body.classList.contains("blind") && getComputedStyle(document.getElementById("w-surah")).visibility === "hidden"), "اختبرني: no mushaf at all, the surah's name hidden");

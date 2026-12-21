@@ -35,7 +35,7 @@ ok(await p.evaluate(() => document.getElementById("sheet").hidden), "tapping a w
 const whys = new Map();
 for (let i = 0; i < 6; i++) {
   await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(300);
-  await p.click('[data-f="quiz"]'); await p.waitForTimeout(700);
+  await p.click('[data-f="quiz"]'); await p.waitForTimeout(400); await p.click("#qz-go"); await p.waitForTimeout(700); // (7.29: «اختبرني» opens its sheet first: the whole of what is memorized, unless a range is chosen)
   const t = await p.evaluate(() => document.getElementById("toast").innerText.replace(/\s+/g, " "));
   const w = /أخطأت فيها/.test(t) ? "ayah" : /فيها خطأ/.test(t) ? "page" : /لم تتلُ/.test(t) ? "old" : "none";
   whys.set(w, (whys.get(w) ?? 0) + 1);

@@ -12,6 +12,7 @@ import { init as init_web } from "./ui/web";
 import { init as init_backup } from "./ui/backup";
 import { init as init_player } from "./ui/player";
 import { init as init_lazy } from "./ui/lazy";
+import { init as init_lock } from "./ui/lock";
 import { S, $, sheetBack, closeSheet, esc } from "./ui/common";
 import { live, stopLive, starting, micUI } from "./ui/live";
 import { player, boot } from "./ui/app";
@@ -29,6 +30,7 @@ init_web();
 init_backup();
 init_player();
 init_lazy();
+init_lock();
 
 // ---------- Android back ----------
 (window as unknown as { onBack: () => boolean }).onBack = () => {
