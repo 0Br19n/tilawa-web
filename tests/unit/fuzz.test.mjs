@@ -1,7 +1,10 @@
 // Whole plans run day by day with random choices, and the rules checked after every day.
 globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
 const store = {};
-globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
+// (سجل الأوراد is not kept here: writing it again at every reading took two thirds of this test's time, which then
+// ran past the runner's limit without anyone noticing; the plan's rules below do not read it)
+const NOLOG = new Set(["tasmee.wlog", "tasmee.wdays"]);
+globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { if (!NOLOG.has(k)) store[k] = String(v); }, removeItem: (k) => delete store[k] };
 import fs from "fs";
 globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
 const { hifz: H, thabit: T, data: D } = await import("./bundle.mjs");

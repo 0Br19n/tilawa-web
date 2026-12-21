@@ -230,10 +230,13 @@ export function firstFree(dir: 1 | -1, start: number, memorized: Iterable<number
 /** what is memorized before a plan starts, put in the order the plan would have memorized it: الجوار is the latest
  * ones, so it is the pages next to where the new ones begin (those before the first new page, the nearest last) */
 function orderForPlan(pgs: number[], dir: 1 | -1, start: number): number[] {
+  // where the first new page is (the start itself may be memorized already)
+  return orderAround(pgs, dir, start, firstFree(dir, start, new Set(pgs)));
+}
+/** …the same around a given page `anchor` (0: the plan's start) */
+function orderAround(pgs: number[], dir: 1 | -1, start: number, anchor: number): number[] {
   const set = new Set(pgs);
   const seq = sequence(dir), s0 = startIndex(dir, start);
-  // where the first new page is (the start itself may be memorized already)
-  const anchor = firstFree(dir, start, set);
   let ai = anchor ? seq.indexOf(anchor, s0) : s0;
   if (ai < 0) ai = startIndex(dir, anchor);
   const seen = new Set<number>();
@@ -277,10 +280,28 @@ function setCursor(p: Plan) {
   p.cursor = nextNew(p, 1, [...(p.day?.newPages ?? []), ...(p.day?.heldPages ?? [])])[0] ?? 0;
 }
 
+/**
+ * الجوار: the memorized pages next to today's new page, the nearest first: those just before it in the plan's order
+ * (the surah's earlier pages, then what was memorized before them), and only when these are fewer than asked, the
+ * nearest after it. By where the pages are, not by when each was added to what is memorized: the owner, memorizing
+ * from the middle of الزمر with فصّلت marked memorized later, was given فصّلت instead of the pages before his new one.
+ */
+let nearFor = "", nearIs: number[] = [];
 export function nearPages(p: Plan): number[] {
-  if (!p.near) return [];
-  const today = new Set(p.day?.newPages ?? []);
-  return p.memorized.filter((x) => !today.has(x)).slice(-p.near).reverse();
+  if (!p.near || !p.memorized.length) return [];
+  const news = p.day?.newPages ?? [], held = p.day?.heldPages ?? [];
+  // where the new pages are: today's first one, else the next one the plan would give
+  const anchor = news[0] ?? held[0] ?? (p.cursor || firstFree(p.dir, p.start, p.memorized));
+  // (asked for again and again while a day is worked out: redone only when what it rests on has changed)
+  let h = 0;
+  for (const x of p.memorized) h = (h * 31 + x) | 0;
+  const key = `${p.dir}:${p.start}:${anchor}:${p.near}:${layoutVersion}:${p.memorized.length}:${h}:${news.join()}:${held.join()}`;
+  if (key !== nearFor) {
+    const today = new Set([...news, ...held]);
+    nearFor = key;
+    nearIs = orderAround(p.memorized.filter((x) => !today.has(x)), p.dir, p.start, anchor).slice(-p.near).reverse();
+  }
+  return [...nearIs];
 }
 
 /** the older memorized pages, the ones المراجعة goes round */

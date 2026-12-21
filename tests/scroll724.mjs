@@ -41,7 +41,8 @@ for (const heat of [false, true]) {
   await p.waitForTimeout(900);
   const y0 = await top();
   ok(y0 > 100, "the enlarged page follows the reading: scrolled to " + y0);
-  await p.mouse.move(200, 400); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(300);
+  // (a finger kept on the page for a moment; a short tap no longer holds the follow back: touch727)
+  await p.mouse.move(200, 400); await p.mouse.down(); await p.waitForTimeout(430); await p.mouse.up(); await p.waitForTimeout(300);
   const y1 = await top();
   for (const k of keys.slice(Math.floor(keys.length * 0.6), Math.floor(keys.length * 0.9))) await pos(k);
   await p.waitForTimeout(900);

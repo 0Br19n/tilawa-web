@@ -23,6 +23,40 @@ const BASMALA = ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَـٰنِ",
 const surahBand = (sm: { name: string; mk: boolean; n: number }, cls: string) =>
   `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${arNum(sm.n)} آية</span></div>`;
 
+/**
+ * A finger on what is being read: nothing scrolls by itself under it, nor for a few seconds after it is lifted from a
+ * scroll or a long press; then the view follows the reading again (the owner: holding a word to mark it, the page
+ * moved under the finger and another word was marked). A short tap, which only shows or hides the bars, does not hold
+ * the follow back (the owner: «أضغط أخفي الشريط، بعدين ما يتحرك معي»). One for every view: the pages, the hidden
+ * page, the running text with no mushaf, and a quiz.
+ */
+export const touchHold = { until: 0, on: () => Date.now() < touchHold.until };
+const HOLD_AFTER = 4000, TAP_MS = 350, TAP_PX = 10;
+let thDown = 0, thX = 0, thY = 0, thMoved = false, thWired = false, thWas = 0;
+export function watchTouch(el: HTMLElement) {
+  el.addEventListener("pointerdown", (e) => {
+    thDown = Date.now(); thX = e.clientX; thY = e.clientY; thMoved = false;
+    if (touchHold.until !== Infinity) thWas = touchHold.until; // (what a short tap gives back: a tap changes nothing)
+    touchHold.until = Infinity;
+  }, true);
+  el.addEventListener("pointermove", (e) => { if (thDown && (Math.abs(e.clientX - thX) > TAP_PX || Math.abs(e.clientY - thY) > TAP_PX)) thMoved = true; }, true);
+  el.addEventListener("scroll", () => { if (thDown) thMoved = true; }, { capture: true, passive: true });
+  // (the phone takes the finger over once it starts to scroll: a quick flick is over before the page has moved)
+  el.addEventListener("pointercancel", () => { if (thDown) thMoved = true; }, true);
+  if (thWired) return;
+  thWired = true;
+  // (a finger that starts scrolling is "cancelled" as a pointer while it is still down: the touch itself says when
+  // it is lifted)
+  const lift = () => {
+    if (!thDown) return;
+    const tap = !thMoved && Date.now() - thDown < TAP_MS;
+    thDown = 0;
+    if (touchHold.until === Infinity) touchHold.until = tap ? thWas : Date.now() + HOLD_AFTER;
+  };
+  window.addEventListener("pointerup", lift, true);
+  const touchLift = (e: TouchEvent) => { if (!e.touches.length) lift(); };
+  window.addEventListener("touchend", touchLift, { capture: true, passive: true }); window.addEventListener("touchcancel", touchLift, { capture: true, passive: true });
+}
 export class Mushaf {
   readonly el: HTMLElement;
   private slides: HTMLElement[] = [];
@@ -75,9 +109,6 @@ export class Mushaf {
     let lp = 0, longDone = false, sx = 0, sy = 0;
     const cancel = () => clearTimeout(lp);
     host.addEventListener("pointerdown", (e) => {
-      // (the reciter has his hand on the page: it does not scroll by itself while the finger is down, and for a few
-      // seconds after it is lifted; then it follows the reading again)
-      this.touchUntil = Infinity;
       longDone = false; cancel();
       const w = (e.target as HTMLElement).closest<HTMLElement>(".w");
       if (!w) return;
@@ -100,12 +131,7 @@ export class Mushaf {
       }, 500);
     });
     host.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) cancel(); });
-    // (a finger that starts scrolling the page is "cancelled" as a pointer while it is still down: the touch itself
-    // says when it is lifted)
-    const lift = () => { if (this.touchUntil === Infinity) this.touchUntil = Date.now() + 4000; };
-    window.addEventListener("pointerup", lift, true);
-    const touchLift = (e: TouchEvent) => { if (!e.touches.length) lift(); };
-    window.addEventListener("touchend", touchLift, { capture: true, passive: true }); window.addEventListener("touchcancel", touchLift, { capture: true, passive: true });
+    watchTouch(host);
     host.addEventListener("pointerup", cancel);
     host.addEventListener("pointercancel", cancel);
     host.addEventListener("scroll", cancel, { passive: true });
@@ -495,9 +521,9 @@ export class Mushaf {
     return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
   }
 
-  /** a touch on the page: until a few seconds after the finger is lifted, an enlarged page is not scrolled to the word
-   *  being read (the owner: holding a word to mark it, the page moved under the finger and another word was marked) */
-  touchUntil = 0;
+  /** (the follow held back by a touch: see `touchHold`) */
+  get touchUntil() { return touchHold.until; }
+  set touchUntil(v: number) { touchHold.until = v; }
   setCurrent(k: string | null) {
     if (this.curWord) this.q(this.curWord)?.classList.remove("cur");
     this.curWord = k;
@@ -505,7 +531,7 @@ export class Mushaf {
     const el = this.q(k);
     el?.classList.add("cur");
     // keep the word visible on scrollable (enlarged) pages
-    if (el && Date.now() >= this.touchUntil && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (el && !touchHold.on() && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   markSaid(keys: string[]) {

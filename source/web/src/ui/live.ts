@@ -4,7 +4,7 @@ import { settings, holdVeil, saveSettings, state, updateScores, addSession, forg
 import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
 import { blindDirty, syncHint, syncVeil } from "./veil";
-import { wkey, unkey } from "../mushaf";
+import { wkey, unkey, touchHold } from "../mushaf";
 import { mushaf, player, setBars } from "./app";
 import { Recorder, saveRec } from "../rec";
 import { hidePlace, examStep, partNow } from "./exam";
@@ -30,6 +30,10 @@ export let lagWarned = false;
 export let advancedFrom = 0; // page we turned away from on our own at its last word
 export let repeatPage = 0; // page being repeated for ورد الحفظ: going back to its top is not a mistake
 export const ignored = new Set<string>();
+/** every mistake of the engine's met in this take (by its id), whatever was done with it */
+export const seenIds = new Set<string>();
+/** the engine's clock at the last word followed */
+export let lastPosMs = 0;
 /** mistakes the engine did not give: words the reciter marked himself, and places الفتح was needed */
 export const extra = new Map<string, Mistake>();
 /** words whose mistake the reciter removed in this take: the engine telling of them again is not shown again */
@@ -52,6 +56,10 @@ export function markOwnMistake(k: string) {
   undoToast("سُجّل خطأ", () => dismissMistake(k), 3500);
 }
 export let lastMoveAt = 0, lastVoiceAt = 0;
+/** when a voice was heard lately (one entry for each level reading that was one), and how far apart the readings come */
+let voiceLog: number[] = [], lvlAt = 0, lvlGap = 20;
+/** how long a voice was heard since `t`, in ms */
+const voicedSince = (t: number) => voiceLog.reduce((n, x) => n + (x > t ? 1 : 0), 0) * lvlGap;
 export const MIC_D = "M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3";
 export function micUI(mode: "idle" | "loading" | "live") {
   const m = $("mic");
@@ -114,7 +122,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -161,7 +169,7 @@ export async function stopLive() {
   if (!l) return;
   live = null;
   S.cueSay = null; syncSeg();
-  clearTimeout(examEndT);
+  clearTimeout(examEndT); clearTimeout(endT);
   const cut = !S.goingOn && S.exam ? S.exam : null; // a recital from memory stopped before its end
   if (!S.goingOn) { S.exam = null; S.meQuiz = false; S.meCue = ""; unVeil(); }
   stopping = true;
@@ -293,7 +301,10 @@ export function onLevel(db: number) {
   // speech = clearly above the room's own steady noise (a fan or AC hum must not count as reciting)
   if (db > -100) {
     noiseFloor = Number.isNaN(noiseFloor) || db < noiseFloor ? db : noiseFloor + (db - noiseFloor) * 0.004;
-    if (db > noiseFloor + 9 && db > -50) lastVoiceAt = Date.now();
+    const now = Date.now();
+    if (lvlAt && now - lvlAt < 200) lvlGap += (now - lvlAt - lvlGap) * 0.05;
+    lvlAt = now;
+    if (db > noiseFloor + 9 && db > -50) { lastVoiceAt = now; voiceLog.push(now); if (voiceLog.length > 600) voiceLog = voiceLog.slice(-300); }
   }
   const v = Math.max(0, Math.min(1, (db + 55) / 45));
   $("lvl").style.transform = `scale(${1 + v * 0.12})`;
@@ -430,7 +441,49 @@ export function goHere() {
   toast("تابِع من حيث أنت", "", 1600);
 }
 export const ST: Record<string, string> = { acquiring: "يبحث عن موضعك…", ambiguous: "يتحقق من الموضع…", lost: "فقد موضعك، تابع التلاوة…" };
+const pageEndOf = (pg: number): Pos => { const id = pageRange(pg)[1]; return { id, w: ayahAt(id).w.length }; };
+/** a word the engine did not report itself, when what was heard shows it was read: followed as if it had been */
+let synth = false, endT = 0;
+function reachEnd(end: Pos, like: PositionEvent) {
+  const a = ayahAt(end.id), o = like.observed[0];
+  if (!o) return;
+  synth = true;
+  try { onPosition({ ...like, state: "locked", withdrawn: undefined, observed: [{ ...o, word: { surah: a.s, ayah: a.a, word: end.w } }] } as PositionEvent); } finally { synth = false; }
+}
+/** The engine now and then does not report a word, and when that is the last word of a page (or of the part being
+ *  repeated) the reciter, done, waits for a page that never turns (the owner: «خلصت الصفحة وما قلب للي بعدها»).
+ *  At a word or two before that end: once a voice went on after the last word reported (long enough for what is
+ *  left) and then fell silent, with nothing more from the engine, the end is taken as reached. A reciter who
+ *  stopped there without a sound is still waited for. */
+function armEnd(cur: Pos, end: Pos, e: PositionEvent, done: () => boolean) {
+  const l0 = live, armed = Date.now(), left = ord(end) - ord(cur);
+  // (when, on this clock, the sound the engine had heard by this word ended: its events come a little late)
+  const heardTo = l0?.audioAt && typeof e.timeMs === "number" ? Math.min(armed, l0.audioAt + e.timeMs + 150) : armed;
+  const tick = () => {
+    if (!live || live !== l0 || !lastPos || ord(lastPos) !== ord(cur) || S.held || done()) return;
+    const now = Date.now();
+    if (now - lastVoiceAt >= 1500 && voicedSince(heardTo) >= 250 * left) return reachEnd(end, e);
+    if (now - armed < 20000) endT = window.setTimeout(tick, 300);
+  };
+  endT = window.setTimeout(tick, 600);
+}
+/** The basmala said between two surahs (or before a take's first one) is not a place in the mushaf, but the engine
+ *  can take it for the one that is written: the first ayah of الفاتحة, or the end of النمل ٣٠. Heard right after a
+ *  surah's last words, or before anything was read while another page is open, it is not gone to and counts for
+ *  nothing (the owner: «البسملة بين السور أحياناً يحسبها خطأ»). A reciter who really went there reads on: the ayah
+ *  after it is followed as any other place is, and the basmala before it is then taken as read. */
+const isBasmala = (w: { surah: number; ayah: number; word: number }) => (w.surah === 1 && w.ayah === 1) || (w.surah === 27 && w.ayah === 30 && w.word >= 5);
+let basmalaAt = 0; // the written basmala last heard as one said between surahs (its ayah), for the reading that goes on from it
+const basmalaFrom = (id: number): Pos => ({ id, w: ayahAt(id).s === 27 ? 5 : 1 });
+/** at the last words of a surah: a basmala may come next, which is no place in the mushaf */
+export const surahEnding = (p: Pos) => { const a = ayahAt(p.id); return a.a === surahAt(a.s).n && a.w.length - p.w <= SKIP_OK; };
+function seamBasmala(id: number): boolean {
+  if (!lastPos) return pageOf(id) !== mushaf.page;
+  if (Math.abs(lastPos.id - id) <= 1 || !ayahOr(lastPos.id + 1)) return false; // reading there itself; or a khatm going on to الفاتحة
+  return surahEnding(lastPos);
+}
 export function onPosition(e: PositionEvent) {
+  if (!synth) clearTimeout(endT);
   $("live-chip").classList.toggle("locked", e.state === "locked");
   // the engine took back words it had shown (the reciter started at another ayah than the declared one)
   if (e.withdrawn?.length) {
@@ -447,6 +500,17 @@ export function onPosition(e: PositionEvent) {
   // الغيث» heard for «هو الذي ينزّل على عبده») is not gone to, and its words are not shown as read.
   const examPart = S.exam && !S.goingOn ? S.exam.parts[S.exam.i] ?? null : null;
   if (examPart && e.state === "locked" && !examPart.keys.includes(wkey(w.surah, w.ayah, w.word))) return;
+  if (!S.held && !examPart && isBasmala(w) && seamBasmala(id)) { basmalaAt = id; return; }
+  // The last word of a page passed over on the way into the next one (the engine reported the next page's first
+  // word in its place, or two words at once): the page's end is reached first, so its reading is counted and the
+  // page turns, in the wird too, where the next page may not be one to read on into.
+  if (e.state === "locked" && lastPos && !S.held && !synth && !examPart) {
+    const lp = pageOf(lastPos.id);
+    if (advancedFrom !== lp && pageOf(id) === lp + 1) {
+      const end = pageEndOf(lp);
+      if (ord(lastPos) < ord(end) && unread(lastPos, { id, w: w.word }) <= SKIP_OK) reachEnd(end, e);
+    }
+  }
   // A take of the memorization wird stays in the wird: reading on into a page that is not one of today's is not
   // followed (the owner: «ما يخليني أتقدم»). To read elsewhere the microphone is stopped, which ends the wird's take.
   if (liveKind === "hifz" && !S.exam && !S.meQuiz && e.state === "locked" && !inWird(pageOf(id))) {
@@ -563,17 +627,20 @@ export function onPosition(e: PositionEvent) {
   if (repeatPage && p !== repeatPage && Date.now() < S.quietUntil) return;
   // after we turn the page at its last word, the engine may still report that word: don't flip back for it
   const justLeft = p === advancedFrom && mushaf.page === advancedFrom + 1;
-  if (settings.follow && p !== mushaf.page && !justLeft) mushaf.go(p);
+  // (a reciter looking at another page is not pulled back while a finger is on it, nor for a moment after)
+  if (settings.follow && p !== mushaf.page && !justLeft && !touchHold.on()) mushaf.go(p);
   const cur = { id, w: w.word };
   let fill: string[] = [wkey(w.surah, w.ayah, w.word)];
   if (!lastPos) {
     // the first place heard: what the engine's evidence covers, or at least this ayah up to here
     const from = origin && ord(origin) <= ord(cur) && ord(cur) - ord(origin) <= 60 && ord(origin) < ord({ id, w: 1 }) ? origin : { id, w: 1 };
-    fill = [...wordsBetween(from, cur)];
+    fill = [...wordsBetween(basmalaAt && id === basmalaAt + 1 ? basmalaFrom(basmalaAt) : from, cur)];
   } else if (arrived) {
     // the word that first showed the new place was read too; what lies between the old place and it was not
     if (ord(arrived) > ord(lastPos)) jumps.push({ from: lastPos, to: arrived });
     if (ord(arrived) <= ord(cur)) fill = [...wordsBetween(arrived, cur)];
+    // (the reading went on from a basmala taken for one said between surahs: it was the ayah itself)
+    if (basmalaAt && arrived.id === basmalaAt + 1) fill = [...wordsBetween(basmalaFrom(basmalaAt), cur)];
   } else if (id > lastPos.id || (id === lastPos.id && w.word >= lastPos.w)) {
     // a place the engine has just found anew: its evidence begins at `origin`, and the words from there were read
     const anew = fresh && origin && ord(origin) > ord(lastPos) && ord(origin) <= ord(cur) ? origin : null;
@@ -596,6 +663,7 @@ export function onPosition(e: PositionEvent) {
       if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
     }
   }
+  basmalaAt = 0;
   mushaf.markSaid(fill);
   if (unsure) unsure.push(...fill);
   // words of a skipped stretch that are read after all (the reciter went back for them) are no longer skipped
@@ -605,7 +673,9 @@ export function onPosition(e: PositionEvent) {
   if (!lastPos || lastPos.id !== cur.id || lastPos.w !== cur.w) lastMoveAt = Date.now();
   // words read in a row from where the reciter started; a wrong first lock is not the place to hold them to
   run = lastPos && (caughtUp || released || nearAnchor(lastPos, cur)) ? run + Math.max(0, ord(cur) - ord(lastPos)) : 0;
+  const was = lastPos;
   lastPos = cur;
+  if (typeof e.timeMs === "number" && !synth) lastPosMs = e.timeMs;
   if (okey) lastOrigin = okey;
   // reached the last word of the page
   // (just after a repetition restarts, the engine can still echo the old last word: that is not a new pass)
@@ -613,6 +683,15 @@ export function onPosition(e: PositionEvent) {
   // The memorization wird runs only in a take started from it («ابدأ» in ورد الحفظ): ordinary reciting on the same
   // page is not turned into its halves, parts or repetitions.
   const seg = liveKind === "hifz" ? wirdSegment(p) : null;
+  if (e.state === "locked" && !synth && !(S.exam && !S.goingOn)) {
+    // (the end that comes next: of the part being learnt, of today's half, or of the page)
+    const d0 = liveKind === "hifz" ? drillOf(p) : null;
+    const dEnd = d0 ? (() => { const k = unkey(itemAt(d0.step.keys, d0.step.keys.length - 1)); return { id: ayahId(k[0], k[1]), w: k[2] }; })() : null;
+    const ends: [Pos, () => boolean][] = dEnd ? [[dEnd, () => !drillOf(p) || drillPassed === `${p}:${d0!.at.s}:${d0!.at.n}`]]
+      : [...(seg && !seg.pageEnd ? [[seg.end, () => segPassed === `${p}`] as [Pos, () => boolean]] : []), [pageEndOf(p), () => advancedFrom === p]];
+    const hit = ends.find(([x, done]) => ord(x) - ord(cur) >= 1 && ord(x) - ord(cur) <= 2 && !done());
+    if (hit) armEnd(cur, hit[0], e, hit[1]);
+  }
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
   const stayInWird = (pg: number) => liveKind === "hifz" && !S.exam && !S.meQuiz && (pg >= TOTAL_PAGES || !inWird(pg + 1));
   const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
@@ -669,7 +748,8 @@ export function onPosition(e: PositionEvent) {
     return;
   }
   // today's first half ends mid-page: count it there
-  if (seg && !seg.pageEnd && !echo && id === seg.end.id && w.word === seg.end.w && segPassed !== `${p}`) {
+  // (reached, or passed by a word or two the engine reported in its place)
+  if (seg && !seg.pageEnd && !echo && ord(cur) >= ord(seg.end) && ord(cur) - ord(seg.end) <= SKIP_OK && (ord(cur) === ord(seg.end) || (!!was && ord(was) < ord(seg.end))) && segPassed !== `${p}`) {
     segPassed = `${p}`;
     const pass = covered(seg.keys) >= 0.6 ? onPagePass(p, seg.half) : null;
     if (pass?.again) { repeatPage = p; restartWith(seg.keys); }
@@ -697,15 +777,28 @@ export function onPosition(e: PositionEvent) {
       // (a take of the wird that is leaving this page for another, or ending here, does not turn to the next one)
       if (S.leaving === p) { /* wirdNext takes it from here */ }
       else if (stayInWird(p)) { repeatPage = p; restart(); }
-      else if (settings.follow && p < TOTAL_PAGES) setTimeout(() => { if (live && mushaf.page === p) mushaf.go(p + 1); }, 900);
+      else if (settings.follow && p < TOTAL_PAGES) turnPage(p);
     } else if (stayInWird(p)) {
       // the next page is not of today's wird: the reading starts this page again instead of going on
       repeatPage = p; restart();
     } else if (settings.follow && p < TOTAL_PAGES) {
       // turn to the next page so its first ayah is in front of you before you need it
-      setTimeout(() => { if (live && mushaf.page === p) mushaf.go(p + 1); }, 900);
+      turnPage(p);
     }
   }
+}
+/** The page turns to the next one once its last word is read: not under the reciter's finger (it waits until the
+ *  page is let go), and it is looked at again after, in case the turn did not take. */
+function turnPage(p: number) {
+  const l0 = live;
+  let tries = 0;
+  const go = () => {
+    if (!live || live !== l0 || advancedFrom !== p || mushaf.page !== p) return;
+    if (touchHold.on()) return void setTimeout(go, 400);
+    mushaf.go(p + 1);
+    if (++tries < 3) setTimeout(go, 1500);
+  };
+  setTimeout(go, 900);
 }
 /** the reciter read on out of today's wird in a take started from it: said on the chip until they are back */
 let outsideWird = false, outRun = 0;

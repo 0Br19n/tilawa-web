@@ -77,9 +77,10 @@ export const CLASS_AR: Record<string, string> = {
   wrong_word: "كلمة خاطئة", omitted_word: "كلمة ناقصة", added_word: "كلمة زائدة", skipped_passage: "تخطّي مقطع",
   manual: "خطأ سجّلته", hinted: "فُتح عليك", moved: "انتقال لموضع آخر",
   // (pronunciation, when the engine reports it)
-  short_vowel: "خطأ في الحركة", missing_shadda: "ترك الشدّة", madd_natural: "تقصير المدّ",
+  short_vowel: "خطأ في الحركة", long_vowel: "خطأ في حرف المدّ", vowel_length: "مدّ الحركة أو قصرها", missing_shadda: "ترك الشدّة", madd_natural: "تقصير المدّ",
   consonant_h_ha: "الهاء والحاء", consonant_ain_hamza: "العين والهمزة", consonant_sad_sin: "الصاد والسين", consonant_dad_dal: "الضاد والدال",
   consonant_ta_ta: "الطاء والتاء", consonant_qaf_kaf: "القاف والكاف", consonant_dhal_zay: "الذال والزاي", consonant_tha_sin: "الثاء والسين",
+  consonant_zha_dhal: "الظاء والذال", consonant_kha_ha: "الخاء والحاء", consonant_shin_sin: "الشين والسين",
   tafkheem: "التفخيم", ghunna: "الغنّة", qalqalah: "القلقلة",
 };
 export const I = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;

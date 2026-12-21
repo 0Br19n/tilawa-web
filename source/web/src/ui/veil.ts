@@ -5,7 +5,7 @@ import { mushaf } from "./app";
 import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf, itemAt } from "../data";
 import { hidePlace } from "./exam";
 import { lastPos, live, extra, mistakeOf, liveCount, lastMoveAt, lastVoiceAt } from "./live";
-import { wkey, unkey } from "../mushaf";
+import { wkey, unkey, touchHold, watchTouch } from "../mushaf";
 
 /**
  * The page hides and shows in one soft dissolve of the whole picture (a view transition: two pictures cross-faded by
@@ -68,7 +68,7 @@ export function blindRender() {
   const box = $("bl-text");
   box.innerHTML = out.join(" ");
   $("bl-empty").hidden = keys.length > 0;
-  box.scrollTop = box.scrollHeight;
+  if (!touchHold.on()) box.scrollTop = box.scrollHeight; // (a finger on the text, or just lifted from scrolling it: it stays where it is)
   $("bl-where").textContent = hidePlace() ? (S.exam?.title ?? "اختبار") : lastPos ? surahName(ayahAt(lastPos.id).s) : live ? "يبحث عن موضعك…" : "تسميع بلا مصحف";
   $("bl-sub").textContent = lastPos ? `الآية ${arNum(ayahAt(lastPos.id).a)}` : "";
 }
@@ -123,6 +123,7 @@ export function giveHint() {
 
 /** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
 export function init() {
+  watchTouch($("blind")); // (the running text too stays still under a finger)
   // (holding a word in the running text: the phone's long-press menu, taken as a long press)
   $("bl-text").addEventListener("contextmenu", (e) => {
     const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");

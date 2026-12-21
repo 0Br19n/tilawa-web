@@ -1,6 +1,6 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -170,9 +170,21 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   wirdNext(p, r.role);
   return { again: false };
 }
+/** the start of the basmala in the engine's letters, as it gives what it heard («بِسۡ…», «…ِسۡمِ…») */
+const BASMALA = /^بiس|iسمi/;
 export function onChecker(e: CheckerEvent) {
   if (!settings.showMistakes || plainTake) return;
   const l = e.location;
+  // Between a surah's last words and the first ones heard of the next, the reciter says the basmala, and the engine
+  // lines it up against the words around it: «بسم الله» against «نصر الله» made a mistake of تفخيم there, and its
+  // madds a «تقصير المدّ» some ayahs back (the owner: «البسملة بين السور أحياناً يحسبها خطأ»). What the engine first
+  // says in that gap is not about the reciter's reading; a mistake it had already raised before the gap is.
+  if ((e.state === "suspected" || e.state === "confirmed") && !seenIds.has(e.id)) {
+    seenIds.add(e.id);
+    if (lastPos && surahEnding(lastPos) && typeof e.timeMs === "number" && e.timeMs - lastPosMs > 1500) { ignored.add(e.id); return; }
+    // (and the basmala itself given as the wrong word or the added one at a surah's opening: «بسم الله» for «حمٓ»)
+    if ((e.errorClass === "wrong_word" || e.errorClass === "added_word") && l.ayah === 1 && l.word <= 3 && l.surah !== 1 && BASMALA.test(e.observed ?? "")) { ignored.add(e.id); return; }
+  }
   // starting a page over (repetitions) looks to the engine like a jump: its reaction there is not the reciter's mistake
   if (e.state === "suspected" || e.state === "confirmed") {
     if (ignored.has(e.id) || Date.now() < S.quietUntil || (repeatPage && pageOf(ayahId(l.surah, l.ayah)) !== repeatPage)) { ignored.add(e.id); return; }

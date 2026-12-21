@@ -52,7 +52,8 @@ ok(p.memorized.join() === "1,2,50,297,298,299", "T4 order: scattered first, then
 ok(H.nearPages(p).join() === "299,298,297", "T4 الجوار is the pages next to the start: " + H.nearPages(p));
 p = H.setupPlan({ ...base, start: 300, perDay: 1, before: 0, extra: [10, 11, 300] }, H.loadPlan());
 ok([...p.memorized].sort((x, y) => x - y).join() === "1,2,10,11,50,297,298,299,300" && p.memorized.slice(-3).join() === "297,298,299", "T4 added later: the oldest; today's page, said to be memorized, is memorized: " + p.memorized);
-ok(H.nearPages(p).join() === "299,298,297", "T4 الجوار unchanged");
+// (7.27: الجوار is the memorized pages just before the new one, by where they are: 300, now memorized, is next to 301)
+ok(H.nearPages(p).join() === "300,299,298", "T4 الجوار is the pages before the new one: " + H.nearPages(p));
 ok(p.day.newPages.join() === "301", "T4 the next page takes the place of today's: " + p.day.newPages);
 // the new pages skip what is memorized
 reset(); p = H.setupPlan({ ...base, start: 1, perDay: 2, extra: [2, 3] });

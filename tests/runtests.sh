@@ -14,12 +14,14 @@ pkill -f coi_server.py; (COI=1 nohup python3 coi_server.py /home/claude/app/web2
 sleep 1
 mkdir -p /tmp/tr /tmp/qpcfonts; rm -f /tmp/tr/*
 (cd unit && npx esbuild entry.ts --bundle --format=esm --platform=node --outfile=bundle.mjs '--define:import.meta.env={}' '--define:__APP_VERSION__="t"' --log-level=error)
-for t in plan quiz gate restore thabit revreps rules review khatmdays fuzz farfill juzrev player; do
-  (cd unit && timeout 900 node $t.test.mjs >/tmp/tr/u_$t.log 2>&1); echo "u_$t exit=$? :: $(tail -1 /tmp/tr/u_$t.log)"
+ufail=""
+for t in plan quiz gate restore thabit revreps rules review khatmdays fuzz farfill juzrev player near727; do
+  (cd unit && timeout 900 node $t.test.mjs >/tmp/tr/u_$t.log 2>&1); rc=$?; echo "u_$t exit=$rc :: $(tail -1 /tmp/tr/u_$t.log)"; [ $rc = 0 ] || ufail="$ufail $t"
 done
 run() { t=$1; timeout 400 node $t.mjs >/tmp/tr/$t.log 2>&1; echo "$t exit=$? :: $(tail -1 /tmp/tr/$t.log | cut -c1-150)"; }
 export -f run
-echo tasmee widget widgetdone quizask pick walk gateui thabitui rev652 rev652b rev652c rev652d feat5 look plainwird notwird mem2 mem3 mem4 memfirst drill talqin small chip recshare cue2 inject overlap scrub wk ab tour hz702 plan703 feat704 ix705 v707 dock710 corrupt vmode712 lahn713 fix716 rows718 requiz720 v722 examskip722 v723 land723 v724 scroll724 log724 ayah726 look726 keep726 | tr ' ' '\n' | xargs -P ${P:-4} -I{} bash -c 'run {}'
+echo tasmee widget widgetdone quizask pick walk gateui thabitui rev652 rev652b rev652c rev652d feat5 look plainwird notwird mem2 mem3 mem4 memfirst drill talqin small chip recshare cue2 inject overlap scrub wk ab tour hz702 plan703 feat704 ix705 v707 dock710 corrupt vmode712 lahn713 fix716 rows718 requiz720 v722 examskip722 v723 land723 v724 scroll724 log724 ayah726 look726 keep726 seam727 pageend727 touch727 | tr ' ' '\n' | xargs -P ${P:-4} -I{} bash -c 'run {}'
 echo "--- serial re-run of failures"
 for f in /tmp/tr/*.log; do t=$(basename $f .log); case $t in u_*) continue;; esac
   if ! tail -1 $f | grep -qE "all passed|no page errors|no errors|ALL OK|^plan:|^memorized:|^bump|^quiz cue|من تطبيق|^note:" || grep -q "FAIL" $f; then run $t; fi; done
+echo "--- unit failures:${ufail:- none}"

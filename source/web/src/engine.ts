@@ -56,7 +56,9 @@ spawn();
  *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
 // («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».)
 const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
-  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin"] as const satisfies readonly PronunciationErrorClass[];
+  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin",
+  // (from the engine's 2.5: a long vowel said as another, and three more pairs of letters)
+  "long_vowel", "consonant_zha_dhal", "consonant_kha_ha", "consonant_shin_sin"] as const satisfies readonly PronunciationErrorClass[];
 export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
@@ -80,10 +82,16 @@ export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullSt
 const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
 
 let loadSeq = 0;
+/** The engine's second look at each finished word (its "word verifier", a 2.3 MB model that came with 2.5) is left
+ *  off: on correct recitation by the masters (المعيقلي، الحصري، العفاسي) it raised 4 to 7 false mistakes a page
+ *  (الغنّة، التفخيم، ترك الشدّة، a letter taken for another), where the engine without it raised none or one. It is
+ *  not shipped in the Android app either. (`localStorage["tasmee.verifier"] = "1"` turns it on to try it again.) */
+const VERIFIER = false;
+const useVerifier = () => { try { const v = localStorage.getItem("tasmee.verifier"); if (v) return v === "1"; } catch {} return VERIFIER; };
 function loadTier(tier: string, threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp() });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: useVerifier() });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
@@ -118,6 +126,8 @@ export type Passage = { surah: number; fromAyah: number; toAyah: number };
 export class Live {
   mic: Microphone | null = null;
   started = Date.now();
+  /** when (on the phone's clock) the engine's own clock began: the first sound given to it */
+  audioAt = 0;
   /** while the reciter's audio plays (تلقين): the engine hears silence, not the loudspeaker */
   muted = false;
   /** the take's recording, when recordings are kept */
@@ -147,6 +157,7 @@ export class Live {
       const bridge = {
         state: "active",
         pushAudio(pcm: Float32Array, rate?: number) {
+          if (!self.audioAt) self.audioAt = Date.now() - (pcm.length / (rate ?? 16000)) * 1000;
           self.rec?.push(pcm, rate);
           const copy = pcm.slice();
           if (self.muted) copy.fill(0);
