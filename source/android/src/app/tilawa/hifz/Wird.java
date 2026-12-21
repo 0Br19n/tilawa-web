@@ -272,8 +272,9 @@ public class Wird extends AppWidgetProvider {
         return "wi_new";
     }
     static String sheetOf(String go) {
-        if (go.endsWith("thabit")) return "thabit";
-        if (go.endsWith("khatm")) return "khatm";
+        // (7.31: several of a kind, "go:thabit.2": the sheet opened is that one's)
+        String g = go.startsWith("go:") ? go.substring(3) : go;
+        if (g.startsWith("thabit") || g.startsWith("khatm")) return g;
         if (go.equals("all")) return "all";
         return "hifz";
     }

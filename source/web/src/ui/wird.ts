@@ -7,10 +7,8 @@ import { mushaf } from "./app";
 import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage, surahAt, itemAt } from "../data";
 import { startLive, pagePassage, live, syncSeg, wirdSegment } from "./live";
 import { drillOf, drillCue } from "./learn";
-import { syncReminder, pageLabel, pageFirstWords, widgetRows, wordsAfter, confirmDone } from "./widget";
+import { syncReminder, pageLabel, pageFirstWords, allRows, wordsAfter, confirmDone } from "./widget";
 import { memRanges, plural, wireGo } from "./shared";
-import { ensureThabit, loadThabit } from "../thabit";
-import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
 import { logW, WLOG, WDAYS } from "../wlog";
 import { lockWird, syncLock, partOf } from "./lock";
@@ -111,7 +109,7 @@ export function hifzSheet() {
         if (ts.all.length) { const nx = ts.left.find((p) => needTest(plan, p)); row(r, `تسميع ${nm}`, !ts.left.length ? "اجتزته ✓" : `${ts.all.length > 1 ? `بقي ${pagesN(ts.left.length)} · ` : ""}صفحة صفحة، غيباً · أقصى الأخطاء ${arNum(testMax(plan, r))} للصفحة${nx ? again([nx]) : " · بعد قراءتها"}`, nx ? `<button class="btn" data-tasmee="${nx}">${ICON.mic} ابدأ</button>` : ""); }
         if (hasQuiz(plan, r)) row(r, `اختبار ${nm}`, quizOk(plan, r) ? "اجتزته ✓ · الإعادة للتجربة ونتيجتك محفوظة" : `${plural(quizSize(plan, r).n, "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال ${qlenName(quizSize(plan, r).len)} · أقصى الأخطاء ${arNum(testMax(plan, r, true))}${ready ? again(r === "near" ? near : d.farPages) : ` · بعد إتمام قراءة ${nm}`}`, quizOk(plan, r) ? `<button class="btn" data-quiz="${r}" data-again="1">${ICON.target} أعد</button>` : ready ? `<button class="btn" data-quiz="${r}">${ICON.target} ابدأ</button>` : "");
       }
-      const wr = widgetRows(plan, ensureThabit(loadThabit(), plan.memorized), khatmToday(loadKhatm()));
+      const wr = allRows(plan);
       const newCards = d.newPages.length ? d.newPages.map((p) => {
       const n = d.reps[p] ?? 0;
       const sp = d.half ? pageSplit(p) : null;

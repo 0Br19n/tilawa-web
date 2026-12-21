@@ -280,7 +280,7 @@ export function forgetAllMistakes() {
 }
 
 // ---------- backup ----------
-const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "wscore", "reminders", "similar", "wlog", "wdays", "streak0"];
+const BACKUP_KEYS = ["settings", "page", "bookmarks", "sessions", "covered", "recent", "hifz", "khatm", "thabit", "khatms", "thabits", "wscore", "reminders", "similar", "wlog", "wdays", "streak0"];
 export function backupJson(): string {
   const data: Record<string, unknown> = {};
   // (a value that cannot be read is left out: the rest of the backup is still worth having)
@@ -300,7 +300,7 @@ export function restoreJson(text: string): boolean {
   const o = JSON.parse(text);
   if (!isObj(o) || o.app !== "tasmee" || !isObj(o.data)) return false;
   const d = o.data;
-  const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "thabit", "wscore", "similar"];
+  const arr = ["bookmarks", "sessions", "covered", "recent", "reminders"], obj = ["settings", "hifz", "khatm", "thabit", "khatms", "thabits", "wscore", "similar"];
   if (arr.some((k) => k in d && !Array.isArray(d[k])) || obj.some((k) => k in d && d[k] !== null && !isObj(d[k]))) return false;
   // all of it or none of it: what was there is put back if any part cannot be written
   const old = BACKUP_KEYS.map((k) => localStorage.getItem("tasmee." + k));

@@ -5,7 +5,7 @@ import { state } from "../store";
 import { pageOf, ayahId, juzFirstPage, TOTAL_PAGES, arNum } from "../data";
 import { openSheet, ICON, $, ask, toast } from "./common";
 import { memRanges, wireGo } from "./shared";
-import { thabitSync, loadThabit } from "../thabit";
+import { thabitSync, loadThabit, thabitIds } from "../thabit";
 import { syncSeg } from "./live";
 import { syncReminder } from "./widget";
 import { memPicker } from "./wird";
@@ -74,7 +74,7 @@ export function mapView(back: () => void = hifzHub) {
     const pl = ensureDay(loadPlan());
     const n = setMemorized(pl, rm, false) + setMemorized(pl, add, true);
     savePlan(pl);
-    thabitSync(loadThabit(), pl.memorized);
+    for (const id of thabitIds()) thabitSync(loadThabit(id), pl.memorized);
     mem.clear(); pl.memorized.forEach((x) => mem.add(x));
     today.clear(); (pl.day?.newPages ?? []).forEach((x) => today.add(x));
     syncSeg(); syncReminder();

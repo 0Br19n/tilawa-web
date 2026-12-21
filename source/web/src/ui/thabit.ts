@@ -1,11 +1,11 @@
 // ورد التثبيت: its sheet, its setup, and starting its readings and quizzes.
-import { lockWird, lockDone, syncLock } from "./lock";
+import { lockWird, lockDone, syncLock, unlockIf } from "./lock";
 import { mapView } from "./lazy";
-import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, type Thabit } from "../thabit";
+import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, thabitIds, thabitNow, thabitName, dropThabit, type Thabit } from "../thabit";
 import { arNum, TOTAL_PAGES } from "../data";
 import { pagesN, loadPlan, todayKey, ensureDay } from "../hifz";
-import { syncReminder, pageLabel, pageFirstWords, confirmDone, shell } from "./widget";
-import { toast, S, $, closeSheet, ask, openSheet, ICON } from "./common";
+import { useWird, syncReminder, pageLabel, pageFirstWords, confirmDone, shell } from "./widget";
+import { toast, S, $, closeSheet, ask, openSheet, ICON, esc } from "./common";
 import { settings } from "../store";
 import { live, liveKind, stopLive, stopping, startLive, pagePassage, starting } from "./live";
 import { mushaf } from "./app";
@@ -13,7 +13,7 @@ import { examRun, partOf, quizParts, quizMe } from "./exam";
 import { sheetAt, startWird, hifzSheet } from "./wird";
 import { timesN, plural, wireGo } from "./shared";
 import { hifzHub } from "./hub";
-import { khatmToday, loadKhatm } from "../khatm";
+import { khatmToday, loadKhatm, khatmName } from "../khatm";
 import { khatmGo, khatmSheet } from "./khatm";
 
 /** where today's ورد التثبيت stands, in words: pages read, and what is still owed from memory */
@@ -25,8 +25,11 @@ export function thabitLine(t: Thabit): string {
 }
 /** a page read to its end, for ورد التثبيت. `say`: the toast is this one's (the memorization wird said nothing) */
 export function thabitCount(p: number, say: boolean): { again: boolean } | null {
-  const t = ensureThabit(loadThabit(), loadPlan().memorized);
-  const r = thabitPass(t, p);
+  // (7.31, several of them: a take started from one counts for that one; ordinary reciting counts for the first of
+  // them that has this page today)
+  const mem = loadPlan().memorized;
+  let t = ensureThabit(loadThabit(), mem), r = thabitPass(t, p);
+  if (!r && liveKind !== "thabit") for (const id of thabitIds()) { if (id === thabitNow()) continue; t = ensureThabit(loadThabit(id), mem); r = thabitPass(t, p); if (r) break; }
   if (!r) return null;
   syncReminder();
   if (r.done) {
@@ -91,8 +94,9 @@ export function thabitSheet() {
   const d = t.day, pr = thabitProgress(t);
   const pct = pr.total ? Math.round((pr.done / pr.total) * 100) : 0;
   const pool = thabitPool(t, loadPlan().memorized);
-  const at = sheetAt("ورد التثبيت");
-  const body = openSheet("ورد التثبيت", `
+  const title = thabitName(t);
+  const at = sheetAt(title);
+  const body = openSheet(title, `
     <div class="ring-row"><svg viewBox="0 0 54 54"><circle class="rb" cx="27" cy="27" r="22"/><circle class="rf" cx="27" cy="27" r="22" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
       <span><b>${pr.total && pr.done >= pr.total ? "أتممت ورد اليوم ✓" : `ورد اليوم: ${thabitLine(t)}`}</b><small>${t.src === "range" ? `من صفحة ${arNum(t.from)} إلى ${arNum(t.to)}` : `محفوظك: ${pagesN(pool.length)}`} · ${pagesN(t.perDay)} يومياً · ${timesN(t.reps)} لكل صفحة</small></span></div>
     ${d.pages.length ? `<button class="btn primary wide" id="th-go" style="width:100%">${ICON.mic} ابدأ ورد التثبيت</button>
@@ -115,7 +119,7 @@ export function thabitSheet() {
   body.scrollTop = at;
   wireGo(body);
   document.getElementById("th-go")?.addEventListener("click", startThabit);
-  document.getElementById("th-alldone")?.addEventListener("click", () => confirmDone("thabit", "ورد التثبيت", thabitSheet));
+  document.getElementById("th-alldone")?.addEventListener("click", () => confirmDone(t.id ? `thabit.${t.id}` : "thabit", title, thabitSheet));
   document.getElementById("th-quiz")?.addEventListener("click", () => thabitQuiz());
   document.getElementById("th-requiz")?.addEventListener("click", () => thabitQuiz(true));
   document.getElementById("th-tasmee")?.addEventListener("click", () => { const p = thabitOwes(t)[0]; if (p !== undefined) thabitTasmee(p); });
@@ -144,6 +148,7 @@ export function thabitSetup(edit = false) {
       <div class="set"><span>أقصى عدد للأخطاء<small id="th-max-note"></small></span><div class="stepper"><button data-st="max:-1" aria-label="أنقص">−</button><output id="th-max"></output><button data-st="max:1" aria-label="زد">+</button></div></div>
     </details>
     <p class="note calc" id="th-sum"></p>
+    <div class="set"><span>اسم الورد<small>اختياري، يميّزه إن كان لك أكثر من ورد تثبيت</small></span><input class="sel nm-in" id="th-name" type="text" maxlength="30" value="${esc(edit ? cur.name ?? "" : "")}" placeholder="ورد التثبيت" aria-label="اسم الورد"></div>
     <div class="btns"><button class="btn primary wide" id="th-save">${edit ? "حفظ التعديل" : "ابدأ ورد التثبيت"}</button>
     ${edit ? `<button class="btn wide" id="th-del" style="color:var(--carmine)">إيقاف الورد</button>` : ""}</div>`, { tall: true, back: edit ? thabitSheet : hifzHub });
   const LIMT: Record<string, [number, number]> = { perDay: [1, 60], reps: [1, 50], max: [-1, 20] };
@@ -180,6 +185,8 @@ export function thabitSetup(edit = false) {
     const t = loadThabit();
     const changed = !t.enabled || t.src !== o.src || t.from !== o.from || t.to !== o.to || t.perDay !== o.perDay;
     Object.assign(t, o, { enabled: true });
+    const nm = (document.getElementById("th-name") as HTMLInputElement | null)?.value.trim().slice(0, 30);
+    if (nm) t.name = nm; else delete t.name;
     if (!edit) { t.at = o.src === "range" ? o.from - 1 : 0; t.rounds = 0; }
     // a new choice of pages builds today's set again, unless some of it was already read
     if (changed && t.day && !Object.values(t.day.reps).some((n) => n > 0)) { const first = t.day.pages[0]; t.day = null; if (edit && first) t.at = first - 1; }
@@ -191,7 +198,9 @@ export function thabitSetup(edit = false) {
   const del = document.getElementById("th-del");
   if (del) del.onclick = async () => {
     if (!(await ask("إيقاف ورد التثبيت", "يتوقف ورد التثبيت وتُحذف إعداداته. محفوظك يبقى كما هو.", "أوقف الورد", { danger: true }))) return;
-    saveThabit({ ...loadThabit(), enabled: false }); syncReminder(); hifzHub();
+    // (one of the added ones goes for good; the first is only stopped)
+    const was = loadThabit(); if (was.id) dropThabit(was.id); else { delete was.name; saveThabit({ ...was, enabled: false }); }
+    unlockIf("thabit"); syncReminder(); hifzHub();
   };
   draw();
 }
@@ -207,9 +216,10 @@ export function init() {
       const [g = "", day] = o.slice(5).split("@");
       // (pressed on a widget still showing another day: nothing is counted, the wirds are shown instead)
       if (day && day !== todayKey()) { hifzHub(); return toast("بدأ يوم جديد: هذا ورد اليوم، لم يُحسب شيء", "", 4000); }
-      const nm: Record<string, string> = { new: "الجديد", near: "الجوار", far: "المراجعة", thabit: "ورد التثبيت", khatm: "ورد الختمة" };
+      const nm: Record<string, string> = { new: "الجديد", near: "الجوار", far: "المراجعة" };
+      const kd = useWird(g);
       hifzHub();
-      return void confirmDone(g, nm[g] ?? "الورد", undefined, true);
+      return void confirmDone(g, nm[g] ?? (kd === "thabit" ? thabitName(loadThabit()) : kd === "khatm" ? khatmName(loadKhatm()) : "الورد"), undefined, true);
     }
     // a row of the home-screen widget: that part of the wird starts at once (its reading, or what is recited from memory)
     if (o.startsWith("go:")) {
@@ -217,10 +227,12 @@ export function init() {
       S.askClose?.(false); closeSheet();
       const g = o.slice(3);
       if (g === "new" || g === "near" || g === "far") { const pl = ensureDay(loadPlan()); return pl.enabled && pl.day ? startWird(g) : hifzSheet(); }
-      if (g === "thabit") return startThabit();
-      if (g === "khatm") { const kk = khatmToday(loadKhatm()); return kk.enabled ? khatmGo(kk) : khatmSheet(); }
+      const kd = useWird(g);
+      if (kd === "thabit") return startThabit();
+      if (kd === "khatm") { const kk = khatmToday(loadKhatm()); return kk.enabled ? khatmGo(kk) : khatmSheet(); }
       return hifzSheet();
     }
-    if (o === "quiz") quizMe(); else if (o === "hifz") hifzSheet(); else if (o === "khatm") khatmSheet(); else if (o === "thabit") thabitSheet(); else if (o === "all") hifzHub();
+    const ko = useWird(o);
+    if (o === "quiz") quizMe(); else if (o === "hifz") hifzSheet(); else if (ko === "khatm") khatmSheet(); else if (ko === "thabit") thabitSheet(); else if (o === "all") hifzHub();
   };
 }

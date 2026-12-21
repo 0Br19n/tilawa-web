@@ -4,8 +4,8 @@ import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, 
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
 import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
 import { syncSeg, live, starting } from "./live";
-import { khatmToday, loadKhatm, khatmDay, khatmGoal, khatmPass } from "../khatm";
-import { ensureThabit, loadThabit, thabitProgress, thabitOwes, thabitQuizOwed, saveThabit, thabitTested, thabitQuizPassed, type Thabit } from "../thabit";
+import { khatmToday, loadKhatm, khatmDay, khatmGoal, khatmPass, khatmIds, khatmName, khatmNow, useKhatm, type Khatm } from "../khatm";
+import { ensureThabit, loadThabit, thabitProgress, thabitOwes, thabitQuizOwed, saveThabit, thabitTested, thabitQuizPassed, thabitIds, thabitName, thabitNow, useThabit, type Thabit } from "../thabit";
 import { memRanges, timesN } from "./shared";
 import { settings } from "../store";
 import { hifzHub } from "./hub";
@@ -52,37 +52,54 @@ export const saveRems = (r: Rem[]) => localStorage.setItem("tasmee.reminders", J
  * each wird today, what it will be on the days after (if the app is not opened before then), and whether today's
  * is already finished (then the reminders for it stay silent).
  */
+/** "thabit.2" → the second ورد تثبيت becomes the one the sheets and a take work on ("thabit": the first); the kind */
+export function useWird(g: string): string {
+  const [k = "", id = ""] = g.split(".");
+  if (k === "thabit") useThabit(id); else if (k === "khatm") useKhatm(id);
+  return k;
+}
+/** runs `f` and puts back which wird of each kind was being worked on */
+function keepWirds<T>(f: () => T): T { const a = thabitNow(), b = khatmNow(); try { return f(); } finally { useThabit(a); useKhatm(b); } }
+const wkeyOf = (kind: string, id?: string) => (id ? `${kind}.${id}` : kind);
 export function syncReminder(ask = false) {
   const sh = shell();
   if (!sh?.setReminders) return;
   if (drainWidgetDone()) syncSeg();
-  const plan = ensureDay(loadPlan()), k = khatmToday(loadKhatm());
-  // (d, t: how far today's wird is, for the home-screen widget's bar)
+  const plan = ensureDay(loadPlan());
+  const ks = khatmIds().map((id) => khatmToday(loadKhatm(id))).filter((k) => k.enabled);
+  const ths = thabitIds().map((id) => ensureThabit(loadThabit(id), plan.memorized)).filter((t) => t.enabled);
+  // (d, t: how far today's wird is, for the home-screen widget's bar. Several wirds of a kind: their line is the first
+  // one's that is not done, their measures are added, and the kind is done when each of them is)
   const info: Record<string, { today: string; next: string; done: boolean; d?: number; t?: number }> = {};
   if (plan.enabled && plan.day) {
     const pr = dayProgress(plan);
     info.hifz = { today: summaryLine(plan), next: nextDaySummary(plan), done: pr.total > 0 && pr.done >= pr.total, d: pr.done, t: pr.total };
   }
-  if (k.enabled) {
-    const d = khatmDay(k);
-    info.khatm = { today: `الختمة: ${pagesN(Math.max(0, d.goal - d.read))} من صفحة ${arNum(k.pos)}`, next: `الختمة: ${pagesN(Math.min(khatmGoal(k, k.pos), TOTAL_PAGES - k.pos + 1))} من صفحة ${arNum(k.pos)}`, done: d.met, d: Math.min(d.read, d.goal), t: d.goal };
+  const add = (kind: string, x: { today: string; next: string; done: boolean; d: number; t: number }) => {
+    const o = info[kind];
+    if (!o) { info[kind] = x; return; }
+    info[kind] = { today: o.done && !x.done ? x.today : o.today, next: o.next, done: o.done && x.done, d: (o.d ?? 0) + x.d, t: (o.t ?? 0) + x.t };
+  };
+  for (const k of ks) {
+    const d = khatmDay(k), nm = k.name ?? "الختمة";
+    add("khatm", { today: `${nm}: ${pagesN(Math.max(0, d.goal - d.read))} من صفحة ${arNum(k.pos)}`, next: `${nm}: ${pagesN(Math.min(khatmGoal(k, k.pos), TOTAL_PAGES - k.pos + 1))} من صفحة ${arNum(k.pos)}`, done: d.met, d: Math.min(d.read, d.goal), t: d.goal });
   }
-  const th = ensureThabit(loadThabit(), plan.memorized);
-  if (th.enabled && th.day) {
-    const pr = thabitProgress(th);
+  for (const th of ths) {
+    if (!th.day) continue;
+    const pr = thabitProgress(th), nm = th.name ?? "التثبيت";
     const left = th.day.pages.filter((x) => (th.day!.reps[x] ?? 0) < th.reps);
-    info.thabit = { today: `التثبيت: ${left.length ? `صفحة ${left.map(arNum).join(" و")}` : thabitOwes(th).length ? "بقي التسميع غيباً" : thabitQuizOwed(th) ? "بقي الاختبار" : "تمّ"}`, next: `التثبيت: ${pagesN(th.perDay)} ${timesN(th.reps)}`, done: pr.total > 0 && pr.done >= pr.total, d: pr.done, t: pr.total };
+    add("thabit", { today: `${nm}: ${left.length ? `صفحة ${left.map(arNum).join(" و")}` : thabitOwes(th).length ? "بقي التسميع غيباً" : thabitQuizOwed(th) ? "بقي الاختبار" : "تمّ"}`, next: `${nm}: ${pagesN(th.perDay)} ${timesN(th.reps)}`, done: pr.total > 0 && pr.done >= pr.total, d: pr.done, t: pr.total });
   }
   // the home-screen widget: each part of each wird as a row to start it from, today's and (for a new day before the
   // app is opened) tomorrow's
   const tomorrow = todayKey(Date.now() + 86400000);
   let rows: WRow[] = [], next: WRow[] = [];
-  try { rows = widgetRows(plan, th, k); } catch {}
+  try { rows = widgetRows(plan, ths, ks); } catch {}
   if (sh.takeDone && appLeaving) widgetAfter(rows);
   try {
     const p2 = plan.enabled ? ensureDay(JSON.parse(JSON.stringify(plan)), tomorrow, false) : plan;
-    const t2 = th.enabled ? ensureThabit(JSON.parse(JSON.stringify(th)), p2.memorized, tomorrow, false) : th;
-    const k2 = JSON.parse(JSON.stringify(k)); if (k2.enabled) { k2.dayKey = tomorrow; k2.dayStart = k2.pos; }
+    const t2 = ths.map((th) => ensureThabit(JSON.parse(JSON.stringify(th)) as Thabit, p2.memorized, tomorrow, false));
+    const k2 = ks.map((k) => { const c = JSON.parse(JSON.stringify(k)) as Khatm; c.dayKey = tomorrow; c.dayStart = c.pos; return c; });
     next = widgetRows(p2, t2, k2);
   } catch {}
   try { const wl = settings.widget, style = { dark: wl.theme === "app" ? document.documentElement.dataset.theme !== "light" : wl.theme === "dark", accent: wl.accent, alpha: wl.alpha, round: wl.round, btn: wl.btn, done: wl.done };
@@ -91,8 +108,9 @@ export function syncReminder(ask = false) {
 /** «أتممت»: asked first, since one tap finishes the whole part */
 /** is the reading of this part still owed today (apart from its تسميع and its quiz)? */
 export function readOwed(g: string): boolean {
-  if (g === "khatm") { const k = khatmToday(loadKhatm()); return k.enabled && !khatmDay(k).met; }
-  if (g === "thabit") { const t = ensureThabit(loadThabit(), loadPlan().memorized); return !!t.enabled && !!t.day && t.day.pages.some((p) => (t.day!.reps[p] ?? 0) < t.reps); }
+  const kd = useWird(g);
+  if (kd === "khatm") { const k = khatmToday(loadKhatm()); return k.enabled && !khatmDay(k).met; }
+  if (kd === "thabit") { const t = ensureThabit(loadThabit(), loadPlan().memorized); return !!t.enabled && !!t.day && t.day.pages.some((p) => (t.day!.reps[p] ?? 0) < t.reps); }
   const pl = ensureDay(loadPlan()), d = pl.enabled ? pl.day : null;
   if (!d) return false;
   if (g === "new") { const t = target(pl); return d.newPages.some((p) => (d.reps[p] ?? 0) < t); }
@@ -101,12 +119,12 @@ export function readOwed(g: string): boolean {
 /** `readOnly` (the widget's «أتممت»): the reading alone, what is recited from memory and the quiz stay owed */
 export async function confirmDone(g: string, name: string, back?: () => void, readOnly = false) {
   if (live || starting) return toast("أوقف التلاوة أولاً");
-  if (readOnly && g !== "khatm") {
+  if (readOnly && !g.startsWith("khatm")) {
     if (!readOwed(g)) return toast(`قراءة ${name} منتهية، وبقي تسميعه أو اختباره`, "", 4000);
     if (!(await ask(`أتممت قراءة ${name}؟`, `تُحسب قراءة <strong>${name}</strong> منتهية اليوم بضغطة واحدة، بلا مايك. وإن كان له تسميع أو اختبار فيبقى عليك.`, "نعم، قرأته", { no: "لا" }))) return;
     return partDone(g, back, true);
   }
-  if (!(await ask(`أتممت ${name}؟`, `يُحسب <strong>${name}</strong> منتهياً اليوم كله بضغطة واحدة، بلا قراءة بالمايك${g === "khatm" ? "، وتنتقل الختمة إلى ما بعد ورد اليوم" : " ولا تسميع ولا اختبار"}.`, "نعم، أتممته", { no: "لا" }))) return;
+  if (!(await ask(`أتممت ${name}؟`, `يُحسب <strong>${name}</strong> منتهياً اليوم كله بضغطة واحدة، بلا قراءة بالمايك${g.startsWith("khatm") ? "، وتنتقل الختمة إلى ما بعد ورد اليوم" : " ولا تسميع ولا اختبار"}.`, "نعم، أتممته", { no: "لا" }))) return;
   partDone(g, back);
 }
 /** a part of today's wird counted as done in the records: its readings, and unless `readOnly` its تسميع and its quiz.
@@ -133,35 +151,35 @@ export function countPart(g: string, readOnly: boolean): string | null {
       releaseHeld(pl); savePlan(pl);
       name = g === "near" ? "الجوار" : "المراجعة";
     }
-  } else if (g === "thabit") {
+  } else if (useWird(g) === "thabit") {
     const t = ensureThabit(loadThabit(), loadPlan().memorized);
     if (!t.enabled || !t.day) return null;
     for (const p of t.day.pages) t.day.reps[p] = Math.max(t.day.reps[p] ?? 0, t.reps);
     saveThabit(t);
     if (!readOnly) { if (t.test) for (const p of t.day.pages) thabitTested(t, p); if (t.quiz) thabitQuizPassed(t); }
-    name = "التثبيت";
-  } else if (g === "khatm") {
+    name = t.name ?? "التثبيت";
+  } else if (useWird(g) === "khatm") {
     const k = khatmToday(loadKhatm());
     if (!k.enabled) return null;
     for (let i = 0; i < 700 && !khatmDay(k).met; i++) if (khatmPass(k, k.pos) === "khatm") break;
-    name = "ورد الختمة";
+    name = khatmName(k);
   } else return null;
   return name;
 }
 /** «أتممت» by hand, with «تراجع» */
 export function partDone(g: string, back: () => void = hifzHub, readOnly = false) {
   if (live || starting) return toast("أوقف التلاوة أولاً");
-  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", WLOG, WDAYS], before = keys.map((k) => localStorage.getItem(k));
+  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", "tasmee.thabits", "tasmee.khatms", WLOG, WDAYS], before = keys.map((k) => localStorage.getItem(k));
   const name = quietly(() => countPart(g, readOnly));
   if (name != null) { logW(readOnly ? `قراءة ${name}: حُسبت بزر «أتممت»` : `${name}: حُسب منتهياً بزر «أتممت»`, { ok: true, by: "hand" }); if (g === "new" || g === "near" || g === "far") savePlan(loadPlan()); }
-  if (name == null) return g === "thabit" ? thabitSheet() : g === "khatm" ? khatmSheet() : g === "new" || g === "near" || g === "far" ? hifzSheet() : hifzHub();
+  if (name == null) return g.startsWith("thabit") ? thabitSheet() : g.startsWith("khatm") ? khatmSheet() : g === "new" || g === "near" || g === "far" ? hifzSheet() : hifzHub();
   syncSeg(); syncReminder();
   back();
   undoToast(readOnly ? `حُسبت قراءة ${name} ✓` : `حُسب ${name} منتهياً اليوم ✓`, () => { keys.forEach((k, i) => (before[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[i]!))); syncSeg(); syncReminder(); if (!$("sheet").hidden) back(); }, 8000);
 }
 /** a row of the widget: what it is, where it stands, what a tap starts ("go:new"…) */
 export type WRow = { t: string; s: string; n: string; a: string; done: boolean; go: string; x: boolean; k: string; r?: Partial<WRow>; dd?: number };
-export function widgetRows(plan: ReturnType<typeof loadPlan>, th: Thabit, k: ReturnType<typeof loadKhatm>): WRow[] {
+export function widgetRows(plan: ReturnType<typeof loadPlan>, ths: Thabit[], ks: Khatm[]): WRow[] {
   const rows: WRow[] = [];
   const d = plan.enabled ? plan.day : null;
   if (d) {
@@ -181,22 +199,25 @@ export function widgetRows(plan: ReturnType<typeof loadPlan>, th: Thabit, k: Ret
         n: read ? "" : `${arNum(doneP)}/${arNum(pgs.length)}`, a: !read ? (begun ? "أكمل" : "اقرأ") : left ? "سمّع" : quiz ? "اختبار" : "", done: read && !left && !quiz, go: `go:${r}`, x: !read, k: "hifz" });
     }
   }
-  if (th.enabled && th.day?.pages.length) {
+  for (const th of ths) {
+    if (!th.enabled || !th.day?.pages.length) continue;
     const pr = thabitProgress(th), owes = thabitOwes(th).length > 0, quiz = thabitQuizOwed(th);
     const read = th.day.pages.every((p) => (th.day!.reps[p] ?? 0) >= th.reps);
-    rows.push({ t: "التثبيت", s: `${th.day.pages.length > 1 ? "الصفحات" : "صفحة"} ${th.day.pages.map(arNum).join(" و")}`, n: read ? "" : `${arNum(pr.pagesDone)}/${arNum(th.day.pages.length)}`,
-      a: !read ? (pr.done ? "أكمل" : "اقرأ") : owes ? "سمّع" : quiz ? "اختبار" : "", done: read && !owes && !quiz, go: "go:thabit", x: !read, k: "thabit" });
+    rows.push({ t: th.name ?? (ths.length > 1 ? `التثبيت ${arNum(ths.indexOf(th) + 1)}` : "التثبيت"), s: `${th.day.pages.length > 1 ? "الصفحات" : "صفحة"} ${th.day.pages.map(arNum).join(" و")}`, n: read ? "" : `${arNum(pr.pagesDone)}/${arNum(th.day.pages.length)}`,
+      a: !read ? (pr.done ? "أكمل" : "اقرأ") : owes ? "سمّع" : quiz ? "اختبار" : "", done: read && !owes && !quiz, go: `go:${wkeyOf("thabit", th.id)}`, x: !read, k: "thabit" });
   }
-  if (k.enabled) {
+  for (const k of ks) {
+    if (!k.enabled) continue;
     const kd = khatmDay(k);
-    rows.push({ t: "الختمة", s: `من صفحة ${arNum(k.pos)} · ${pageNames(k.pos)}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: "go:khatm", x: !kd.met, k: "khatm" });
+    rows.push({ t: k.name ?? (ks.length > 1 ? `الختمة ${arNum(ks.indexOf(k) + 1)}` : "الختمة"), s: `من صفحة ${arNum(k.pos)} · ${pageNames(k.pos)}`, n: kd.met ? "" : `${arNum(Math.min(kd.read, kd.goal))}/${arNum(kd.goal)}`, a: kd.met ? "" : kd.read ? "أكمل" : "اقرأ", done: kd.met, go: `go:${wkeyOf("khatm", k.id)}`, x: !kd.met, k: "khatm" });
   }
   return rows;
 }
 /** how far a wird is today, in the units of the widget's bar */
 export function kindDone(k: string): number {
-  if (k === "khatm") { const kh = khatmToday(loadKhatm()), d = khatmDay(kh); return Math.min(d.read, d.goal); }
-  if (k === "thabit") return thabitProgress(ensureThabit(loadThabit(), loadPlan().memorized)).done;
+  // (all the wirds of the kind together, as the widget's bar adds them)
+  if (k === "khatm") return khatmIds().reduce((n, id) => { const kh = khatmToday(loadKhatm(id)); if (!kh.enabled) return n; const d = khatmDay(kh); return n + Math.min(d.read, d.goal); }, 0);
+  if (k === "thabit") return thabitIds().reduce((n, id) => { const t = ensureThabit(loadThabit(id), loadPlan().memorized); return t.enabled ? n + thabitProgress(t).done : n; }, 0);
   return dayProgress(ensureDay(loadPlan())).done;
 }
 /**
@@ -204,17 +225,23 @@ export function kindDone(k: string): number {
  * the records back: the widget shows it at once, on the home screen, and the app counts it when it next runs.
  */
 export function widgetAfter(rows: WRow[]) {
-  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm"];
+  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", "tasmee.thabits", "tasmee.khatms"];
+  keepWirds(() => {
   for (const row of rows) {
     if (!row.x) continue;
     const before = keys.map((k) => localStorage.getItem(k)), d0 = kindDone(row.k);
     try {
       if (countPart(row.go.slice(3), true) == null) continue;
       const plan = ensureDay(loadPlan());
-      const r2 = widgetRows(plan, ensureThabit(loadThabit(), plan.memorized), khatmToday(loadKhatm())).find((x) => x.go === row.go);
+      const r2 = allRows(plan).find((x) => x.go === row.go);
       if (r2) { row.r = { s: r2.s, n: r2.n, a: r2.a, done: r2.done }; row.dd = kindDone(row.k) - d0; }
     } catch {} finally { keys.forEach((k, i) => (before[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[i]!))); }
   }
+  });
+}
+/** today's rows of every wird kept */
+export function allRows(plan: ReturnType<typeof loadPlan>): WRow[] {
+  return widgetRows(plan, thabitIds().map((id) => ensureThabit(loadThabit(id), plan.memorized)).filter((t) => t.enabled), khatmIds().map((id) => khatmToday(loadKhatm(id))).filter((k) => k.enabled));
 }
 /** the parts counted as read from the widget while the app was away: counted in the records now */
 /** true while the app is being left: only then is the widget told what each row becomes after «أتممت» (costly to work out) */
@@ -282,6 +309,6 @@ export function init() {
     if (!booted || !drainWidgetDone()) return;
     syncSeg(); syncReminder();
     const t = $("sheet").hidden ? "" : $("sheet-title").textContent ?? "";
-    if (t === "الأوراد") hifzHub(); else if (t === "ورد الحفظ") hifzSheet(); else if (t === "ورد التثبيت") thabitSheet(); else if (t === "ورد الختمة") khatmSheet();
+    if (t === "الأوراد") hifzHub(); else if (t === "ورد الحفظ") hifzSheet(); else if (t === thabitName(loadThabit())) thabitSheet(); else if (t === khatmName(loadKhatm())) khatmSheet();
   };
 }

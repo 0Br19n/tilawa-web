@@ -6,8 +6,8 @@
 import { $, S, toast, ICON, esc } from "./common";
 import { mushaf } from "./app";
 import { ensureDay, loadPlan, nearPages, mustRead, target, revNext, roleOf } from "../hifz";
-import { ensureThabit, loadThabit } from "../thabit";
-import { khatmDay, khatmToday, loadKhatm } from "../khatm";
+import { ensureThabit, loadThabit, thabitName, thabitNow, useThabit } from "../thabit";
+import { khatmDay, khatmToday, loadKhatm, khatmName, khatmNow, useKhatm } from "../khatm";
 import { arNum, ayahAt, ayahId, pageOf, pageRange, surahName } from "../data";
 import { memRanges, plural } from "./shared";
 import { live, starting, stopping, stopLive, commitPending, startLive, pagePassage, passageFrom, dismissMistake } from "./live";
@@ -16,7 +16,9 @@ import { readWird } from "./wird";
 import { unkey, wkey } from "../mushaf";
 
 export type WirdKind = "hifz" | "thabit" | "khatm";
-const NAME: Record<WirdKind, string> = { hifz: "ورد الحفظ", thabit: "ورد التثبيت", khatm: "ورد الختمة" };
+const nameOf = (kind: WirdKind, id?: string) => (kind === "hifz" ? "ورد الحفظ" : kind === "thabit" ? thabitName(loadThabit(id)) : khatmName(loadKhatm(id)));
+/** which ورد تثبيت or ورد ختمة a lock made now is on: the one being worked on */
+const idNow = (kind: WirdKind) => (kind === "thabit" ? thabitNow() : kind === "khatm" ? khatmNow() : undefined);
 
 /** today's pages of this wird (those its reading goes through) */
 export type Part = "new" | "near" | "far" | "must";
@@ -26,7 +28,7 @@ export function partOf(pg: number): Part {
   const pl = ensureDay(loadPlan());
   return roleOf(pl, pg) ?? (pl.day?.heldPages?.includes(pg) ? "new" : "must");
 }
-export function wirdPages(kind: WirdKind, part?: Part): number[] {
+export function wirdPages(kind: WirdKind, part?: Part, id?: string): number[] {
   if (kind === "hifz") {
     // (7.30, the owner: each part of ورد الحفظ alone: الجديد's pages while الجديد is read, and so on)
     const pl = ensureDay(loadPlan()), d = pl.day;
@@ -37,23 +39,23 @@ export function wirdPages(kind: WirdKind, part?: Part): number[] {
     if (part === "must") return [...mustRead(pl)];
     return [...d.newPages, ...(d.heldPages ?? []), ...nearPages(pl), ...d.farPages, ...mustRead(pl)];
   }
-  if (kind === "thabit") { const t = ensureThabit(loadThabit(), loadPlan().memorized); return t.enabled && t.day ? [...t.day.pages] : []; }
-  const k = khatmToday(loadKhatm());
+  if (kind === "thabit") { const t = ensureThabit(loadThabit(id), loadPlan().memorized); return t.enabled && t.day ? [...t.day.pages] : []; }
+  const k = khatmToday(loadKhatm(id));
   if (!k.enabled) return [];
   const d = khatmDay(k), out: number[] = [];
   for (let p = d.from; p <= d.to; p++) out.push(p);
   return out;
 }
 /** is anything of this wird's reading still to do today? (what is recited from memory after it is not part of the lock) */
-export function wirdReadingLeft(kind: WirdKind): boolean {
+export function wirdReadingLeft(kind: WirdKind, id?: string): boolean {
   if (kind === "hifz") {
     const pl = ensureDay(loadPlan()), d = pl.day;
     if (!d || !pl.enabled) return false;
     const t = target(pl);
     return d.newPages.some((p) => (d.reps[p] ?? 0) < t) || revNext(pl, "near") !== undefined || revNext(pl, "far") !== undefined || mustRead(pl).length > 0;
   }
-  if (kind === "thabit") { const t = ensureThabit(loadThabit(), loadPlan().memorized); return !!t.day?.pages.some((p) => (t.day!.reps[p] ?? 0) < t.reps); }
-  const k = khatmToday(loadKhatm());
+  if (kind === "thabit") { const t = ensureThabit(loadThabit(id), loadPlan().memorized); return !!t.day?.pages.some((p) => (t.day!.reps[p] ?? 0) < t.reps); }
+  const k = khatmToday(loadKhatm(id));
   return k.enabled && !khatmDay(k).met;
 }
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -61,15 +63,16 @@ function drawBar() {
   const w = S.wird, bar = $("wird-bar");
   document.body.classList.toggle("wird", !!w);
   bar.hidden = !w;
-  if (w) $("wird-name").innerHTML = `<b>${NAME[w.kind]}</b>${w.part ? ` · ${PART[w.part]}` : ""} · ${esc(memRanges(w.pages).replace(/^الصفح(?:ة|ات) /, "ص "))}`;
+  if (w) $("wird-name").innerHTML = `<b>${nameOf(w.kind, w.id)}</b>${w.part ? ` · ${PART[w.part]}` : ""} · ${esc(memRanges(w.pages).replace(/^الصفح(?:ة|ات) /, "ص "))}`;
 }
 /** the mushaf is kept to this wird's pages from now (called when a take of the wird starts) */
 export function lockWird(kind: WirdKind, part?: Part) {
-  const pages = [...new Set(wirdPages(kind, part))].sort((a, b) => a - b);
+  const id = idNow(kind);
+  const pages = [...new Set(wirdPages(kind, part, id))].sort((a, b) => a - b);
   if (!pages.length) return void unlockWird();
   const was = S.wird, had = document.body.classList.contains("wird");
-  if (was && was.kind === kind && was.part === part && same(was.pages, pages)) return;
-  S.wird = { kind, pages, part };
+  if (was && was.kind === kind && was.part === part && was.id === id && same(was.pages, pages)) return;
+  S.wird = { kind, pages, part, id };
   drawBar();
   mushaf.setOnly(pages);
   if (!had) mushaf.refit(); // (the line above the page took a little of its room)
@@ -78,10 +81,10 @@ export function lockWird(kind: WirdKind, part?: Part) {
 export function syncLock() {
   const w = S.wird;
   if (!w) return;
-  const pages = [...new Set(wirdPages(w.kind, w.part))].sort((a, b) => a - b);
+  const pages = [...new Set(wirdPages(w.kind, w.part, w.id))].sort((a, b) => a - b);
   if (!pages.length) return void unlockWird();
   if (same(w.pages, pages)) return;
-  S.wird = { kind: w.kind, pages, part: w.part };
+  S.wird = { kind: w.kind, pages, part: w.part, id: w.id };
   drawBar();
   mushaf.setOnly(pages);
 }
@@ -92,12 +95,14 @@ export function unlockWird() {
   mushaf.setOnly(null);
   mushaf.refit();
 }
+/** a wird was stopped or removed: a lock on that kind ends */
+export function unlockIf(kind: WirdKind) { if (S.wird?.kind === kind) unlockWird(); }
 /** is this page outside the wird the mushaf is locked to? */
 export const lockedOut = (pg: number) => !!S.wird && !S.wird.pages.includes(pg);
 /** the wird's reading ended (its last page read): the lock ends with it, unless more of the reading is left */
 export function lockDone(kind: WirdKind) {
   // (a part of ورد الحفظ read to its end: the mushaf is free, to go to another part or out)
-  if (S.wird?.kind === kind && (kind === "hifz" || !wirdReadingLeft(kind))) unlockWird();
+  if (S.wird?.kind === kind && (kind === "hifz" || !wirdReadingLeft(kind, S.wird.id))) unlockWird();
 }
 /** The microphone pressed while the mushaf is locked to a wird: the take is the wird's, from the page in view.
  *  Returns false when there is no lock (the press is an ordinary one). */
@@ -108,8 +113,8 @@ export function lockedMic(): boolean {
   if (!S.wird) return false;
   const pg = mushaf.page;
   if (w.kind === "hifz") readWird(ensureDay(loadPlan()), pg);
-  else if (w.kind === "thabit") { S.nextKind = "thabit"; void startLive(pagePassage(pg), true); }
-  else void startLive(passageFrom(pageRange(pg)[0]));
+  else if (w.kind === "thabit") { useThabit(w.id ?? ""); S.nextKind = "thabit"; void startLive(pagePassage(pg), true); } // (the take is that wird's, whichever sheet was opened since)
+  else { useKhatm(w.id ?? ""); void startLive(passageFrom(pageRange(pg)[0])); }
   return true;
 }
 /**
@@ -129,7 +134,7 @@ export async function exitWird() {
   const fresh = !!p && !p.saved && !p.plain && p.recited.length > 0;
   if (!fresh) { commitPending(); unlockWird(); toast("خرجت من الورد<br><small>ما قرأته محفوظ، وتكمل الباقي بـ«أكمل» من الأوراد</small>", "", 3200); return; }
   if (!$("sheet").hidden) $("sheet-x").click(); // (the take's own summary, if it was open: this window takes its place)
-  const leave = await takeReview(NAME[w.kind]);
+  const leave = await takeReview(nameOf(w.kind, w.id));
   commitPending();
   if (leave) { unlockWird(); toast("خرجت من الورد<br><small>ما قرأته حُفظ تلاوة، وتكمل الباقي بـ«أكمل» من الأوراد</small>", "", 3200); }
 }

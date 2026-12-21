@@ -962,3 +962,6 @@ body.veiled .w.stop:not(.said):not(.m):not(.hint) { text-shadow: 0 0 .45em var(-
 #wird-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #wird-x:active { color: var(--gilt); }
 body.wird:not(.bare) #pager, body.wird:not(.bare) #blind { top: calc(var(--top-h) + env(safe-area-inset-top) + var(--wird-h)); }
+
+/* (7.31) a wird's name in its settings */
+.nm-in { width: 150px; max-width: 46vw; text-align: start; font: inherit; }

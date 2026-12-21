@@ -3,7 +3,7 @@
  * (or a chosen stretch) and starting over. For anyone with something memorized, not only those who finished.
  */
 import { safeSet } from "./store";
-import { TOTAL_PAGES, dayKey } from "./data";
+import { TOTAL_PAGES, dayKey, arNum } from "./data";
 
 export interface ThabitDay { key: string; pages: number[]; reps: Record<number, number>; tested?: number[]; quizOk?: boolean }
 export interface Thabit {
@@ -22,8 +22,31 @@ export interface Thabit {
   /** times the whole pool was gone round */
   rounds: number;
   day: ThabitDay | null;
+  /** (7.31) which of the reciter's ورد التثبيت this is ("": the first, kept where it always was) and the name given to it */
+  id?: string;
+  name?: string;
 }
 const KEY = "tasmee.thabit";
+/** (7.31, the owner: more than one ورد تثبيت) the others, by id, in one place */
+const MORE = "tasmee.thabits";
+const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
+/** the one the sheets and a take work on (chosen by the card that was tapped) */
+let cur = "";
+export const thabitIds = () => ["", ...Object.keys(more())];
+export const useThabit = (id: string) => { cur = id && id in more() ? id : ""; };
+export const thabitNow = () => cur;
+/** a new, empty one: its id */
+export function addThabit(): string {
+  const m = more(); let n = 2; while (String(n) in m) n++;
+  m[String(n)] = {}; try { safeSet(MORE, JSON.stringify(m)); } catch {}
+  return String(n);
+}
+/** one of the added ones is removed for good (the first is only stopped) */
+export function dropThabit(id: string) {
+  if (!id) return;
+  const m = more(); delete m[id]; try { safeSet(MORE, JSON.stringify(m)); } catch {}
+  if (cur === id) cur = "";
+}
 export const DEFAULT_THABIT: Thabit = { enabled: false, perDay: 3, reps: 3, test: false, quiz: false, max: -1, src: "mem", from: 582, to: 604, at: 0, rounds: 0, day: null };
 
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
@@ -47,12 +70,30 @@ export function cleanThabit(raw: Partial<Thabit>): Thabit {
     for (const [k, v] of Object.entries(d.reps ?? {})) if (Number(k) >= 1 && Number(k) <= TOTAL_PAGES) reps[Number(k)] = int(v, 0, 50, 0);
     t.day = { key: d.key, pages: pages(d.pages), reps, tested: pages(d.tested), quizOk: !!d.quizOk };
   } else t.day = null;
+  if (typeof t.name === "string" && t.name.trim()) t.name = t.name.trim().slice(0, 30); else delete t.name;
+  if (typeof t.id !== "string") delete t.id;
   return t;
 }
-export function loadThabit(): Thabit {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return cleanThabit(v && typeof v === "object" ? v : {}); } catch { return cleanThabit({}); }
+export function loadThabit(id = cur): Thabit {
+  let t: Thabit;
+  try { const v: unknown = id ? more()[id] : JSON.parse(localStorage.getItem(KEY) ?? "null"); t = cleanThabit(v && typeof v === "object" ? (v as Partial<Thabit>) : {}); } catch { t = cleanThabit({}); }
+  t.id = id;
+  return t;
 }
-export function saveThabit(t: Thabit) { try { safeSet(KEY, JSON.stringify(t)); } catch {} }
+export function saveThabit(t: Thabit) {
+  const id = t.id ?? cur;
+  try {
+    if (!id) return void safeSet(KEY, JSON.stringify(t));
+    const m = more(); if (!(id in m)) return; // (removed in the meantime: not brought back)
+    m[id] = t; safeSet(MORE, JSON.stringify(m));
+  } catch {}
+}
+/** the name shown for it: its own, or «ورد التثبيت» (numbered when there are several) */
+export function thabitName(t: Thabit) {
+  if (t.name) return t.name;
+  const on = thabitIds().filter((i) => loadThabit(i).enabled);
+  return on.length > 1 ? `ورد التثبيت ${arNum(on.indexOf(t.id ?? "") + 1)}` : "ورد التثبيت";
+}
 
 export const thabitMax = (t: Thabit) => (t.max >= 0 ? t.max : 2);
 /** a page of today is done: read its times, and recited from memory when that is asked */

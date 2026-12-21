@@ -48,7 +48,7 @@ export const S: {
   meCue: string;
   /** (7.29) the mushaf is locked to a wird's pages (ui/lock.ts): from a take started from the wird, until ✕, until the
    *  wird's reading is done, or until something else is started */
-  wird: { kind: "hifz" | "thabit" | "khatm"; pages: number[]; part?: "new" | "near" | "far" | "must" } | null;
+  wird: { kind: "hifz" | "thabit" | "khatm"; pages: number[]; part?: "new" | "near" | "far" | "must"; id?: string } | null;
   /** (7.30) التلقين (ui/talqin.ts): the stretch to repeat after the reciter now, its last word, the line shown above, and
    *  what happens when its end is read. `passed`: its end was read (or the reciter is still reading: nothing counts) */
   talqin: { keys: string[]; end: { id: number; w: number }; cue: string; passed: boolean; onEnd: () => void } | null;

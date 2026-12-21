@@ -4,13 +4,13 @@ import { syncLock } from "./lock";
 import { downloadsView, historyView, mapView, reviewView } from "./lazy";
 import { stats, state } from "../store";
 import { ensureDay, loadPlan, dayProgress, pagesN } from "../hifz";
-import { khatmToday, loadKhatm, khatmDay } from "../khatm";
-import { ICON, openSheet, toast, closeSheet, S } from "./common";
-import { ensureThabit, loadThabit, thabitProgress } from "../thabit";
+import { khatmToday, loadKhatm, khatmDay, khatmIds, khatmName, dropKhatm, addKhatm, useKhatm } from "../khatm";
+import { ICON, openSheet, toast, closeSheet, S, esc } from "./common";
+import { ensureThabit, loadThabit, thabitProgress, thabitIds, thabitName, dropThabit, addThabit, useThabit } from "../thabit";
 import { arNum, pageRange, pageOf } from "../data";
 import { thabitLine, thabitSheet, startThabit } from "./thabit";
 import { plural } from "./shared";
-import { shell, loadRems, remSummary, remindersSheet } from "./widget";
+import { shell, loadRems, remSummary, remindersSheet, useWird } from "./widget";
 import { hifzSheet, startWird } from "./wird";
 import { khatmSheet, khatmGo } from "./khatm";
 import { quizMe } from "./exam";
@@ -25,7 +25,10 @@ export function hifzHub() {
   const st = stats();
   const plan = ensureDay(loadPlan());
   const hp = dayProgress(plan);
-  const k = khatmToday(loadKhatm()), kd = khatmDay(k);
+  // (7.31: several ورد تثبيت and ورد ختمة; one of the added ones left without being set up is cleared away)
+  for (const id of thabitIds()) if (id && !loadThabit(id).enabled) dropThabit(id);
+  for (const id of khatmIds()) if (id && !loadKhatm(id).enabled) dropKhatm(id);
+  const ks = khatmIds().map((id) => khatmToday(loadKhatm(id))).filter((x) => x.enabled);
   const bar = (done: number, total: number) => `<div class="wbar"><i style="width:${total ? Math.min(100, Math.round((done / total) * 100)) : 0}%"></i></div>`;
   // Each wird a card in two parts (7.29, the owner): the yellow button goes on with today's wird from where it stopped
   // (the reading in the wird's order, then what is recited from memory), and the rest of the card opens the wird's
@@ -36,17 +39,17 @@ export function hifzHub() {
       <button class="go" data-go="${f}">${done ? "تمّ ورد اليوم ✓" : d > 0 ? "أكمل" : "ابدأ"}</button></div>`;
   const tile = (f: string, icon: string, t: string, sub = "") => `<button class="wtile" data-f="${f}"><span class="ti">${icon}</span><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</button>`;
   const hDone = hp.total > 0 && hp.done >= hp.total;
-  const th = ensureThabit(loadThabit(), plan.memorized), tp = thabitProgress(th);
-  const tDone = tp.total > 0 && tp.done >= tp.total;
+  const ths = thabitIds().map((id) => ensureThabit(loadThabit(id), plan.memorized)).filter((x) => x.enabled);
   // only the wirds the reciter keeps; the others are a tap away under «إضافة ورد»
-  const kept = [plan.enabled, th.enabled, k.enabled].filter(Boolean).length;
+  const kept = (plan.enabled ? 1 : 0) + ths.length + ks.length;
+  const wk = (kind: string, id?: string) => (id ? `${kind}.${id}` : kind);
   const body = openSheet("الأوراد", `
     <h3 class="wh">ورد اليوم</h3>
     ${kept ? "" : `<p class="note">لم تضف ورداً بعد. أضف ورد الحفظ، أو التثبيت، أو الختمة، أو أكثر من واحد.</p>`}
     ${plan.enabled ? card("hifz", ICON.book, "ورد الحفظ", hDone, `أنجزت ${arNum(hp.total ? Math.round((hp.done / hp.total) * 100) : 0)}٪ من ورد اليوم`, hp.done, hp.total) : ""}
-    ${th.enabled ? card("thabit", ICON.layers, "ورد التثبيت", tDone, thabitLine(th), tp.done, tp.total) : ""}
-    ${k.enabled ? card("khatm", ICON.repeat, "ورد الختمة", kd.met, `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة · التالية ${arNum(k.pos)}`, kd.read, kd.goal) : ""}
-    ${kept < 3 ? `<button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>` : ""}
+    ${ths.map((th) => { const tp = thabitProgress(th); return card(wk("thabit", th.id), ICON.layers, esc(thabitName(th)), tp.total > 0 && tp.done >= tp.total, thabitLine(th), tp.done, tp.total); }).join("")}
+    ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}
+    <button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>
     <h3 class="wh">أدوات</h3>
     <div class="wgrid">
       ${tile("talqin", ICON.headph, "التلقين", "يقرأ القارئ وتعيد بعده")}
@@ -60,13 +63,13 @@ export function hifzHub() {
 }
 /** the wirds not yet kept, to start one */
 export function addWird() {
-  const plan = loadPlan(), th = loadThabit(), k = loadKhatm();
+  const plan = loadPlan();
   const row = (f: string, icon: string, t: string, sub: string) =>
     `<li><button class="frow" data-f="${f}"><span class="ti">${icon}</span><span class="main"><b>${t}</b><small>${sub}</small></span><span class="chev">‹</span></button></li>`;
   const body = openSheet("إضافة ورد", `<ul class="flist">
     ${plan.enabled ? "" : row("hifz", ICON.book, "ورد الحفظ", "حفظ جديد كل يوم، مع الجوار والمراجعة")}
-    ${th.enabled ? "" : row("thabit", ICON.layers, "ورد التثبيت", "لمن حفظ: صفحات من محفوظه يكررها كل يوم")}
-    ${k.enabled ? "" : row("khatm", ICON.repeat, "ورد الختمة", "قراءة يومية حتى تختم القرآن")}
+    ${loadThabit("").enabled ? row("newthabit", ICON.layers, "ورد تثبيت آخر", "لمن حفظ: صفحات من محفوظه يكررها كل يوم") : row("thabit", ICON.layers, "ورد التثبيت", "لمن حفظ: صفحات من محفوظه يكررها كل يوم")}
+    ${loadKhatm("").enabled ? row("newkhatm", ICON.repeat, "ورد ختمة آخر", "قراءة يومية حتى تختم القرآن") : row("khatm", ICON.repeat, "ورد الختمة", "قراءة يومية حتى تختم القرآن")}
   </ul>`, { back: hifzHub });
   wireFeatureRows(body);
 }
@@ -79,17 +82,20 @@ export function wireFeatureRows(body: HTMLElement) {
   const last = lastRecited();
   // «أكمل»: today's wird goes on from where it stopped
   body.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => (b.onclick = () => {
-    const f = b.dataset.go;
+    const f = useWird(b.dataset.go ?? ""); // (which ورد تثبيت or ورد ختمة the card is)
     // (a wird done for today: its button opens its sheet, like the rest of the card)
     if (b.closest(".wcard")?.classList.contains("done")) return void (f === "hifz" ? hifzSheet() : f === "thabit" ? thabitSheet() : khatmSheet());
     if (live || starting) return void toast("أوقف التلاوة أولاً");
     if (f === "hifz") startWird(); else if (f === "thabit") startThabit(); else if (f === "khatm") khatmGo();
   }));
   body.querySelectorAll<HTMLElement>("[data-f]").forEach((b) => (b.onclick = () => {
-    const f = b.dataset.f;
+    const f = useWird(b.dataset.f ?? "");
     if (f === "hifz") hifzSheet();
     else if (f === "khatm") khatmSheet();
     else if (f === "thabit") thabitSheet();
+    // «إضافة ورد»: the first of its kind, or one more beside those kept
+    else if (f === "newthabit") { useThabit(addThabit()); thabitSheet(); }
+    else if (f === "newkhatm") { useKhatm(addKhatm()); khatmSheet(); }
     else if (f === "addwird") addWird();
     else if (f === "map") mapView();
     else if (f === "quiz") quizMe();

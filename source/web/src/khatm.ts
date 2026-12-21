@@ -1,6 +1,6 @@
 // ورد الختمة: a set number of pages a day, read in order through the mushaf until it is finished, then again.
 import { safeSet } from "./store";
-import { TOTAL_PAGES } from "./data";
+import { TOTAL_PAGES, arNum } from "./data";
 import { todayKey } from "./hifz";
 
 export interface Khatm {
@@ -14,16 +14,43 @@ export interface Khatm {
   dayStart: number; // where today's reading started
   done: number; // finished khatmas
   startedAt: number; // when the current khatma began
+  /** (7.31) which of the reciter's ورد الختمة this is ("": the first, kept where it always was) and the name given to it */
+  id?: string;
+  name?: string;
 }
 
 const KEY = "tasmee.khatm";
+/** (7.31, the owner: more than one ورد ختمة) the others, by id, in one place */
+const MORE = "tasmee.khatms";
+const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
+let cur = "";
+export const khatmIds = () => ["", ...Object.keys(more())];
+export const useKhatm = (id: string) => { cur = id && id in more() ? id : ""; };
+export const khatmNow = () => cur;
+export function addKhatm(): string {
+  const m = more(); let n = 2; while (String(n) in m) n++;
+  m[String(n)] = {}; try { safeSet(MORE, JSON.stringify(m)); } catch {}
+  return String(n);
+}
+export function dropKhatm(id: string) {
+  if (!id) return;
+  const m = more(); delete m[id]; try { safeSet(MORE, JSON.stringify(m)); } catch {}
+  if (cur === id) cur = "";
+}
+export function khatmName(k: Khatm) {
+  if (k.name) return k.name;
+  const on = khatmIds().filter((i) => loadKhatm(i).enabled);
+  return on.length > 1 ? `ورد الختمة ${arNum(on.indexOf(k.id ?? "") + 1)}` : "ورد الختمة";
+}
 export const DEFAULT_KHATM: Khatm = { enabled: false, perDay: 20, pos: 1, dayKey: "", dayStart: 1, done: 0, startedAt: 0 };
 
-export function loadKhatm(): Khatm {
+export function loadKhatm(id = cur): Khatm {
   try {
-    const k = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (!k || typeof k !== "object") return { ...DEFAULT_KHATM };
-    const v = { ...DEFAULT_KHATM, ...k };
+    const k: unknown = id ? more()[id] : JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (!k || typeof k !== "object") return { ...DEFAULT_KHATM, id };
+    const v = { ...DEFAULT_KHATM, ...(k as Partial<Khatm>) };
+    v.id = id;
+    if (typeof v.name === "string" && v.name.trim()) v.name = v.name.trim().slice(0, 30); else delete v.name;
     v.perDay = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.perDay)) || 20));
     v.pos = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.pos)) || 1));
     v.dayStart = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.dayStart)) || v.pos));
@@ -32,10 +59,15 @@ export function loadKhatm(): Khatm {
     if (v.days !== undefined) { const n = Math.round(Number(v.days)); if (n >= 1 && n <= TOTAL_PAGES) v.days = n; else delete v.days; }
     if (typeof v.dayKey !== "string") v.dayKey = "";
     return v;
-  } catch { return { ...DEFAULT_KHATM }; }
+  } catch { return { ...DEFAULT_KHATM, id }; }
 }
 export function saveKhatm(k: Khatm) {
-  try { safeSet(KEY, JSON.stringify(k)); } catch {}
+  const id = k.id ?? cur;
+  try {
+    if (!id) return void safeSet(KEY, JSON.stringify(k));
+    const m = more(); if (!(id in m)) return;
+    m[id] = k; safeSet(MORE, JSON.stringify(m));
+  } catch {}
 }
 
 /** A new day starts where yesterday's reading stopped. */

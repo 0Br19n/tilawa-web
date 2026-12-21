@@ -6,7 +6,7 @@ import { openSheet, ICON, $, toast, S, ask } from "./common";
 import { hifzHub } from "./hub";
 import { timesN, plural, memRanges } from "./shared";
 import { qlenName } from "./exam";
-import { thabitSync, loadThabit } from "../thabit";
+import { thabitSync, loadThabit, thabitIds } from "../thabit";
 import { syncSeg } from "./live";
 import { syncReminder } from "./widget";
 export function hifzSetup(edit = false) {
@@ -321,7 +321,7 @@ export function hifzSetup(edit = false) {
     if (edit && sc.length
       && !(await ask("إضافة إلى المحفوظ", `تضيف <strong>${pagesN(sc.length)}</strong> إلى محفوظك (${memRanges(sc).replace(/^الصفحات? /, "")}). تدخل في المراجعة ولا تأتيك جديداً.`, "أضف واحفظ"))) return;
     setupPlan({ ...o, farJuz: o.juzN, test: { new: o.tnew, near: o.tnear, far: o.tfar, maxNew: o.tmaxNew, maxNear: o.tmaxNear, maxFar: o.tmaxFar, qnNear: o.qnNear, qnFar: o.qnFar, qlenNear: o.qlenNear, qlenFar: o.qlenFar }, startSurah: o.startBy === "surah" ? Number($<HTMLSelectElement>("su").value) : undefined, extra: sc, fresh: msrc === "new" }, edit && cur.enabled ? cur : undefined);
-    thabitSync(loadThabit(), loadPlan().memorized);
+    for (const id of thabitIds()) thabitSync(loadThabit(id), loadPlan().memorized);
     syncSeg();
     syncReminder();
     if (!edit) toast("بدأت خطة الحفظ");
