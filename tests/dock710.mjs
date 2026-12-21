@@ -9,18 +9,20 @@ for (const scheme of ["dark", "light"]) {
     localStorage.setItem("tasmee.sessions", JSON.stringify([{ id: "1", start: Date.now(), ms: 60000, mode: "free", ayahs: [1, 2], mistakes: [{ s: 1, a: 2, w: 2, cls: "wrong_word", text: "لِلَّهِ" }] }])); localStorage.setItem("tasmee.wscore", JSON.stringify({ "1:2:2": 3 }));
     Object.defineProperty(navigator, "webdriver", { get: () => false }); }, scheme);
   await p.goto("http://127.0.0.1:8766/"); await p.waitForTimeout(2500);
-  const dock = await p.$$eval("#dock > button", (bs) => bs.map((x) => x.textContent.trim() || "[mic]"));
-  ok(dock.join(" · ") === "الأوراد · إخفاء · [mic] · التجويد · السماع", "dock: " + dock.join(" · "));
+  const dock = await p.$$eval("#dock > button", (bs) => bs.map((x) => x.innerText.trim() || "[mic]"));
+  ok(dock.join(" · ") === `الأوراد · إخفاء · [mic] · ${(await p.evaluate(() => innerWidth < 380)) ? "القراءة" : "وضع القراءة"} · السماع`, "dock: " + dock.join(" · "));
   ok(!(await p.evaluate(() => document.body.classList.contains("show-heat"))), "past mistakes hidden at first");
   await p.screenshot({ path: `/tmp/s2-main-${scheme}.png` });
-  await p.click("#pron"); await p.waitForTimeout(500); await p.screenshot({ path: `/tmp/s2-ask-${scheme}.png` });
+  // (7.28: التجويد is a switch of «وضع القراءة», which the button opens)
+  await p.click("#pron"); await p.waitForTimeout(400); await p.click('#sheet [data-md="pron"]'); await p.waitForTimeout(500); await p.screenshot({ path: `/tmp/s2-ask-${scheme}.png` });
   await p.click("#ask button.primary, #ask-yes").catch(() => p.evaluate(() => [...document.querySelectorAll("#ask button")].find((x) => x.textContent.includes("شغّله"))?.click()));
   await p.waitForTimeout(400);
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).pron === true && document.getElementById("pron").getAttribute("aria-pressed") === "true"), "التجويد on after the first-time question");
-  await p.click("#pron"); await p.waitForTimeout(300);
+  await p.click('#sheet [data-md="pron"]'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).pron === false), "a second tap turns it off with no question");
-  await p.click("#pron"); await p.waitForTimeout(300);
+  await p.click('#sheet [data-md="pron"]'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).pron === true), "and on again with no question");
+  await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(400);
   await p.screenshot({ path: `/tmp/s2-on-${scheme}.png` });
   await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="review"]'); await p.waitForTimeout(800);
   await p.click("#rv-heat"); await p.waitForTimeout(300);

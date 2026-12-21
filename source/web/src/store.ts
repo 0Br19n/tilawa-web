@@ -28,14 +28,15 @@ export interface Settings {
   segInf: boolean; // the passage without end
   goal: number; // minutes per day
   follow: boolean; // turn pages automatically
-  jump: "hold" | "follow"; // forgetting an ayah or moving elsewhere: stop until the reciter goes back, or go along with them
+  jump: "hold" | "follow"; // «وضع القراءة»: التنقّل ("follow" = on: the reading is followed wherever it goes; "hold": the follow keeps to its place)
   showMistakes: boolean; // (older versions: off = follow quietly; now `plain`)
   autoBackup: boolean; // a backup file written once a week (Android)
   digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
   keepDays: 0 | 30 | 90 | 180 | 365; // السجل: takes and the wird's log older than this are deleted (0: kept always)
   pron: boolean; // فحص النطق والتجويد: the engine also judges makharij, harakat, shadda, madd and tajweed
-  plain: boolean; // قراءة فقط: follow the reading and turn the pages, with no mistakes, alerts or stops
+  verifier: boolean; // «مدقّق الكلمات»: the engine's second look at each word (2.5); off unless the reciter turns it on in «وضع القراءة»
+  plain: boolean; // «وضع القراءة»: الأخطاء off (the reading is followed with no mistakes or alerts)
   tafsir: string; // last tafsir tab
   hint: "word" | "ayah"; // الفتح: how much to reveal when prompted
   autoHint: number; // seconds of silence before prompting on its own (0 = off)
@@ -72,7 +73,7 @@ export function deleteSession(id: string) {
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
   tier: "auto", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", nightBg: "deep", dayBg: "cream", dock: [...DOCK_KEYS], goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, keepDays: 0, pron: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
+ recordTakes: false, keepDays: 0, pron: false, verifier: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -129,7 +130,7 @@ function cleanSettings(v: unknown): Settings {
   s.dock = Array.isArray(s.dock) && s.dock.length === 4 && DOCK_KEYS.every((k) => (s.dock as unknown[]).includes(k)) ? [...s.dock] : [...DOCK_KEYS];
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
-  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron", "verifier"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
   // «إظهار الأخطاء» turned off in an older version was the quiet reading: it is «قراءة فقط» now
   if (!s.showMistakes) { s.plain = true; s.showMistakes = true; }
   {

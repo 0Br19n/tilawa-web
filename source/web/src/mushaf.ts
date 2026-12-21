@@ -70,6 +70,8 @@ export class Mushaf {
   readonly said = new Set<string>();
   readonly hints = new Set<string>(); // words revealed by الفتح
   readonly owed = new Set<string>(); // words the engine says were read past (not yet a confirmed mistake)
+  /** the word the reading is stopped at (read from elsewhere than here): shown as the place of a mistake, not revealed */
+  stop: string | null = null;
   heat: Record<string, number> = {}; // past mistakes per word, 1..5
   private curWord: string | null = null;
   private playingAyah: number | null = null;
@@ -241,6 +243,7 @@ export class Mushaf {
     if (this.said.has(k) || (k2 && this.said.has(k2))) c += " said";
     if (this.hints.has(k) || (k2 && this.hints.has(k2))) c += " hint";
     if (this.owed.has(k) || (k2 && this.owed.has(k2))) c += " due";
+    if (this.stop && (this.stop === k || this.stop === k2)) c += " stop";
     const h = Math.max(this.heat[k] ?? 0, k2 ? this.heat[k2] ?? 0 : 0);
     if (h) c += " h" + h;
     const m = this.marks.get(k) ?? (k2 ? this.marks.get(k2) : undefined);
@@ -573,6 +576,11 @@ export class Mushaf {
     if (on) this.owed.add(k); else this.owed.delete(k);
     this.q(k)?.classList.toggle("due", on);
   }
+  setStop(k: string | null) {
+    if (this.stop) this.q(this.stop)?.classList.remove("stop");
+    this.stop = k;
+    if (k) this.q(k)?.classList.add("stop");
+  }
   setMark(k: string, cls: string | null) {
     const el = this.q(k);
     const old = this.marks.get(k);
@@ -589,7 +597,8 @@ export class Mushaf {
     this.owed.clear();
     this.marks.clear();
     this.curWord = null;
-    this.el.querySelectorAll(".said, .m, .cur, .hint, .due").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "due", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
+    this.stop = null;
+    this.el.querySelectorAll(".said, .m, .cur, .hint, .due, .stop").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "due", "stop", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
   }
 
   setPlaying(id: number | null) {

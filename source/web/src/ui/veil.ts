@@ -1,6 +1,6 @@
 // Hiding the page (إخفاء / بلا مصحف), the heat of mistakes on it, and الفتح (revealing the next word or ayah).
 import { settings, state, saveSettings } from "../store";
-import { $, ask, esc, S, toast } from "./common";
+import { $, esc, S } from "./common";
 import { mushaf } from "./app";
 import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf, itemAt } from "../data";
 import { hidePlace } from "./exam";
@@ -65,6 +65,8 @@ export function blindRender() {
     if (w === ay.w.length) { const e = mushaf.glyphWord(s, a, 0, blindDirty); out.push(e ? `<span class="bl-end" style="font-family:'${e.fam}'">${e.t}</span>` : `<span class="bl-am">${arNum(a)}</span>`); }
     prev = o;
   }
+  // (stopped at a word that was not read: its place, the word itself not shown)
+  if (mushaf.stop) out.push(`<span class="bw stop">⋯</span>`);
   const box = $("bl-text");
   box.innerHTML = out.join(" ");
   $("bl-empty").hidden = keys.length > 0;
@@ -75,11 +77,6 @@ export function blindRender() {
 export function syncHeat() {
   document.body.classList.toggle("show-heat", settings.heat);
   mushaf.setHeat(settings.heat ? state.wscore ?? {} : {});
-}
-/** زر «التجويد» in the bar below: فحص النطق والتجويد on or off (the engine is told at the start of each take) */
-export function syncPron() {
-  $("pron").setAttribute("aria-pressed", String(settings.pron));
-  $("pron").setAttribute("aria-label", settings.pron ? "إيقاف كشف أخطاء التجويد" : "كشف أخطاء التجويد");
 }
 export function syncHint() {
   const h = document.getElementById("hint");
@@ -104,19 +101,22 @@ export function nextHidden(): { id: number; w: number } | null {
   }
   return null;
 }
-export function giveHint() {
+/** «افتح عليّ»: the next word, or what is left of its ayah (both are on the button, side by side) */
+export function giveHint(kind: "word" | "ayah" = "word") {
   if (!live || !settings.veil) return;
   const nx = nextHidden();
   if (!nx) return;
   const ay = ayahAt(nx.id);
-  const keys = settings.hint === "ayah"
+  const keys = kind === "ayah"
     ? ay.w.map((_, i) => wkey(ay.s, ay.a, i + 1)).filter((_, i) => i + 1 >= nx.w)
     : [wkey(ay.s, ay.a, nx.w)];
   if (pageOf(nx.id) !== mushaf.page) mushaf.go(pageOf(nx.id));
   mushaf.markHint(keys);
   blindDirty();
   const k0 = itemAt(keys, 0);
-  if (!mushaf.marks.has(k0)) { extra.set(k0, mistakeOf(k0, "hinted")); mushaf.setMark(k0, "hinted"); liveCount(); }
+  // (the word the follow is stopped at already carries the mistake of its place: opening it is not a second one)
+  if (mushaf.stop === k0) { mushaf.setStop(null); const m = extra.get(k0); if (m) mushaf.setMark(k0, m.cls); liveCount(); }
+  else if (!mushaf.marks.has(k0)) { extra.set(k0, mistakeOf(k0, "hinted")); mushaf.setMark(k0, "hinted"); liveCount(); }
   S.hintsUsed++;
   S.lastAutoHintAt = Date.now();
 }
@@ -138,16 +138,6 @@ export function init() {
     const [s, a, n] = unkey(w.dataset.k!);
     mushaf.onWordTap(s, a, n);
   });
-  syncPron();
-  $("pron").onclick = async () => {
-    // the first time: what it checks, and that it is still being tuned
-    if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
-      if (!(await ask("كشف أخطاء التجويد (تجريبي)", "يكشف أخطاء أحكام التجويد: المدّ الواجب والغنّة والقلقلة والتفخيم. أخطاء الحركات والشدّة والمخارج تُكشف دائماً بدونه. قد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
-      localStorage.setItem("tasmee.pronAsked", "1");
-    }
-    settings.pron = !settings.pron; saveSettings(); syncPron();
-    if (live) toast(settings.pron ? "يبدأ فحص التجويد من التلاوة التالية" : "يتوقف فحص التجويد من التلاوة التالية", "", 2400);
-  };
   // the wird's line: its height (for what is written under its large form), and a row of its own in full screen
   const cue = $("cue");
   let room = false;
@@ -159,7 +149,7 @@ export function init() {
   new MutationObserver(cueRoom).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
   new MutationObserver(cueRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new ResizeObserver(() => { if (cue.offsetHeight) document.body.style.setProperty("--cue-h", cue.offsetHeight + "px"); }).observe(cue);
-  $("hint").onclick = () => giveHint();
+  $("hint").querySelectorAll<HTMLElement>("[data-h]").forEach((b) => (b.onclick = () => giveHint(b.dataset.h === "ayah" ? "ayah" : "word")));
   // while reciting: between the page with its ayahs hidden and no page at all (the top bar's choice is not there then)
   $("vmode").onclick = () => {
     if (hidePlace()) return;

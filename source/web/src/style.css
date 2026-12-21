@@ -469,12 +469,6 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 .scat-list input { accent-color: var(--gilt); width: 18px; height: 18px; }
 .note.ver { text-align: center; opacity: .7; margin-top: 10px; direction: rtl; }
 
-/* «تابع من هنا»: only while stopped */
-#go-here { display: none; pointer-events: auto; font: inherit; font-size: 12px; font-weight: 600; height: 26px; padding: 0 12px; border-radius: 13px;
-  border: 1px solid currentColor; background: var(--paper); color: inherit; cursor: pointer; }
-#live-chip.held #go-here { display: inline-block; }
-/* (out of the wird: there is no going on from there) */
-#live-chip.held.out #go-here { display: none; }
 /* a toast with a button in it */
 .t.act { pointer-events: auto; }
 .t.act .linkbtn { margin-top: 4px; }
@@ -926,3 +920,26 @@ body.picking .w.m { outline: 1.5px solid var(--carmine); outline-offset: 1px; bo
 .lk-dock button svg { width: 22px; height: 22px; } .lk-dock button small { font-size: 12px; line-height: 1; }
 .lk-dock button.on { border-color: var(--gilt); background: var(--gilt-wash); color: var(--gilt); }
 .lk-mic { width: 46px; height: 46px; border-radius: 16px; background: var(--gilt-fill); justify-self: center; }
+
+/* «وضع القراءة» (7.28): the button of the bar below, and a word above the microphone when the mode is not the usual one */
+#dock .dk .sm { display: none; }
+@media (max-width: 379px) { #dock .dk .lg { display: none; } #dock .dk .sm { display: inline; } }
+#mode-tag { position: absolute; bottom: 9px; inset-inline: 0; text-align: center; z-index: 1; pointer-events: none; white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; line-height: 1; color: var(--mic-ink); }
+#mode-tag[hidden], .mic.live #mode-tag, .mic.loading #mode-tag { display: none; }
+.mic:not(.live):not(.loading):has(#mode-tag:not([hidden])) .glyph { transform: translateY(-7px); }
+.md-note { color: var(--soft); font-size: 12.5px; margin: 12px 2px 0; }
+/* «افتح عليّ»: its two halves, a word or the ayah */
+#hint { padding: 0; gap: 0; overflow: hidden; }
+#hint button { flex: 1; height: 35px; font: inherit; color: inherit; } /* (with the border: as tall as its twin «بلا مصحف») */
+#hint button:active { background: color-mix(in srgb, var(--gilt) 18%, transparent); }
+#hint svg { flex: none; opacity: .7; }
+#hint:active { transform: none; }
+#hint[hidden] { display: none; }
+/* the word a reading stopped at (the reciter read from another place): where the mistake is, the word not given away */
+.w.stop { outline: 1.5px dashed var(--carmine); outline-offset: 1px; border-radius: 4px; }
+body.veiled .w.stop:not(.said):not(.m):not(.hint) { text-shadow: 0 0 .45em var(--carmine); }
+.bw.stop { color: var(--carmine); border: 1.5px dashed var(--carmine); border-radius: 6px; padding: 0 .35em; }
+/* (said again while the reciter is still elsewhere) */
+#live-chip.again { animation: chip-again .5s; }
+@keyframes chip-again { 0%, 100% { transform: translateX(50%) scale(1); } 35% { transform: translateX(50%) scale(1.14); } }

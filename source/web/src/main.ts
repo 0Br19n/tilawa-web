@@ -2,6 +2,7 @@
 import { init as init_common } from "./ui/common";
 import { init as init_scrub } from "./ui/scrub";
 import { init as init_veil } from "./ui/veil";
+import { init as init_mode } from "./ui/mode";
 import { init as init_live } from "./ui/live";
 import { init as init_widget } from "./ui/widget";
 import { init as init_thabit } from "./ui/thabit";
@@ -18,6 +19,7 @@ import { player, boot } from "./ui/app";
 init_common();
 init_scrub();
 init_veil();
+init_mode();
 init_live();
 init_widget();
 init_thabit();

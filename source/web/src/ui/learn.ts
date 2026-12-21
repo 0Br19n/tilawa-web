@@ -1,6 +1,6 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -124,7 +124,7 @@ export function wirdNext(p: number, role: "new" | "near" | "far") {
 /** A full pass over a page of today's ورد: count it and tell the reciter. */
 export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   if (S.exam) return null; // a recital from memory is judged by itself, and is not a reading of the wird
-  if (plainTake && !plainKeep) return null; // free reading is not a repetition of what is being memorized
+  if (plainTake && !checkTake) return null; // reading with الأخطاء off, outside the wird, is not a repetition of what is being memorized
   const plan = loadPlan();
   // Outside a take started from a wird: today's new page is not counted at all, and a page of الجوار, المراجعة or
   // التثبيت read to its end is counted quietly, without being started over for its next time.
@@ -210,6 +210,8 @@ export function onChecker(e: CheckerEvent) {
     const word = ayahOr(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
     const from0 = { id: ayahId(l.surah, l.ayah), w: l.word };
     const skip = e.errorClass === "skipped_passage";
+    // (التنقّل: the reciter goes where they like, and nothing is counted for what lies between)
+    if (skip && roam()) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; }
     // the engine can take a while to be sure of a skip. If the reciter was already stopped for it (and may have gone
     // back for it since), it has been announced and dealt with
     const known = skip && stops.some((o) => Math.abs(o - ord(from0)) <= 3);
@@ -220,7 +222,7 @@ export function onChecker(e: CheckerEvent) {
       if (j) ks = [...wordsBetween(from0, back(j.to, 1))];
     }
     const at = back(from0, 1);
-    if (skip && !known && ks.length > SKIP_OK && settings.jump !== "follow" && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
+    if (skip && !known && ks.length > SKIP_OK && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
       // more than a few words were left out and the follow had gone along: stop until the reciter goes back for them
       S.heldBy = e.id; hold("forgot", lastPos, at);
     } else if (!known) {

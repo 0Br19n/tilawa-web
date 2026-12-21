@@ -82,23 +82,23 @@ export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullSt
 const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
 
 let loadSeq = 0;
-/** The engine's second look at each finished word (its "word verifier", a 2.3 MB model that came with 2.5) is left
- *  off: on correct recitation by the masters (المعيقلي، الحصري، العفاسي) it raised 4 to 7 false mistakes a page
- *  (الغنّة، التفخيم، ترك الشدّة، a letter taken for another), where the engine without it raised none or one. It is
- *  not shipped in the Android app either. (`localStorage["tasmee.verifier"] = "1"` turns it on to try it again.) */
-const VERIFIER = false;
-const useVerifier = () => { try { const v = localStorage.getItem("tasmee.verifier"); if (v) return v === "1"; } catch {} return VERIFIER; };
+/** «مدقّق الكلمات»: the engine's second look at each finished word (its "word verifier", a 2.3 MB model that came
+ *  with 2.5). Off unless the reciter turns it on in «وضع القراءة»: on correct recitation by the masters (المعيقلي،
+ *  الحصري، العفاسي) it raised 4 to 7 false mistakes a passage (الغنّة، التفخيم، ترك الشدّة، a letter taken for
+ *  another), where the engine without it raised none or one. The owner asked for the switch, and the note beside it. */
+let loadedVerifier = false;
 function loadTier(tier: string, threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: useVerifier() });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: loadedVerifier });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
-  if (loadP && loadedTier === wantedTier()) return loadP;
+  if (loadP && loadedTier === wantedTier() && loadedVerifier === settings.verifier) return loadP;
   const tier = (loadedTier = wantedTier());
+  loadedVerifier = settings.verifier;
   const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   const p = (async () => {

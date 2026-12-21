@@ -13,13 +13,16 @@ await p.addInitScript((scheme) => {
 }, scheme);
 await p.goto("http://127.0.0.1:8766/", { waitUntil: "load" }); await p.waitForTimeout(3000);
 // dock label
-ok((await p.textContent("#pron span")) === "التجويد", scheme + " dock says التجويد (7.10: «الأخطاء السابقة» moved into أخطائي)");
-const fits = await p.evaluate(() => [...document.querySelectorAll("#dock .dk, nav .dk")].every((d) => d.querySelector("span").scrollWidth <= d.clientWidth + 1));
+// (7.28: the button is «وضع القراءة», «القراءة» where the screen is narrow)
+const lbl = await p.evaluate(() => [...document.querySelectorAll("#pron span")].filter((x) => x.offsetParent).map((x) => x.textContent).join("|"));
+ok(lbl === (await p.evaluate(() => innerWidth < 380) ? "القراءة" : "وضع القراءة"), scheme + " dock says " + lbl);
+const fits = await p.evaluate(() => [...document.querySelectorAll("#dock .dk, nav .dk")].every((d) => { const sp = [...d.querySelectorAll("span")].find((x) => x.offsetParent); return !sp || sp.scrollWidth <= d.clientWidth + 1; }));
 ok(fits, "dock labels fit their buttons");
 await p.screenshot({ path: `/tmp/dock-${scheme}.png`, clip: { x: 0, y: 690, width: 360, height: 90 } });
-await p.evaluate(() => localStorage.setItem("tasmee.pronAsked", "1")); await p.click("#pron"); ok((await p.getAttribute("#pron", "aria-label")) === "إيقاف كشف أخطاء التجويد" && (await p.getAttribute("#pron", "aria-pressed")) === "true", "after a tap: pressed, and read out as turning off"); await p.waitForTimeout(2600);
+await p.evaluate(() => localStorage.setItem("tasmee.pronAsked", "1")); await p.click("#pron"); await p.waitForTimeout(300); await p.click('#sheet [data-md="pron"]'); await p.waitForTimeout(150); await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(400);
+ok((await p.getAttribute("#pron", "aria-pressed")) === "true" && (await p.textContent("#mode-tag")) === "تجويد", "التجويد turned on in «وضع القراءة»: the button is lit and the microphone says so");
 await p.screenshot({ path: `/tmp/dock2-${scheme}.png`, clip: { x: 0, y: 690, width: 360, height: 90 } });
-await p.click("#pron");
+await p.click("#pron"); await p.waitForTimeout(300); await p.click('#sheet [data-md="pron"]'); await p.waitForTimeout(150); await p.evaluate(() => document.getElementById("sheet-x").click()); await p.waitForTimeout(400);
 // map
 await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="map"]'); await p.waitForTimeout(400);
 ok(await p.isVisible("#map"), "map open");

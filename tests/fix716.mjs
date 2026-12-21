@@ -66,7 +66,7 @@ async function open(page, extra = {}, plan = null) {
   for (let w = 1; w <= 5; w++) await p.pos(39, 6, w);
   await p.waitForTimeout(1300);
   const st = await p.evaluate(() => ({ page: localStorage.getItem("tasmee.page"), txt: document.getElementById("live-txt").textContent, held: document.getElementById("live-chip").classList.contains("held") }));
-  ok(st.page === "458" && st.held && /خارج الورد/.test(st.txt) && !(await p.evaluate(() => document.getElementById("go-here").offsetParent)), "reading on into 459 is not followed: still page 458, and told so " + JSON.stringify(st));
+  ok(st.page === "458" && st.held && /خارج الورد/.test(st.txt) && !(await p.evaluate(() => document.getElementById("go-here"))), "reading on into 459 is not followed: still page 458, and told so " + JSON.stringify(st));
   await p.screenshot({ path: "/tmp/f716-out.png" });
   await p.pos(39, 3, 1); await p.pos(39, 3, 2); await p.waitForTimeout(300);
   ok(!(await p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), "back on the page: the notice is gone");

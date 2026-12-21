@@ -1,4 +1,4 @@
-// قراءة فقط inside the memorization wird: no stops or marks; a far move is not followed; a near skip counts as read; repetitions count
+// الأخطاء off («قراءة فقط» before 7.28) inside the memorization wird: no stops or marks; a far move is not followed; a near skip counts as read; repetitions count
 import { chromium } from "playwright-core";
 const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
 const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(8000);
@@ -9,7 +9,8 @@ await p.addInitScript(() => {
   window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
   if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
   localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
-  localStorage.setItem("tasmee.settings", JSON.stringify({ plain: true }));
+  // (what «قراءة فقط» became in 7.28: الأخطاء off + التنقّل on; already told where it lives)
+  localStorage.setItem("tasmee.settings", JSON.stringify({ plain: true, jump: "follow" })); localStorage.setItem("tasmee.modeV", "1");
   const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   localStorage.setItem("tasmee.hifz", JSON.stringify({ enabled: true, start: 3, dir: 1, perDay: 1, reps: 3, near: 0, far: 0, memorized: [1, 2], cursor: 4, lastRev: {}, day: { key, newPages: [3], reps: {}, nearDone: [], farPages: [], farDone: [] } }));
 });
@@ -24,7 +25,7 @@ const len = await p.evaluate(() => 0);
 const L = { 6: 10, 7: 14, 8: 11, 9: 9, 10: 12, 11: 9, 12: 6, 13: 20, 14: 16, 15: 8, 16: 13 };
 await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
 await p.click("#hz-go"); await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(300);
-{ const tx = await p.evaluate(() => document.getElementById("live-txt").textContent); ok(/قراءة فقط/.test(tx), "the wird take runs as قراءة فقط: " + tx); }
+{ const tx = await p.evaluate(() => document.getElementById("live-txt").textContent); ok(/بلا أخطاء/.test(tx), "the wird take runs with الأخطاء off (what «قراءة فقط» became in 7.28): " + tx); }
 for (const a of [6, 7]) for (let w = 1; w <= L[a]; w++) await pos(2, a, w, [2, 6, 1]);
 await chk("wrong_word", 2, 7, 3);
 // 1. a near skip forward: 2:8 and 2:9 not heard, the engine finds 2:10

@@ -122,9 +122,8 @@ await step("settings", async () => {
   await p.click('[data-seg="tier"] [data-v="full"]'); await p.waitForTimeout(150); console.log("tier note full:", await txt("#tier-note"));
   await p.click('[data-seg="tier"] [data-v="lite"]'); await p.waitForTimeout(150); console.log("tier note lite:", await txt("#tier-note"));
   await p.click('[data-seg="tier"] [data-v="auto"]'); await p.waitForTimeout(150);
-  console.log("jump note:", await txt("#jump-note"));
-  await p.click('[data-seg="jump"] [data-v="follow"]'); await p.waitForTimeout(150); console.log("jump note follow:", await txt("#jump-note"), "| saved:", await p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).jump));
-  await p.click('[data-seg="jump"] [data-v="hold"]'); await p.waitForTimeout(150);
+  // (7.28: «إذا نسيت آية أو انتقلت» and «قراءة فقط» live in «وضع القراءة» now: one row here opens it; stop728 tests it)
+  console.log("mode row:", await p.evaluate(() => !!document.getElementById("mode-open") && !document.querySelector('[data-seg="jump"]')));
   console.log("version line:", await txt("#sheet .note.ver"));
   for (const sw of await p.$$("#sheet [data-sw]:not([data-sw=recordTakes])")) { await sw.click(); await p.waitForTimeout(60); await sw.click(); }
   await p.evaluate(() => document.querySelector('[data-seg="theme"] [data-v="light"]')?.click()); await p.waitForTimeout(300); await shot("20-settings-light");

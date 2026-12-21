@@ -6,7 +6,8 @@ import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
 import { fullShell, loadEngine, autoTier } from "../engine";
 import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errList, S, closeSheet } from "./common";
-import { live, starting, syncPlain } from "./live";
+import { live, starting } from "./live";
+import { modeSheet } from "./mode";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
 import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
 import { Recorder, clearRecs } from "../rec";
@@ -18,10 +19,6 @@ import { onPage } from "./scrub";
 import { syncHeat } from "./veil";
 
 // ---------- settings ----------
-/** what the chosen answer to a skip or a move means */
-export const jumpNote = () => settings.jump === "follow"
-  ? "يتابعك أينما قرأت، وينبّهك على ما تخطّيته دون أن يوقفك"
-  : "إذا تخطّيت أكثر من ثلاث كلمات أو انتقلت لموضع آخر يتوقف حتى ترجع وتكمل. الكلمة والكلمتان والثلاث ينبّهك عليها فقط";
 /** what the chosen listening model means on this device */
 /** the full model in the app: downloaded on request, its progress shown in the note */
 export let fullPoll = 0;
@@ -63,12 +60,10 @@ export function settingsSheet() {
     <div class="btns"><button class="btn wide" id="dl-open">${ICON.down} التحميلات</button></div>
 
     <h3>التلاوة</h3>
-    <div class="set"><span>قراءة فقط<small>بلا تصحيح ولا تنبيه. تبدّله أيضاً بضغطة مطوّلة على المايك</small></span>${sw("plain", settings.plain)}</div>
-    <div class="set"><span>إذا نسيت آية أو انتقلت<small id="jump-note">${jumpNote()}</small></span>${seg("jump", [["hold", "أوقفني"], ["follow", "تابِع معي"]], settings.jump)}</div>
+    <div class="set"><span>وضع القراءة<small>الأخطاء والتجويد والتنقّل. وهو زر «وضع القراءة» في الشريط السفلي</small></span><button class="linkbtn" id="mode-open" type="button">افتح</button></div>
 
     <h3>الفتح عليك</h3>
-    <div class="set"><span>الفتح عليك<small>ما يظهر حين تضغط «افتح عليّ»</small></span>${seg("hint", [["word", "كلمة"], ["ayah", "آية"]], settings.hint)}</div>
-    <div class="set"><span>إذا سكتّ<small>يفتح عليك وحده بعد هذه المدة</small></span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
+    <div class="set"><span>إذا سكتّ<small>يفتح عليك كلمة وحده بعد هذه المدة</small></span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
 
     <h3>بياناتك</h3>
     <div class="set"><span>احفظ تسجيل تلاواتي<small>يُسجَّل صوتك في كل تلاوة لتسمعه أو ترسله لشيخك من «السجل». يبقى في جهازك فقط: آخر ${arNum(30)} تسجيلاً، ومن التلاوة الطويلة أول ${arNum(Recorder.MAX_MIN)} دقيقة</small></span>${sw("recordTakes", settings.recordTakes)}</div>
@@ -104,7 +99,7 @@ export function settingsSheet() {
     <div class="set"><span>زر «أتممت» في الودجت<small>يحسب القسم منتهياً بلا قراءة، بعد تأكيد</small></span><div class="seg" data-wl="done">${[["1", "يظهر"], ["0", "مخفي"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div></details>` : ""}
 
     <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات الكاملة</button></div>
-    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت زر «التجويد». محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
+    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة». محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
     <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
@@ -121,11 +116,10 @@ export function settingsSheet() {
     if (k === "theme" || k === "accent") applyTheme();
     if (k === "tjScheme") setTjScheme(settings.tjScheme);
     if (k === "repeat") repLabel();
-    if (k === "jump") $("jump-note").textContent = jumpNote();
     if (k === "tier") { $("tier-note").textContent = tierNote(); if (!live && !starting) loadEngine().catch(() => {}); }
   })));
   body.querySelectorAll<HTMLElement>("[data-sw]").forEach((b) => (b.onclick = async () => {
-    const k = b.dataset.sw as "follow" | "vibrate" | "plain" | "showSummary" | "autoBackup" | "recordTakes";
+    const k = b.dataset.sw as "follow" | "vibrate" | "showSummary" | "autoBackup" | "recordTakes";
     if (k === "recordTakes" && !settings.recordTakes) {
       // turned on: the microphone's permission is asked now, not in the middle of a take
       try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); }
@@ -135,7 +129,6 @@ export function settingsSheet() {
       settings.recordTakes = false; saveSettings(); b.classList.remove("on"); b.setAttribute("aria-checked", "false"); return;
     } else if (k === "recordTakes" && settings.recordTakes) { clearRecs(); }
     settings[k] = !settings[k]; saveSettings();
-    if (k === "plain") syncPlain();
     if (k === "autoBackup") { autoBackup(true); $("ab-note").textContent = autoBackupNote(); }
     b.classList.toggle("on", settings[k]); b.setAttribute("aria-checked", String(settings[k]));
   }));
@@ -148,6 +141,7 @@ export function settingsSheet() {
   document.getElementById("tjk-open")?.addEventListener("click", () => tajweedKey(settingsSheet));
   $("dl-open").onclick = () => downloadsView(settingsSheet);
   $("look-open").onclick = () => lookSheet(settingsSheet);
+  $("mode-open").onclick = () => modeSheet();
   $<HTMLSelectElement>("keep").onchange = async (e) => {
     const el = e.target as HTMLSelectElement, d = Number(el.value) as (typeof KEEP_DAYS)[number];
     if (d) {

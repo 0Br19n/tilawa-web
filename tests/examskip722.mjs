@@ -1,4 +1,4 @@
-// 7.22: a quiz stays in its question, and every word passed over is a mistake of its own
+// 7.22: a quiz stays in its question. 7.28: words passed over stop it at the first of them (one mistake, not shown)
 import { chromium } from "playwright-core";
 const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",`--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
 const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(8000);
@@ -31,28 +31,39 @@ console.log("question:", q.keys.length, "words", q.keys[0], "…", q.keys.at(-1)
 // a like phrase somewhere else in the mushaf: not gone to
 await pos("42:28:1", "42:28:1"); await pos("42:28:2", "42:28:1"); await pos("42:28:3", "42:28:1"); await p.waitForTimeout(400);
 ok(!(await p.evaluate(() => /الشورى/.test(document.getElementById("live-txt").textContent))) && (await marks()).length === 0, "a place outside the question is not followed");
-// the first three words, then on from the 10th: words 4–9 are six mistakes
+// 7.28 (the owner, 12-18): the first three words, then on from the 10th. The quiz no longer goes along and marks the
+// six words passed over: it stops at the fourth, which is one mistake and is not given away, until it is read.
+const held = () => p.evaluate(() => document.getElementById("live-chip").classList.contains("held"));
+const stopAt = () => p.evaluate(() => document.querySelector("#pager .w.stop")?.dataset.k ?? (document.querySelector("#bl-text .bw.stop") ? "(in the running text)" : ""));
 for (const k of q.keys.slice(0, 3)) await pos(k, q.keys[0]);
 await pos(q.keys[9], q.keys[9]); await pos(q.keys[10], q.keys[9]); await p.waitForTimeout(600);
 let m = await marks();
-ok(q.keys.slice(3, 9).every((k) => m.includes(k)) && m.length === 6 && await said(q.keys[10]), `six words passed over: each a mistake (${m.length}), and the reading goes on`);
-const cue = (await p.textContent("#cue")).replace(/\s+/g, " ");
-ok(/الأخطاء ٦/.test(cue), "counted in the question's line: " + cue.slice(-40));
-ok(!(await p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), "not stopped and sent back");
-// going back for two of them: mistakes no longer
+ok(await held() && /^خطأ · أكمل من حيث وقفت/.test(await p.textContent("#live-txt")), "six words passed over: the quiz stops and says so, without naming the place: " + (await p.textContent("#live-txt")));
+ok(m.length === 0 && !!(await stopAt()) && !(await said(q.keys[10])) && !(await said(q.keys[5])), `nothing of what was passed over is marked or shown; only the place of the stop (${await stopAt()})`);
+let cue = (await p.textContent("#cue")).replace(/\s+/g, " ");
+ok(/الأخطاء ١/.test(cue), "one mistake in the question's line: " + cue.slice(-40));
+// reading on elsewhere changes nothing
+await pos(q.keys[11], q.keys[9]); await pos(q.keys[12], q.keys[9]); await p.waitForTimeout(300);
+ok(await held() && /الأخطاء ١/.test((await p.textContent("#cue")).replace(/\s+/g, " ")), "reading on from the wrong place: still stopped, still one mistake");
+// back at the word waited for: goes on, the mistake of the place stays on it
 await pos(q.keys[3], q.keys[3]); await pos(q.keys[4], q.keys[3]); await pos(q.keys[5], q.keys[3]); await p.waitForTimeout(500);
 m = await marks();
-ok(!m.includes(q.keys[3]) && !m.includes(q.keys[4]) && !m.includes(q.keys[5]) && m.length === 3, `read after all: mistakes no longer (${m.length} left)`);
-// 7.26: one of a stretch passed over held: the whole stretch is a mistake no longer, out of the count, and stays in view
+ok(!(await held()) && m.length === 1 && m[0] === q.keys[3] && !(await stopAt()), `the word waited for is read: the quiz goes on, with the one mistake on that word (${m.join(" ")})`);
+// (two words left out are still marked at once, each one, as before: 7.24)
+await pos(q.keys[8], q.keys[3]); await p.waitForTimeout(400);
+m = await marks();
+ok(!(await held()) && m.includes(q.keys[6]) && m.includes(q.keys[7]) && m.length === 3, `two words left out: no stop, each a mistake (${m.length} in all)`);
+// 7.26: a mistake held: removed, out of the count, its word stays in view
 const left = await marks();
-await p.evaluate((k) => window.dismissForTest?.(k), left[1]);
-if ((await marks()).length === left.length) { // (no test hook: a real long press on the word, in the view recited in)
-  const sel = (await p.evaluate(() => document.body.classList.contains("blind"))) ? `#bl-text [data-k="${left[1]}"]` : `#pager .w[data-k="${left[1]}"]`;
-  await p.evaluate((q) => document.querySelector(q).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })), sel);
-  await p.waitForTimeout(500);
+for (let i = 0; i < left.length; i++) {
+  const k = (await marks())[0];
+  if (!k) break; // (one of a stretch passed over takes the whole stretch with it)
+  const sel = (await p.evaluate(() => document.body.classList.contains("blind"))) ? `#bl-text [data-k="${k}"]` : `#pager .w[data-k="${k}"]`;
+  await p.evaluate((q) => document.querySelector(q)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })), sel);
+  await p.waitForTimeout(400);
 }
 m = await marks();
-ok(m.length === 0 && /الأخطاء ٠/.test((await p.textContent("#cue")).replace(/\s+/g, " ")), `held one word of the stretch: all of it removed (${left.length} → ${m.length}), and the count is zero`);
-ok(await p.evaluate((ks) => ks.every((k) => !!document.querySelector(`#bl-text [data-k="${k}"], #pager .w.said[data-k="${k}"]`)), left), "…and its words stay in view");
+ok(m.length === 0 && /الأخطاء ٠/.test((await p.textContent("#cue")).replace(/\s+/g, " ")), `held: removed (${left.length} → ${m.length}), and the count is zero`);
+ok(await p.evaluate((ks) => ks.every((k) => !!document.querySelector(`#bl-text [data-k="${k}"], #pager .w.said[data-k="${k}"]`)), left), "…and the words stay in view");
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 await b.close(); process.exit(fails || errs.length ? 1 : 0);

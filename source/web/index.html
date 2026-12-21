@@ -36,14 +36,14 @@
 <main id="pager" aria-label="المصحف"></main>
 
 <div id="cue" hidden></div>
-<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span><button id="go-here" type="button">تابع من هنا</button></div>
+<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span></div>
 
 <section id="blind" hidden aria-live="polite">
   <div class="bl-head"><b id="bl-where">تسميع بلا مصحف</b><small id="bl-sub"></small></div>
   <div id="bl-text" class="bl-text"></div>
   <p id="bl-empty" class="bl-empty">اضغط الميكروفون واقرأ من حفظك من أي موضع.<br>لن يظهر المصحف، وتظهر هنا الكلمات التي قرأتها فقط، والأخطاء بالأحمر.</p>
 </section>
-<button id="hint" hidden aria-label="افتح عليّ"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>افتح عليّ</span></button>
+<div id="hint" hidden role="group" aria-label="افتح عليّ"><button type="button" data-h="word" aria-label="افتح عليّ كلمة">كلمة</button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><button type="button" data-h="ayah" aria-label="افتح عليّ الآية">آية</button></div>
 
 <button id="vmode" hidden aria-label="بلا مصحف"><svg viewBox="0 0 24 24"><path d="M12 6.5C10.2 5.2 7.6 4.6 4 4.8v13c3.6-.2 6.2.4 8 1.7 1.8-1.3 4.4-1.9 8-1.7v-13c-3.6-.2-6.2.4-8 1.7zM12 6.5v13"/></svg><span>بلا مصحف</span></button>
 <div id="player" class="mini" hidden>
@@ -62,9 +62,10 @@
   <button id="veil" class="dk" aria-pressed="false" aria-label="إخفاء الآيات"><svg viewBox="0 0 24 24"><path class="eye" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle class="eye" cx="12" cy="12" r="2.8"/><path class="slash" d="M4 4l16 16"/></svg><span>إخفاء</span></button>
   <button id="mic" class="mic" aria-label="ابدأ التلاوة">
     <span class="lvl" id="lvl"></span>
+    <span id="mode-tag" hidden></span>
     <svg class="glyph" viewBox="0 0 24 24"><path id="mic-glyph" d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"/></svg>
   </button>
-  <button id="pron" class="dk" aria-pressed="false" aria-label="كشف أخطاء التجويد"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span>التجويد</span></button>
+  <button id="pron" class="dk" aria-pressed="false" aria-label="وضع القراءة"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lg">وضع القراءة</span><span class="sm">القراءة</span></button>
   <button data-open="listen" class="dk"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>السماع</span></button>
 </nav>
 

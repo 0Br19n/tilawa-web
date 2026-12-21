@@ -14,7 +14,7 @@ export const DAYS: [DayBg, string, string, string, string][] = [
 export const ACCENTS: [Accent, string, string, string][] = [
   ["gold", "ذهبي", "#D6B36A", "#A9812F"], ["green", "زمردي", "#58C9A4", "#128466"], ["teal", "فيروزي", "#56C7D4", "#0C7689"], ["blue", "أزرق", "#7FAEF5", "#2B63BD"],
   ["violet", "بنفسجي", "#B79CF0", "#7350C4"], ["rose", "وردي", "#F093A8", "#BA4565"], ["copper", "نحاسي", "#E8A06A", "#AB5A1C"], ["silver", "فضي", "#C8D0D4", "#5C6973"]];
-const DOCK_NAMES: Record<DockKey, string> = { hifzhub: "الأوراد", veil: "إخفاء", pron: "التجويد", listen: "السماع" };
+const DOCK_NAMES: Record<DockKey, string> = { hifzhub: "الأوراد", veil: "إخفاء", pron: "وضع القراءة", listen: "السماع" };
 const DOCK_ICONS: Record<DockKey, string> = {
   hifzhub: '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/>',
   veil: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
