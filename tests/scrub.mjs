@@ -29,7 +29,7 @@ await p.click(".sc-back", { position: { x: 30, y: 200 } }); await p.waitForTimeo
 ok(await p.evaluate(() => document.getElementById("scrub").hidden), "a tap outside closes it");
 // juz strip
 await fb("juz"); await p.waitForTimeout(500);
-await p.evaluate(() => { const s = document.getElementById("sc-strip"); s.scrollLeft = s.scrollLeft - 2 * 64; }); await p.waitForTimeout(900);
+await p.evaluate(() => { const s = document.getElementById("sc-strip"); s.scrollLeft = s.scrollLeft - 2 * 64; }); await p.waitForFunction(() => localStorage.getItem("tasmee.page") === "502", null, { timeout: 4000 }).catch(() => {}); await p.waitForTimeout(300);
 ok((await cur()) === 502, "juz 24 → juz 26 starts on page 502: " + await cur());
 await p.screenshot({ path: "/tmp/s3.png" });
 await p.click(".sc-back", { position: { x: 30, y: 200 } });

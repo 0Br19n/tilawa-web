@@ -163,14 +163,22 @@ const validMistake = (m: unknown): m is Mistake => {
   return !!su && Number.isInteger(a) && (a as number) >= 1 && (a as number) <= su.n && Number.isInteger(w) && (w as number) >= 0 && typeof m.text === "string";
 };
 const validSession = (s: unknown): s is SessionRec => isObj(s) && typeof s.start === "number" && typeof s.ms === "number" && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
+let sessRaw: string | null = null, sessKept: SessionRec[] | null = null;
 export const state = {
   get page() { const p = get<number>("page", 1); return Number.isInteger(p) && p >= 1 && p <= 604 ? p : 1; },
   set page(p: number) { put("page", p); },
   get bookmarks() { return ids(get<unknown>("bookmarks", [])); }, // ayah ids
   set bookmarks(b: number[]) { put("bookmarks", b); },
   get sessions() {
-    const v = get<unknown>("sessions", []);
-    return (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake) }));
+    // (7.34) the log as last read is kept while what is stored has not changed: reading and checking 400 takes at
+    // every use (several at opening, and at each sheet) was felt on a slow phone. Each caller gets its own copy
+    let raw: string | null = null; try { raw = localStorage.getItem("tasmee.sessions"); } catch { /* none */ }
+    if (raw !== sessRaw || !sessKept) {
+      let v: unknown = []; try { v = raw ? JSON.parse(raw) : []; } catch { /* unreadable: none */ }
+      sessKept = (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake) }));
+      sessRaw = raw;
+    }
+    return sessKept.map((s) => ({ ...s, ayahs: s.ayahs.slice(), mistakes: s.mistakes.map((m) => ({ ...m })) }));
   },
   set sessions(s: SessionRec[]) { put("sessions", s.slice(-400)); },
   get covered() { return ids(get<unknown>("covered", [])); }, // ayah ids ever recited

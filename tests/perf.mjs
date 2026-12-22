@@ -1,20 +1,23 @@
 // How heavy the page is on a slow phone: a trace of each scenario with the processor slowed (CDP), summed by kind of work.
 //   node perf.mjs <port> <scenario> [throttle=6]     scenarios: start | flip | take | blind | idle | veilflip | hub
 import { chromium } from "playwright-core";
+import fs from "node:fs";
 const [port = "8766", scen = "start", rateS = "6"] = process.argv.slice(2);
 const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${process.cwd()}/jump/${process.env.WAV || "silence"}.wav`] });
 const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
 const p = await ctx.newPage(); p.setDefaultTimeout(60000);
 const errs = []; p.on("pageerror", (e) => errs.push(e.message));
 const cdp = await ctx.newCDPSession(p);
+if (process.env.FONTS) await p.route("https://verses.quran.foundation/**", async (r) => { const u = r.request().url(), f = "/tmp/qpcfonts/" + u.replace(/[^a-z0-9.]+/gi, "_"); if (!fs.existsSync(f)) return r.abort(); await r.fulfill({ body: fs.readFileSync(f), contentType: "font/woff2", headers: { "access-control-allow-origin": "*" } }); });
 const W = (k) => { const [s, a, w] = k.split(":").map(Number); return { surah: s, ayah: a, word: w }; };
-await p.addInitScript(([scen]) => {
+await p.addInitScript(([scen, fonts]) => {
+  window.__PG = fonts ? "462" : "50";
   const Wk = window.Worker; window.__w = []; window.__msgs = 0;
   window.Worker = class extends Wk { constructor(...a) { super(...a); window.__w.push(this); this.addEventListener("message", () => window.__msgs++); const pm = this.postMessage.bind(this); this.postMessage = (...x) => { window.__posts = (window.__posts || 0) + 1; return pm(...x); }; } };
   window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
   window.__long = []; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration)))).observe({ entryTypes: ["longtask"] }); } catch {}
   if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
-  localStorage.clear(); localStorage.setItem("tasmee.page", "50"); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.modeV", "1"); localStorage.setItem("tasmee.stopTip", "1");
+  localStorage.clear(); localStorage.setItem("tasmee.page", window.__PG || "50"); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1"); localStorage.setItem("tasmee.modeV", "1"); localStorage.setItem("tasmee.stopTip", "1");
   const st = { showSummary: false };
   if (scen === "blind") { st.veil = true; st.blind = true; }
   if (scen === "veilflip" || scen === "veiltake") st.veil = true;
@@ -26,7 +29,7 @@ await p.addInitScript(([scen]) => {
     localStorage.setItem("tasmee.sessions", JSON.stringify(ss));
     localStorage.setItem("tasmee.covered", JSON.stringify(Array.from({ length: 6000 }, (_, i) => i + 1)));
   }
-}, [scen]);
+}, [scen, !!process.env.FONTS]);
 const trace = async (run) => {
   const evs = [];
   cdp.on("Tracing.dataCollected", (d) => evs.push(...d.value));
@@ -67,7 +70,7 @@ if (scen === "start") {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: +rateS });
   if (process.env.PROF) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); }
   res = await trace(async () => {
-    if (scen === "flip") { for (let i = 0; i < 12; i++) { await p.evaluate(() => { const el = document.getElementById("pager"); el.scrollBy({ left: -el.clientWidth, behavior: "smooth" }); }); await settle(700); } }
+    if (scen === "flip") { for (let i = 0; i < (process.env.FONTS ? 9 : 12); i++) { await p.evaluate(() => { const el = document.getElementById("pager"); el.scrollBy({ left: -el.clientWidth, behavior: "smooth" }); }); await settle(700); } }
     if (scen === "veilflip") { for (let i = 0; i < 12; i++) { await p.evaluate(() => { const el = document.getElementById("pager"); el.scrollBy({ left: -el.clientWidth, behavior: "smooth" }); }); await settle(700); } }
     if (scen === "take" || scen === "blind" || scen === "veiltake") {
       // three pages read at four words a second

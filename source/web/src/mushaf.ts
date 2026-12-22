@@ -189,7 +189,16 @@ export class Mushaf {
 
   onPage(f: Listener) { this.listeners.push(f); }
   /** the pages' room changed (bars hidden or shown): lay them out again */
-  refit() { this.rendered.forEach((p) => this.fit(p)); this.go(this.cur, false); }
+  refit() {
+    // (7.34) the page in view at once, and the pages beside it one at a time after it has been drawn: all five
+    // measured in the tap that hides the bars made that tap slow to answer
+    const cur = this.cur;
+    if (this.rendered.has(cur)) this.fit(cur);
+    this.go(cur, false);
+    const rest = [...this.rendered].filter((p) => p !== cur).sort((x, y) => Math.abs(x - cur) - Math.abs(y - cur));
+    const step = () => { const p = rest.shift(); if (p === undefined) return; if (this.rendered.has(p)) this.fit(p); setTimeout(step, 0); };
+    requestAnimationFrame(() => setTimeout(step, 0));
+  }
   get page() { return this.cur; }
 
   private width() { return this.el.clientWidth || window.innerWidth; }
@@ -260,13 +269,14 @@ export class Mushaf {
   }
 
   /** switch between our mushaf and a printed one */
-  setKind(kind: MushafKind, layout: Layout | null) {
+  /** `show`: false at opening, when the page to show is not yet set (page 1 was drawn and measured for nothing) */
+  setKind(kind: MushafKind, layout: Layout | null, show = true) {
     this.kind = kind;
     this.layout = layout; // (our own mushaf draws its words with the printed pages' glyphs too)
     document.body.classList.toggle("printed", kind !== "app");
     document.body.dataset.mushaf = kind;
     this.rerenderAll();
-    this.go(this.cur, false);
+    if (show) this.go(this.cur, false);
   }
 
   /** `k2`: the second of two words a printed mushaf writes as one glyph; the glyph shows what either of them carries */
@@ -515,9 +525,11 @@ export class Mushaf {
       // two layouts of the page where there were seven (the heaviest thing at opening and at a first turn)
       const shape = `${W}|${H}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`, g = this.fitNear.get(shape) ?? 0;
       if (this.fontReady.has(p) && g > lo && g + .3 < hi) {
-        if (!fits(g)) { hi = g; n = 6; }
-        else if (!fits(g + .3)) { lo = g; n = 0; }
-        else lo = g + .3;
+        // (the larger first: when it does not fit and the size itself does, the page is left laid out at its size,
+        // and nothing more is measured)
+        if (fits(g + .3)) lo = g + .3;
+        else if (fits(g)) { lo = g; n = 0; }
+        else { hi = g; n = 6; }
       }
       for (let i = 0; i < n; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
       this.fitNear.set(shape, lo);

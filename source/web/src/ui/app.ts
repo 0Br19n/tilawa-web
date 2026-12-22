@@ -28,7 +28,7 @@ export async function boot() {
   mushaf.onMissingFont = () => downloadsView();
   mushaf.onScrub = scrubOpen;
   // every mushaf here is the Madina mushaf's pages: the same page breaks, and its own glyphs for the words
-  try { const lay = await loadLayout(); setPageStarts(lay.pageStart); mushaf.setKind(settings.mushaf, lay); }
+  try { const lay = await loadLayout(); setPageStarts(lay.pageStart); mushaf.setKind(settings.mushaf, lay, false); }
   catch { if (settings.mushaf !== "app") { settings.mushaf = "app"; saveSettings(); } }
   // a tap on the page (a word or not) only hides or brings back the bars; holding a word opens what is behind it:
   // the ayah (tafsir, listening…) or the mistake marked on it, and while reciting it marks a mistake of one's own.
