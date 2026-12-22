@@ -61,13 +61,25 @@ function syncDockListen() {
   b.classList.toggle("paused", !!player.id && !player.playing);
   b.setAttribute("aria-label", player.id ? "شريط الاستماع" : "السماع");
 }
-// the screen stays on while reciting, listening, or for a while after a touch: not for as long as the app is open
-export let audioOn = false, lastTouch = Date.now(), keptOn: boolean | null = null;
+// (7.33, the owner: «شيل الميزة هذه دام يستهلك البطارية») The screen is kept on only while a recitation is listened
+// to (the microphone open or about to be): if it went dark then, the take would end half a minute later. While the
+// reciter's voice plays, and while the mushaf is only read, the screen follows the phone's own timeout (the voice goes
+// on with the screen off: ListenService). Before 7.33: also while listening, and for three minutes after a touch.
+type ScreenLock = { release(): Promise<void>; addEventListener(t: "release", f: () => void): void };
+let keptOn: boolean | null = null, screenLock: ScreenLock | null = null;
 export function keepScreen() {
+  const on = !!live || starting;
   const sh = (window as unknown as { Shell?: { keepOn?(on: boolean): void } }).Shell;
-  if (!sh?.keepOn) return;
-  const on = !!live || starting || audioOn || Date.now() - lastTouch < 180000;
-  if (on !== keptOn) { keptOn = on; try { sh.keepOn(on); } catch {} }
+  if (sh?.keepOn) { if (on !== keptOn) { keptOn = on; try { sh.keepOn(on); } catch {} } return; }
+  // (the web version: the browser's own screen lock, where it has one)
+  const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<ScreenLock> } }).wakeLock;
+  if (!wl) return;
+  if (on && !screenLock && document.visibilityState === "visible") {
+    wl.request("screen").then((l) => {
+      if (!(live || starting) || screenLock) return void l.release().catch(() => {});
+      screenLock = l; l.addEventListener("release", () => { if (screenLock === l) screenLock = null; });
+    }).catch(() => {});
+  } else if (!on && screenLock) { const l = screenLock; screenLock = null; l.release().catch(() => {}); }
 }
 /** the notification while the reciter's voice plays (Android): the ayah, the reciter, and its buttons */
 function syncNote() {
@@ -127,10 +139,12 @@ export function init() {
   const browsed = () => { if (!player.id) return; lastBrowse = Date.now(); clearTimeout(backT); if (settings.listenBack === "wait") backT = window.setTimeout(followListen, BACK_MS + 50); };
   $("pager").addEventListener("pointerdown", browsed, { passive: true });
   $("pager").addEventListener("touchmove", browsed, { passive: true });
-  addEventListener("pointerdown", () => { lastTouch = Date.now(); keepScreen(); }, true);
+  // (the microphone opened or closed; and now and then, for a lock the browser took back while the page was away)
+  addEventListener("tasmee-mic", keepScreen);
+  document.addEventListener("visibilitychange", keepScreen);
   setInterval(keepScreen, 15000);
+  keepScreen();
   player.onState = (playing, err) => {
-    audioOn = playing; keepScreen();
     $("pl-icon").setAttribute("d", playing ? "M8 5h3v14H8zM13 5h3v14h-3z" : "M7.5 4.5l12 7.5-12 7.5z");
     syncNote(); syncDockListen();
     if (err) toast(err, "err", 4500);

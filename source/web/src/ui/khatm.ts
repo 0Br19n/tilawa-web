@@ -80,11 +80,11 @@ export function khatmSetup(edit = false) {
   let from = edit ? cur.pos : 1;
   const DAYS = [7, 10, 15, 20, 30, 60];
   const body = openSheet(edit ? "إعدادات الختمة" : "ورد الختمة", `
-    ${edit ? "" : `<p class="note">حدّد كم تقرأ كل يوم، ويتابع التطبيق تلاوتك صفحة صفحة حتى تختم، ثم يبدأ ختمة جديدة.</p>`}
+    ${edit ? "" : `<p class="note">حدّد وردك اليومي، ويتابعك التطبيق حتى تختم ثم يبدأ ختمة جديدة.</p>`}
     <div class="set"><span>أختم خلال<small>يحسب عدد الصفحات اليومية</small></span><div class="seg" id="kh-days">${DAYS.map((n) => `<button data-v="${n}">${arNum(n)}</button>`).join("")}</div></div>
     <div class="set"><span>صفحات يومياً</span><div class="stepper"><button data-st="-1" aria-label="أنقص الصفحات">−</button><output id="kh-per"></output><button data-st="1" aria-label="زد الصفحات">+</button></div></div>
     <div class="set"><span>${edit ? "الصفحة التالية" : "تبدأ من صفحة"}<small id="kh-from-su"></small></span><input class="sel pg-in" id="kh-from" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${from}" aria-label="صفحة البداية"></div>
-    <div class="set"><span>اسم الورد<small>اختياري، يميّزه إن كان لك أكثر من ختمة</small></span><input class="sel nm-in" id="kh-name" type="text" maxlength="30" value="${esc(edit ? cur.name ?? "" : "")}" placeholder="ورد الختمة" aria-label="اسم الورد"></div>
+    <div class="set"><span>اسم الورد<small>اختياري</small></span><input class="sel nm-in" id="kh-name" type="text" maxlength="30" value="${esc(edit ? cur.name ?? "" : "")}" placeholder="ورد الختمة" aria-label="اسم الورد"></div>
     <p class="note" id="kh-sum"></p>
     <div class="btns"><button class="btn primary wide" id="kh-save">${edit ? "حفظ التعديل" : "ابدأ الختمة"}</button>
     ${edit ? `<button class="btn wide" id="kh-del" style="color:var(--carmine)">إيقاف الورد</button>` : ""}</div>`, { tall: true, back: edit ? khatmSheet : hifzHub });

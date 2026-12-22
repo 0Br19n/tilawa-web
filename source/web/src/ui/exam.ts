@@ -295,7 +295,7 @@ export function examResult(e: Exam) {
       ${errs.size ? `<ul class="ex-errs">${[...errs].map((k) => { const w = word(k); return `<li><span class="qtxt">${esc(w.t)}</span><small>${w.at}</small><button class="dl-btn" data-x="${k}" aria-label="ليس خطأً">${ICON.x}</button></li>`; }).join("")}</ul>` : `<p class="note">لم يسجّل التطبيق أخطاء.</p>`}
       <button class="btn wide ex-add" data-add>${ICON.plus} أضف خطأ</button>
       <div class="set"><span>أخطاء لم ينتبه لها التطبيق</span><div class="stepper"><button data-m="-1" aria-label="أنقص">−</button><output>${arNum(more)}</output><button data-m="1" aria-label="زد">+</button></div></div>
-      <p class="note">صحّح قبل الاعتماد: احذف ما ليس خطأً بعلامة ✕، وزد ما فات التطبيق. النتيجة تتبع العدد.</p>
+      <p class="note">قبل الاعتماد: احذف ما ليس خطأً بـ✕ وزد ما فات، والنتيجة تتبع العدد.</p>
       <div class="btns"><button class="btn primary" data-ok>اعتمد النتيجة</button></div></div>`;
   };
   // «ليس خطأً»: out of the take that recorded it too, so the history, the colours and the weak words follow the result
@@ -440,7 +440,7 @@ export function quizMe() {
     own: () => (mem.length ? `من محفوظك كله · ${pagesN(mem.length)}` : "لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً") });
   const body = openSheet("اختبرني", `
     ${pick.html}
-    <p class="note">يسألك من موضع فيما اخترت: تبدأ منه غيباً وتكمل، وتوقف المايك متى شئت.</p>
+    <p class="note">يسألك من موضع فيما اخترت، فتكمل منه غيباً.</p>
     <div class="btns"><button class="btn primary wide" id="qz-go">${ICON.target} اختبرني</button></div>`, { back: hifzHub });
   pick.wire(body);
   $("qz-go").onclick = () => {

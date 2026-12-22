@@ -13,10 +13,10 @@ export function downloadsView(back?: () => void) {
   if (back) dlBack = back;
   const body = openSheet("التحميلات", `
     <h3 style="margin-top:0">المصاحف</h3>
-    <p class="note">المصاحف المطبوعة تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة لتقرأ بلا إنترنت.</p>
+    <p class="note">تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة للقراءة بلا إنترنت.</p>
     <ul class="list" id="ms-list"></ul>
     <h3>التفاسير</h3>
-    <p class="note">الميسر موجود في التطبيق. والبقية تُحمَّل سورةً سورة عند فتحها، أو حمّلها كاملة.</p>
+    <p class="note">الميسر في التطبيق، والبقية تُحمَّل عند فتحها أو كاملة.</p>
     <ul class="list" id="tf-list"></ul>
     <h3>التلاوات</h3>
     <p class="note">حمّل تلاوة قارئ لتستمع إليها بلا إنترنت.</p>
@@ -126,7 +126,7 @@ export function reciterDownloads(rec: string, back?: () => void) {
         <button class="btn primary" id="d-all">${ICON.down} تحميل المصحف كاملاً</button>
         <button class="btn" id="d-use">${rec === settings.reciter ? `${ICON.check} القارئ الحالي` : "اجعله القارئ الحالي"}</button>
       </div>
-      <p class="note">المصحف كاملاً قرابة ${fmtMB(reciterBytes(rec))}، فيُفضّل Wi‑Fi. أو حمّل السور التي تحتاجها فقط.</p>
+      <p class="note">كاملاً قرابة ${fmtMB(reciterBytes(rec))} (يُفضّل Wi‑Fi)، أو حمّل ما تحتاجه من السور.</p>
       <ul class="list">${surahs.map((s, i) => {
         const n = i + 1;
         const st = have.has(n) ? "done" : queued.has(n) ? "q" : "";

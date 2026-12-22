@@ -70,9 +70,13 @@ public class Listening extends BroadcastReceiver {
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق", action(c, "stop", 4)).build())
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
             .build();
-        nm.notify(ID, n);
+        // (7.33) playing: the notification is the listening service's own, which keeps the app alive with the screen
+        // off; paused: the service ends and the notification stays as an ordinary one
+        if (playing) { if (!ListenService.play(c, n)) nm.notify(ID, n); }
+        else { ListenService.end(true); nm.notify(ID, n); }
     }
     static void hide(Context c) {
+        ListenService.end(false);
         ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);
         if (session != null) { session.setActive(false); session.release(); session = null; }
     }

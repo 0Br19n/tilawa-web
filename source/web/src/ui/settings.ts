@@ -36,12 +36,12 @@ export function watchFull() {
 export const tierNote = () => {
   const sh = fullShell(), st = sh?.fullState() ?? "ready";
   if (sh && st.startsWith("dl:")) return `جارٍ تحميل النموذج الكامل… ${arNum(Number(st.slice(3)))}٪`;
-  if (sh && settings.tier === "full" && st !== "ready") return "النموذج الكامل غير محمّل: يُستعمل الخفيف حتى تحمّله (قرابة ٦٨ ميجا)";
+  if (sh && settings.tier === "full" && st !== "ready") return "الكامل غير محمّل (٦٨ ميجا): يُستعمل الخفيف";
   return tierNoteBase();
 };
 export const tierNoteBase = () => settings.tier === "auto"
-  ? `يختار لجهازك: ${autoTier() === "full" ? "الكامل" : "الخفيف، وهو الأسرع والأسلس على الجوال ودقته قريبة من الكامل"}`
-  : settings.tier === "full" ? "أدق قليلاً وأثقل: قد يتأخر عن تلاوتك على الجوال" : "أسرع وأخف، ودقته قريبة من الكامل";
+  ? `يختار لجهازك: ${autoTier() === "full" ? "الكامل" : "الخفيف"}`
+  : settings.tier === "full" ? "أدق قليلاً وأثقل على الجوال" : "أسرع وأخف، ودقته قريبة";
 export function settingsSheet() {
   const seg = (name: string, opts: [string, string][], val: string) =>
     `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -49,42 +49,38 @@ export function settingsSheet() {
   const body = openSheet("الإعدادات", `
     <button class="lk-open" id="look-open" type="button"><span class="lk-dots">${ACCENTS.slice(0, 4).map(([, , n, d]) => `<i style="background:${document.documentElement.dataset.theme === "dark" ? n : d}"></i>`).join("")}</span><span class="main"><b>المظهر</b><small>الألوان والخلفية وترتيب الشريط السفلي</small></span><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
     <h3>المصحف</h3>
-    <div class="set"><span>الوضع الليلي<small>تلقائي: يتبع إعداد الجوال</small></span>${seg("theme", [["auto", "تلقائي"], ["light", "نهاري"], ["dark", "ليلي"]], settings.theme)}</div>
-    <div class="set"><span>الأرقام<small>في القوائم والعدّادات. أرقام الآيات في المصحف تبقى كما هي</small></span>${seg("digits", [["ar", "&#1633;&#1634;&#1635;"], ["en", "123"]], settings.digits)}</div>
-    <div class="set"><span>شكل المصحف<small id="ms-sub">${settings.mushaf === "app" ? "مصحف التطبيق: تقدر تكبّر خطه" : esc(mushafInfo(settings.mushaf)!.sub) + "، وحجمه ثابت"}</small></span>
+    <div class="set"><span>الوضع الليلي</span>${seg("theme", [["auto", "تلقائي"], ["light", "نهاري"], ["dark", "ليلي"]], settings.theme)}</div>
+    <div class="set"><span>الأرقام</span>${seg("digits", [["ar", "&#1633;&#1634;&#1635;"], ["en", "123"]], settings.digits)}</div>
+    <div class="set"><span>شكل المصحف<small id="ms-sub"${settings.mushaf === "app" ? " hidden" : ""}>${settings.mushaf === "app" ? "" : esc(mushafInfo(settings.mushaf)!.sub)}</small></span>
       <select class="sel" id="ms">${[["app", "مصحف التطبيق"], ...MUSHAFS.map((m) => [m.id, m.name])].map(([v, l]) => `<option value="${v}" ${v === settings.mushaf ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="set"><span>حجم الخط<small>${settings.mushaf === "app" ? "الحجم الأصلي يملأ الصفحة كالمصحف الورقي" : "للمصحف المطبوع حجم ثابت كصفحته الورقية"}</small></span>
+    <div class="set"><span>حجم الخط${settings.mushaf === "app" ? "" : "<small>ثابت في هذا المصحف</small>"}</span>
       <div class="stepper${settings.mushaf === "app" ? "" : " off"}" id="fs-st"><button data-fs="-1" aria-label="تصغير">−</button><output id="fs">${arNum(Math.round(settings.fontScale * 100))}٪</output><button data-fs="1" aria-label="تكبير">+</button></div></div>
 
     ${settings.mushaf === "tajweed" ? `<div class="set col"><span>ألوان التجويد<small><button class="linkbtn" id="tjk-open">مفتاح الألوان</button></small></span>${seg("tjScheme", TJ_SCHEMES.map((x) => [x.id, x.name]), settings.tjScheme)}</div>` : ""}
     <div class="btns"><button class="btn wide" id="dl-open">${ICON.down} التحميلات</button></div>
 
-    <h3>التلاوة</h3>
-    <div class="set"><span>وضع القراءة<small>الأخطاء والتجويد والتنقّل. وهو زر «وضع القراءة» في الشريط السفلي</small></span><button class="linkbtn" id="mode-open" type="button">افتح</button></div>
-
-    <h3>الفتح عليك</h3>
-    <div class="set"><span>إذا سكتّ<small>يفتح عليك كلمة وحده بعد هذه المدة</small></span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
-
-    <h3>السماع</h3>
-    <div class="set"><span>إذا قلّبت أثناء السماع<small>متى يرجعك المصحف إلى الآية التي يقرؤها القارئ</small></span>
+    <h3>التلاوة والسماع</h3>
+    <div class="set"><span>وضع القراءة</span><button class="linkbtn" id="mode-open" type="button">افتح</button></div>
+    <div class="set"><span>افتح عليّ إذا سكتّ</span>${seg("autoHint", [["0", "لا"], ["3", "٣ ث"], ["5", "٥ ث"], ["8", "٨ ث"]], String(settings.autoHint))}</div>
+    <div class="set"><span>الرجوع لآية القارئ إذا قلّبت</span>
       <select class="sel" id="lback" aria-label="الرجوع لموضع القراءة أثناء السماع">${([["now", "فوراً"], ["wait", "بعد ٥ ثوانٍ"], ["never", "لا يرجع"]] as const).map(([v, l]) => `<option value="${v}" ${v === settings.listenBack ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <h3>بياناتك</h3>
-    <div class="set"><span>احفظ تسجيل تلاواتي<small>يُسجَّل صوتك في كل تلاوة لتسمعه أو ترسله لشيخك من «السجل». يبقى في جهازك فقط: آخر ${arNum(30)} تسجيلاً، ومن التلاوة الطويلة أول ${arNum(Recorder.MAX_MIN)} دقيقة</small></span>${sw("recordTakes", settings.recordTakes)}</div>
-    <div class="set"><span>مدة حفظ السجل<small>التلاوات وتسجيلاتها وسجل الأوراد الأقدم من هذه المدة تُحذف وحدها. محفوظك وألوان أخطائك لا تتأثر</small></span>
+    <div class="set"><span>احفظ تسجيل تلاواتي<small>يبقى في جهازك: آخر ${arNum(30)} تسجيلاً، وأول ${arNum(Recorder.MAX_MIN)} دقيقة من الطويلة</small></span>${sw("recordTakes", settings.recordTakes)}</div>
+    <div class="set"><span>مدة حفظ السجل<small>الأقدم يُحذف وحده، ومحفوظك لا يتأثر</small></span>
       <select class="sel" id="keep" aria-label="مدة حفظ السجل">${KEEP_DAYS.map((d) => `<option value="${d}" ${d === settings.keepDays ? "selected" : ""}>${keepName(d)}</option>`).join("")}</select></div>
     ${shell()?.autoBackup ? `<div class="set"><span>نسخة احتياطية كل أسبوع<small id="ab-note">${autoBackupNote()}</small></span>${sw("autoBackup", settings.autoBackup)}</div>` : ""}
     <div class="btns" style="margin-top:4px">
       <button class="btn" id="bk-save">${ICON.down} حفظ نسخة الآن</button>
       <button class="btn" id="bk-load">${ICON.up} استرجاع نسخة</button>
     </div>
-    <p class="note">النسخة ملف فيه إعداداتك وأورادك ومحفوظك وسجلك، تنقله لجوال آخر وتسترجعه منه.</p>
+    <p class="note">ملف فيه أورادك ومحفوظك وسجلك، تنقله لجوال آخر.</p>
 
 
     <details class="more"><summary>إعدادات متقدمة</summary>
     <div class="set"><span>تقليب الصفحات مع التلاوة</span>${sw("follow", settings.follow)}</div>
-    <div class="set"><span>نتيجة التلاوة بعد الانتهاء<small>الأخطاء والمدة بعد كل تلاوة</small></span>${sw("showSummary", settings.showSummary)}</div>
+    <div class="set"><span>نتيجة التلاوة بعد الانتهاء</span>${sw("showSummary", settings.showSummary)}</div>
     <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
-    <div class="set"><span>متى يُحسب الخطأ<small>«بمهلة» تسمح لك بتصحيح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
+    <div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
     <div class="set"><span>نموذج الاستماع<small id="tier-note">${tierNote()}</small></span>${seg("tier", [["auto", "تلقائي"], ["full", "كامل"], ["lite", "خفيف"]], settings.tier)}</div>
     ${fullShell()?.fullState() === "ready" ? `<div class="btns"><button class="btn wide" id="full-rm">حذف النموذج الكامل من الجوال (٦٨ ميجا)</button></div>` : ""}
     <div class="btns"><button class="btn wide" id="wipe">مسح السجل والعلامات</button></div>
@@ -93,16 +89,16 @@ export function settingsSheet() {
     </details>
 
     ${shell()?.setReminders ? `<details class="more"><summary>ودجت الشاشة الرئيسية</summary>
-    <p class="note">شكل الودجت وألوانه. كل اختيار يظهر عليه فوراً.</p>
     <div class="set col"><span>المظهر</span><div class="seg wide" data-wl="theme">${[["app", "يتبع التطبيق"], ["dark", "ليلي"], ["light", "نهاري"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
     <div class="set col"><span>اللون</span><div class="seg wide wl-acc" data-wl="accent">${[["g", "ذهبي", "#D6B36A"], ["e", "أخضر", "#5FB58A"], ["b", "أزرق", "#6C9FE6"], ["r", "وردي", "#D9788C"], ["s", "فضي", "#AEB8BB"]].map(([v, l, c]) => `<button data-v="${v}"><i style="background:${c}"></i>${l}</button>`).join("")}</div></div>
     <div class="set col"><span>الخلفية</span><div class="seg wide" data-wl="alpha">${[["100", "معتمة"], ["70", "نصف شفافة"], ["40", "شفافة"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
     <div class="set"><span>الزوايا</span><div class="seg" data-wl="round">${[["1", "دائرية"], ["0", "خفيفة"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
-    <div class="set col"><span>الأزرار<small>تلقائي: كلمات إذا اتسع الودجت، ورموز إذا ضاق</small></span><div class="seg wide" data-wl="btn">${[["auto", "تلقائي"], ["icons", "رموز دائماً"], ["words", "كلمات دائماً"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
-    <div class="set"><span>زر «أتممت» في الودجت<small>يحسب القسم منتهياً بلا قراءة، بعد تأكيد</small></span><div class="seg" data-wl="done">${[["1", "يظهر"], ["0", "مخفي"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div></details>` : ""}
+    <div class="set col"><span>الأزرار<small>تلقائي: كلمات إن اتسع، ورموز إن ضاق</small></span><div class="seg wide" data-wl="btn">${[["auto", "تلقائي"], ["icons", "رموز دائماً"], ["words", "كلمات دائماً"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
+    <div class="set"><span>زر «أتممت» في الودجت<small>يُتمّ القسم بلا قراءة، بعد تأكيد</small></span><div class="seg" data-wl="done">${[["1", "يظهر"], ["0", "مخفي"]].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div></details>` : ""}
 
     <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات الكاملة</button></div>
-    <p class="note" style="margin-top:18px">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة». محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p>
+    <details class="more"><summary>عن التطبيق</summary>
+    <p class="note">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة». محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p></details>
     <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {

@@ -45,7 +45,7 @@ export function hifzHub() {
   const wk = (kind: string, id?: string) => (id ? `${kind}.${id}` : kind);
   const body = openSheet("الأوراد", `
     <h3 class="wh">ورد اليوم</h3>
-    ${kept ? "" : `<p class="note">لم تضف ورداً بعد. أضف ورد الحفظ، أو التثبيت، أو الختمة، أو أكثر من واحد.</p>`}
+    ${kept ? "" : `<p class="note">لم تضف ورداً بعد: للحفظ، أو التثبيت، أو الختمة.</p>`}
     ${plan.enabled ? card("hifz", ICON.book, "ورد الحفظ", hDone, `أنجزت ${arNum(hp.total ? Math.round((hp.done / hp.total) * 100) : 0)}٪ من ورد اليوم`, hp.done, hp.total) : ""}
     ${ths.map((th) => { const tp = thabitProgress(th); return card(wk("thabit", th.id), ICON.layers, esc(thabitName(th)), tp.total > 0 && tp.done >= tp.total, thabitLine(th), tp.done, tp.total); }).join("")}
     ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}

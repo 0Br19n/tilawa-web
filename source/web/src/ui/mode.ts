@@ -13,8 +13,8 @@ import { $, openSheet, ask, toast } from "./common";
 import { live, starting } from "./live";
 
 const roamNote = () => settings.jump === "follow"
-  ? "يتابعك أينما قرأت، ولا يحسب ما بين الموضعين"
-  : settings.plain ? "مطفأ: يتابعك حول موضعك فقط، نصف صفحة قبله وبعده" : "مطفأ: يتابعك حول موضعك فقط (نصف صفحة قبله وبعده)، وإن قرأت من غيره وقف حتى تقرأ الكلمة المنتظَرة";
+  ? "يتبعك أينما قرأت"
+  : settings.plain ? "مطفأ: يتابعك حول موضعك فقط" : "مطفأ: يقف عند موضعك إن قرأت من غيره";
 /** the bar's button lit and a word on the microphone, when the mode is not the usual one */
 export function syncMode() {
   // (a word or two that fit on the microphone: with الأخطاء off, التجويد has nothing to show)
@@ -30,8 +30,8 @@ export function syncMode() {
 export function modeSheet() {
   const sw = (name: string, on: boolean) => `<button class="sw ${on ? "on" : ""}" data-md="${name}" role="switch" aria-checked="${on}"></button>`;
   const body = openSheet("وضع القراءة", `
-    <div class="set"><span>الأخطاء<small>يحسب أخطاءك وينبّهك عليها. بإطفائه يتابع قراءتك فقط</small></span>${sw("mistakes", !settings.plain)}</div>
-    <div class="set"><span>التجويد<small>يكشف أخطاء أحكام التجويد: المدّ والغنّة والقلقلة والتفخيم (تجريبي)</small></span>${sw("pron", settings.pron)}</div>
+    <div class="set"><span>الأخطاء<small>مطفأ: يتابع قراءتك بلا حساب أخطاء</small></span>${sw("mistakes", !settings.plain)}</div>
+    <div class="set"><span>التجويد<small>المدّ والغنّة والقلقلة والتفخيم (تجريبي)</small></span>${sw("pron", settings.pron)}</div>
     <div class="set"><span>التنقّل<small id="md-roam">${roamNote()}</small></span>${sw("roam", settings.jump === "follow")}</div>
     <div class="set"><span>مدقّق الكلمات<small>فحص ثانٍ لكل كلمة (تجريبي)، قد يخطّئ الصحيح</small></span>${sw("verifier", settings.verifier)}</div>
     <p class="md-note" id="md-live"${live ? "" : " hidden"}>الأخطاء والتجويد والمدقّق تسري من التلاوة التالية، والتنقّل من الآن.</p>`);

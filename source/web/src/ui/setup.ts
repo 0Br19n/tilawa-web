@@ -51,7 +51,7 @@ export function hifzSetup(edit = false) {
         <div class="set"><span>تكرار كل مقطع</span><div class="stepper"><button data-st="partReps:-1" aria-label="أنقص تكرار المقطع">−</button><output id="o-preps"></output><button data-st="partReps:1" aria-label="زد تكرار المقطع">+</button></div></div>
         <div class="set"><span>تكرار الربط<small>المقاطع السابقة مع الجديد معاً</small></span><div class="stepper"><button data-st="joinReps:-1" aria-label="أنقص تكرار الربط">−</button><output id="o-jreps"></output><button data-st="joinReps:1" aria-label="زد تكرار الربط">+</button></div></div>
       </details>
-      <div class="set" data-newrow><span>التلقين قبل القراءة<small>تسمع الجديد من القارئ قبل أن تقرأه. يحتاج إنترنت أو سورة محمّلة</small></span><button class="sw" id="o-talqin" role="switch"></button></div>`)}
+      <div class="set" data-newrow><span>التلقين قبل القراءة<small>تسمع الجديد من القارئ أولاً (بإنترنت أو سورة محمّلة)</small></span><button class="sw" id="o-talqin" role="switch"></button></div>`)}
     ${grp(3, "كيف تراجع؟", "الجوار: آخر ما حفظته، كل يوم. والمراجعة: محفوظك الأقدم بالتناوب.", `
       <div class="set"><span>الجوار<small>آخر كم صفحة حفظتها · الصفر يوقفه</small></span><div class="stepper"><button data-st="near:-1" aria-label="أنقص الجوار">−</button><output id="o-near"></output><button data-st="near:1" aria-label="زد الجوار">+</button></div></div>
       <div class="set"><span>تكرار الجوار<small>كم مرة تقرأ كل صفحة منه</small></span><div class="stepper"><button data-st="nearReps:-1" aria-label="أنقص تكرار الجوار">−</button><output id="o-nrev"></output><button data-st="nearReps:1" aria-label="زد تكرار الجوار">+</button></div></div>
@@ -60,13 +60,13 @@ export function hifzSetup(edit = false) {
       <p class="note calc" id="far-note"></p>
       <div class="set"><span>تكرار المراجعة<small>كم مرة تقرأ كل صفحة منها</small></span><div class="stepper"><button data-st="revReps:-1" aria-label="أنقص تكرار المراجعة">−</button><output id="o-rrev"></output><button data-st="revReps:1" aria-label="زد تكرار المراجعة">+</button></div></div>
       <details class="more" id="o-radv" ${base.farBy === "juz" || (base.revOrder ?? "auto") !== "auto" || foldsOpen ? "open" : ""}><summary>متقدمة</summary>
-        <div class="set"><span>المراجعة بالأجزاء<small>كل يوم جزء من محفوظك بالدور، وما لم تحفظه من الجزء لا يدخل</small></span><button class="sw" id="o-byjuz" role="switch"></button></div>
+        <div class="set"><span>المراجعة بالأجزاء<small>كل يوم جزء من محفوظك بالدور</small></span><button class="sw" id="o-byjuz" role="switch"></button></div>
         <div class="set" id="juz-row"><span>أجزاء كل يوم</span><div class="stepper"><button data-st="juzN:-1" aria-label="أنقص الأجزاء">−</button><output id="o-juzn"></output><button data-st="juzN:1" aria-label="زد الأجزاء">+</button></div></div>
         <div class="set col"><span>ترتيب القراءة عند التكرار<small id="o-rord-note"></small></span><div class="seg wide" id="o-rord"><button data-v="auto">تلقائي</button><button data-v="page">صفحة صفحة</button><button data-v="round">دورات</button></div></div>
       </details>`)}
     ${grp(5, "القيود", "القيود تجعل الالتزام أصعب، لكنها تضمن أن ما تحفظه متقن. كلها اختيارية: شغّل ما تريد، وغيّرها متى شئت.", `
       <div class="set col"><span>إذا بقي من ورد أمس شيء<small id="o-hold-note"></small></span><div class="seg wide" id="o-hold"><button data-v="none">أكمل عادي</button><button data-v="new">أوقف الجديد</button><button data-v="all">أوقف الكل</button></div></div>
-      <div class="set" data-newrow><span>تسميع الجديد<small>تسمّعه غيباً بعد التكرار، ولا يُحسب محفوظاً حتى تجتاز</small></span><button class="sw" id="o-tnew" role="switch"></button></div>
+      <div class="set" data-newrow><span>تسميع الجديد<small>غيباً بعد التكرار، ولا يُحسب محفوظاً حتى تجتاز</small></span><button class="sw" id="o-tnew" role="switch"></button></div>
       <details class="more" id="o-mrow-new"><summary>تعديل دقيق لتسميع الجديد</summary>
         <div class="set"><span>أقصى عدد للأخطاء<small id="o-tmax-new-note"></small></span><div class="stepper"><button data-st="tmaxNew:-1" aria-label="أنقص أقصى الأخطاء">−</button><output id="o-tmax-new"></output><button data-st="tmaxNew:1" aria-label="زد أقصى الأخطاء">+</button></div></div>
       </details>
@@ -86,7 +86,7 @@ export function hifzSetup(edit = false) {
         <div class="set"><span>عدد الأسئلة<small id="o-qn-far-note"></small></span><div class="stepper"><button data-st="qnFar:-1" aria-label="أنقص عدد الأسئلة">−</button><output id="o-qn-far"></output><button data-st="qnFar:1" aria-label="زد عدد الأسئلة">+</button></div></div>
         <div class="set"><span>مقدار كل سؤال</span><div class="stepper"><button data-st="qlenFar:-1" aria-label="أنقص مقدار السؤال">−</button><output id="o-qlen-far"></output><button data-st="qlenFar:1" aria-label="زد مقدار السؤال">+</button></div></div></div>
       </details>
-      <p class="note" id="o-tnote">الأصل خطأ واحد لكل نصف صفحة، وإن زادت أخطاؤك أعدت الموضع. وما فات التطبيق سجّله بضغطة مطوّلة على الكلمة.</p>`)}
+      <p class="note" id="o-tnote">الأصل خطأ لكل نصف صفحة، فإن زدت أعدت الموضع. ما فات التطبيق سجّله بضغطة مطوّلة.</p>`)}
     ${grp(4, edit ? "أضف محفوظاً سابقاً" : recorded.length ? "محفوظك السابق" : "هل عندك محفوظ سابق؟", edit ? "صفحات أو سور تحفظها من قبل: تدخل في المراجعة ويتجاوزها الجديد." : recorded.length ? "تُبنى عليه الخطة: يدخل في المراجعة ويتجاوزه الجديد." : "يدخل في المراجعة ويتجاوزه الجديد. إن لم يكن عندك محفوظ فتجاوز هذه الخطوة.", `
       ${edit || !recorded.length ? "" : `<div class="pick2" id="msrc"><button data-v="app"><b>المسجّل في التطبيق</b><small>${pagesN(recorded.length)}</small></button><button data-v="new"><b>أحدده من جديد</b><small>بدل المسجّل</small></button></div>
       <p class="note" id="msrc-note"></p>`}

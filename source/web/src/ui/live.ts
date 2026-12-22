@@ -73,6 +73,7 @@ export function micUI(mode: "idle" | "loading" | "live") {
   $("live-chip").hidden = mode === "idle";
   document.body.classList.toggle("live", mode !== "idle");
   syncHint();
+  try { dispatchEvent(new Event("tasmee-mic")); } catch { /* (the screen's lock follows the microphone: ui/player.ts) */ }
 }
 /**
  * Telling the engine where a recitation starts lets it check from the very first word. It takes one surah only, and

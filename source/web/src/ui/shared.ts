@@ -54,7 +54,7 @@ export function wireGo(root: HTMLElement) {
 }
 export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
   if (!recited.length) {
-    openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال قليلاً، ثم اضغط زر المايكروفون مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
+    openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال، ثم حاول مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
     $("again").onclick = () => { closeSheet(); startLive(); };
     return;
   }
@@ -169,7 +169,7 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
       box.innerHTML = (r.from ? `<p class="note">هذا التفسير يشمل الآيات من الآية ${arNum(r.from)}.</p>` : "") + paras;
     } catch {
       if (settings.tafsir === tid && document.getElementById("tf-body"))
-        box.innerHTML = `<p class="note">يحتاج هذا التفسير إنترنت أول مرة، ثم يبقى في جوالك. أو حمّله كاملاً من «تحميل التفاسير» تحت.</p>`;
+        box.innerHTML = `<p class="note">يحتاج إنترنت أول مرة ثم يبقى في جوالك، أو حمّله كاملاً من «تحميل التفاسير».</p>`;
     }
   };
   document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => (b.onclick = () => showTafsir(b.dataset.tf!)));

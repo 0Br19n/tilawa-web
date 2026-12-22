@@ -50,16 +50,6 @@ export function init() {
     let tries = 0;
     const poll = async () => { if (!(await offlineReady()) && ++tries < 40) setTimeout(poll, 3000); };
     setTimeout(poll, 4000);
-    // keep the screen on while the mushaf is open, as the Android app does (the phone would dim it mid-recitation)
-    type Lock = { release(): Promise<void>; addEventListener(t: "release", f: () => void): void };
-    let lock: Lock | null = null;
-    const awake = async () => {
-      const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<Lock> } }).wakeLock;
-      if (!wl || lock || document.visibilityState !== "visible") return;
-      try { const l = await wl.request("screen"); lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; }); } catch {}
-    };
-    document.addEventListener("visibilitychange", awake);
-    awake();
   }
   // (the Android app too, which has no service worker)
   setTimeout(checkVersion, 8000);

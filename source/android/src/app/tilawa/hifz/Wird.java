@@ -267,8 +267,9 @@ public class Wird extends AppWidgetProvider {
     static String icon(String go) {
         if (go.endsWith("near")) return "wi_near";
         if (go.endsWith("far")) return "wi_far";
-        if (go.endsWith("thabit")) return "wi_thabit";
-        if (go.endsWith("khatm")) return "wi_khatm";
+        // (7.31: several of a kind, "go:thabit.2", "go:khatm.3": until 7.33 those rows were drawn with the icon of الجديد)
+        if (go.contains("thabit")) return "wi_thabit";
+        if (go.contains("khatm")) return "wi_khatm";
         return "wi_new";
     }
     static String sheetOf(String go) {

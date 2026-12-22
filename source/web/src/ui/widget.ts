@@ -269,7 +269,7 @@ export function remindersSheet() {
   const rems = loadRems();
   openSheet("التذكيرات", `<div id="rem-list"></div>
     <div class="btns"><button class="btn" id="rem-add">+ أضف تذكيراً</button></div>
-    <p class="note">تذكير الورد يخبرك بما بقي منه، ولا يصلك إن أتممته في يومه.</p>
+    <p class="note">يخبرك بما بقي من الورد، ولا يصلك إن أتممته.</p>
     ${(shell() as { battery?(): void } | undefined)?.battery ? `<p class="note">إذا تأخر التذكير فاستثنِ «تلاوة» من توفير البطارية. <button class="linkbtn" id="rem-bat">افتح إعداد البطارية</button></p>` : ""}`, { back: hifzHub });
   document.getElementById("rem-bat")?.addEventListener("click", () => (shell() as { battery?(): void }).battery?.());
   const save = (ask = false) => { saveRems(rems); syncReminder(ask); };

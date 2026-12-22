@@ -33,7 +33,7 @@ export function lookSheet(back?: () => void) {
       <div class="set col"><span>الوضع<small>تلقائي: يتبع إعداد الجوال</small></span>
         <div class="seg wide" data-lk="theme">${([["auto", "تلقائي"], ["light", "نهاري"], ["dark", "ليلي"]] as [Theme, string][]).map(([v, l]) => `<button type="button" data-v="${v}" class="${settings.theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <h3>لون التطبيق</h3>
-      <p class="note">للأزرار والعناوين والعلامات. لا يتغيّر لون نص المصحف ولا الأخطاء.</p>
+      <p class="note">للأزرار والعناوين، لا لنص المصحف ولا الأخطاء.</p>
       <div class="lk-acc" data-lk="accent">${ACCENTS.map(([v, name, night, day]) => `<button type="button" data-v="${v}" class="${settings.accent === v ? "on" : ""}" aria-pressed="${settings.accent === v}"><i style="background:${dark ? night : day}"></i><small>${name}</small></button>`).join("")}</div>
       <h3>خلفية الليل${dark ? "" : `<em class="lk-tag">تظهر في الوضع الليلي</em>`}</h3>
       ${sw("nightBg", NIGHTS)}

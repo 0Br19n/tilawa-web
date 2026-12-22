@@ -109,7 +109,7 @@ export function thabitSheet() {
     }).join("")}
     ${thabitOwes(t).length ? `<div class="set exrow"><span>التسميع<small>${pagesN(thabitOwes(t).length)} غيباً والمصحف مخفي · أقصى الأخطاء ${arNum(thabitMax(t))} للصفحة</small></span><button class="btn" id="th-tasmee">${ICON.mic} ابدأ</button></div>` : ""}
     ${t.quiz && d.pages.length ? `<div class="set exrow"><span>اختبار التثبيت<small>${d.quizOk ? "اجتزته ✓ · الإعادة للتجربة ونتيجتك محفوظة" : `${plural(thabitQuizN(t), "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال نصف صفحة · أقصى الأخطاء ${arNum(thabitQuizMax(t))}${thabitQuizOwed(t) ? "" : " · بعد إتمام القراءة"}`}</small></span>${d.quizOk ? `<button class="btn" id="th-requiz">${ICON.target} أعد</button>` : thabitQuizOwed(t) ? `<button class="btn" id="th-quiz">${ICON.target} ابدأ</button>` : ""}</div>` : ""}
-    <p class="note" style="margin-top:12px">يُعدّ التكرار حين تتلو الصفحة كاملة بالمايك. وما لم تكمله اليوم يبقى لك غداً.</p>
+    <p class="note" style="margin-top:12px">يُعدّ التكرار بتلاوة الصفحة كاملة بالمايك، وما بقي ينتقل لغد.</p>
     ${t.rounds ? `<p class="note">دورات التثبيت التي أتممتها: ${arNum(t.rounds)}</p>` : ""}`
     : `<p class="note held">${t.src === "mem" ? "لا محفوظ معلَّماً بعد. علّم ما تحفظه في «المحفوظ»، أو اختر صفحات من الإعدادات." : "لا صفحات في هذا المدى."}</p>`}
     <div class="btns">
@@ -137,7 +137,7 @@ export function thabitSetup(edit = false) {
   const mem = loadPlan().memorized;
   const o: Pick<Thabit, "perDay" | "reps" | "src" | "from" | "to" | "test" | "quiz" | "max"> = edit ? { perDay: cur.perDay, reps: cur.reps, src: cur.src, from: cur.from, to: cur.to, test: cur.test, quiz: cur.quiz, max: cur.max } : { perDay: 3, reps: 3, test: false, quiz: false, max: -1, src: mem.length ? "mem" : "range", from: 582, to: 604 };
   const body = openSheet(edit ? "إعدادات التثبيت" : "ورد التثبيت", `
-    ${edit ? "" : `<p class="note">تقرأ كل يوم صفحات من محفوظك وتكررها، ويدور الورد على محفوظك كله ثم يبدأ من جديد.</p>`}
+    ${edit ? "" : `<p class="note">صفحات من محفوظك كل يوم بتكرار، يدور عليه كله ثم يعيد.</p>`}
     <div class="set"><span>ما تثبّته</span><div class="seg" id="th-src"><button data-v="mem">محفوظي</button><button data-v="range">من صفحة إلى صفحة</button></div></div>
     <p class="note calc" id="th-mem"></p>
     <div class="scat-range" id="th-range"><span>من صفحة</span><input class="sel pg-in" id="th-a" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${o.from}" aria-label="من صفحة"><span>إلى</span><input class="sel pg-in" id="th-b" type="number" inputmode="numeric" min="1" max="${TOTAL_PAGES}" value="${o.to}" aria-label="إلى صفحة"></div>
@@ -148,7 +148,7 @@ export function thabitSetup(edit = false) {
       <div class="set"><span>أقصى عدد للأخطاء<small id="th-max-note"></small></span><div class="stepper"><button data-st="max:-1" aria-label="أنقص">−</button><output id="th-max"></output><button data-st="max:1" aria-label="زد">+</button></div></div>
     </details>
     <p class="note calc" id="th-sum"></p>
-    <div class="set"><span>اسم الورد<small>اختياري، يميّزه إن كان لك أكثر من ورد تثبيت</small></span><input class="sel nm-in" id="th-name" type="text" maxlength="30" value="${esc(edit ? cur.name ?? "" : "")}" placeholder="ورد التثبيت" aria-label="اسم الورد"></div>
+    <div class="set"><span>اسم الورد<small>اختياري</small></span><input class="sel nm-in" id="th-name" type="text" maxlength="30" value="${esc(edit ? cur.name ?? "" : "")}" placeholder="ورد التثبيت" aria-label="اسم الورد"></div>
     <div class="btns"><button class="btn primary wide" id="th-save">${edit ? "حفظ التعديل" : "ابدأ ورد التثبيت"}</button>
     ${edit ? `<button class="btn wide" id="th-del" style="color:var(--carmine)">إيقاف الورد</button>` : ""}</div>`, { tall: true, back: edit ? thabitSheet : hifzHub });
   const LIMT: Record<string, [number, number]> = { perDay: [1, 60], reps: [1, 50], max: [-1, 20] };

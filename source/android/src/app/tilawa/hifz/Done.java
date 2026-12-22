@@ -26,8 +26,22 @@ public class Done extends Activity {
             Toast.makeText(this, "بدأ يوم جديد، لم يُحسب شيء", Toast.LENGTH_LONG).show();
             Wird.refresh(this); finish(); return;
         }
-        String name = g.equals("new") ? "الجديد" : g.equals("near") ? "الجوار" : g.equals("far") ? "المراجعة" : g.equals("thabit") ? "ورد التثبيت" : "ورد الختمة";
-        final boolean khatm = g.equals("khatm");
+        // (7.31: several of a kind, "thabit.2", "khatm.3". Until 7.33 a second ورد تثبيت was asked about as «ورد الختمة»,
+        // and a second khatma with the words of the other wirds: each is named now as its row in the widget names it)
+        final boolean khatm = g.startsWith("khatm"), thabit = g.startsWith("thabit");
+        String own = "";
+        int ofKind = 0;
+        try {
+            org.json.JSONArray rows = Reminder.data(this).optJSONArray("rows");
+            for (int i = 0; rows != null && i < rows.length(); i++) {
+                org.json.JSONObject r = rows.optJSONObject(i);
+                if (r == null) continue;
+                if (r.optString("k", "").equals(khatm ? "khatm" : thabit ? "thabit" : "hifz")) ofKind++;
+                if (r.optString("go", "").equals("go:" + g)) own = r.optString("t", "");
+            }
+        } catch (Exception e) { }
+        String name = g.equals("new") ? "الجديد" : g.equals("near") ? "الجوار" : g.equals("far") ? "المراجعة"
+            : (ofKind > 1 || g.indexOf('.') >= 0) && own.length() > 0 ? own : thabit ? "ورد التثبيت" : "ورد الختمة";
         // the widget's own look, not the phone's stock dialog: its ground, its accent, rounded like it
         boolean dark = Wird.St.of(Reminder.data(this)).dark;
         final float dp = getResources().getDisplayMetrics().density;

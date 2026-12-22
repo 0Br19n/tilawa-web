@@ -28,7 +28,7 @@ export function autoBackupNote() {
   let last: { t: number; where: string } | null = null;
   try { last = JSON.parse(localStorage.getItem(AB_KEY) ?? "null"); } catch {}
   if (!settings.autoBackup) return "موقوفة";
-  return last ? `آخر نسخة ${fmtWhen(last.t, { day: "numeric", month: "long" })}، في مجلد التنزيلات «Tilawa»` : "تُحفظ في مجلد التنزيلات «Tilawa»";
+  return last ? `آخر نسخة ${fmtWhen(last.t, { day: "numeric", month: "long" })} · التنزيلات «Tilawa»` : "في مجلد التنزيلات «Tilawa»";
 }
 export function saveBackup() {
   const d = new Date();

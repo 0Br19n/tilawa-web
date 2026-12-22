@@ -209,22 +209,22 @@ export function reviewView(tab: "weak" | "today" | "similar" = "weak") {
   const ayLine = (id: number) => { const a = ayahAt(id); return `<button class="main" style="text-align:start" data-go="${id}"><span class="qtxt">${esc(a.w.slice(0, 7).join(" "))}${a.w.length > 7 ? "…" : ""}</span><small>${surahName(a.s)} · آية ${arNum(a.a)}</small></button>`; };
   const rows = tab === "similar"
     ? (sims.length
-      ? `<p class="note">مواضع انتقلت فيها من آية إلى آية تشبهها. راجع الموضعين معاً حتى تفرّق بينهما.</p>
+      ? `<p class="note">انتقلت فيها من آية إلى شبيهتها. راجع الموضعين معاً.</p>
          ${sims.map((x) => `<div class="sim"><div class="sim-h"><small>${x.n > 1 ? `حصل ${timesN(x.n)}` : "حصل مرة"}</small><button class="dl-btn" data-unsim="${x.a}-${x.b}" aria-label="احذفه">${ICON.x}</button></div>
            <div class="sim-r"><span class="sim-l">الصواب</span>${ayLine(x.a)}</div><div class="sim-r"><span class="sim-l wrong">انتقلت إلى</span>${ayLine(x.b)}</div></div>`).join("")}`
       : `<p class="empty">لا متشابهات بعد. إذا انتقلت أثناء التسميع من آية إلى آية تشبهها، يُسجَّل الموضعان هنا.</p>`)
     : tab === "today"
     ? (today.length
-      ? `<p class="note">ما أخطأت فيه اليوم. اضغط على الموضع لتذهب إليه وتعيد تلاوته.</p>
+      ? `<p class="note">أخطاء اليوم. اضغط الموضع لتذهب إليه.</p>
          <ul class="list">${today.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""}</small></button></div></li>`).join("")}</ul>`
       : `<p class="empty">لا أخطاء اليوم.</p>`)
     : st.weak.length
-    ? `<p class="note">الكلمات التي أخطأت فيها أكثر من غيرها. اضغط على الموضع لتذهب إليه، وامسحه إذا أتقنته.</p>
+    ? `<p class="note">أكثر ما تخطئ فيه. اضغط الموضع لتذهب إليه، وامسحه إذا أتقنته.</p>
        <ul class="list">${st.weak.map(({ m, n }) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? ""} · ${timesN(n)}</small></button><button class="dl-btn" data-forget="${m.s}:${m.a}:${m.w}" aria-label="مسح هذا الخطأ">${ICON.x}</button></div></li>`).join("")}</ul>
        <div class="btns"><button class="btn wide" id="forget-all" style="color:var(--carmine)">مسح كل الأخطاء</button></div>`
     : `<p class="empty">لا أخطاء للمراجعة. تظهر هنا الكلمات التي تتكرر أخطاؤك فيها بعد جلسات التلاوة.</p>`;
   // the past mistakes coloured on the pages: off unless turned on here
-  const heatRow = `<div class="set"><span>إظهار الأخطاء السابقة على المصحف<small>تتلوّن الكلمات التي أخطأت فيها، وتغمق كلما تكرر الخطأ</small></span><button class="sw ${settings.heat ? "on" : ""}" id="rv-heat" role="switch" aria-checked="${settings.heat}"></button></div>`;
+  const heatRow = `<div class="set"><span>إظهار الأخطاء السابقة على المصحف<small>تتلوّن كلمات أخطائك، وتغمق مع التكرار</small></span><button class="sw ${settings.heat ? "on" : ""}" id="rv-heat" role="switch" aria-checked="${settings.heat}"></button></div>`;
   const body = openSheet("أخطائي", heatRow + seg + rows, { back: hifzHub });
   $("rv-heat").onclick = () => {
     settings.heat = !settings.heat; saveSettings(); syncHeat();

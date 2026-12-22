@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
         boolean fresh = b == null && li != null && (li.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
         pendingOpen = fresh && li.getStringExtra("open") != null ? li.getStringExtra("open") : "";
         if (li != null) li.removeExtra("open");
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // (7.33: the screen is kept on only while the page asks for it, during a recitation: Shell.keepOn)
         // the v2 full model (before 7.10) does not work with the v3 engine: its 68 MB are freed
         final java.io.File oldFull = new java.io.File(getFilesDir(), "full-model");
         if (oldFull.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull); } }).start();
@@ -136,6 +136,17 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), null);
                 }
+            }
+            /** (7.33) The page's own process was closed by the phone (short of memory) or crashed: without this the whole
+             *  app is closed with it, or stays as a blank screen. The screen is built again, as on opening. */
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                if (v != web) return true;
+                try { android.view.ViewParent par = web.getParent(); if (par instanceof android.view.ViewGroup) ((android.view.ViewGroup) par).removeView(web); web.destroy(); } catch (Exception e) { }
+                web = null;
+                Listening.hide(MainActivity.this);
+                try { recreate(); } catch (Exception e) { finish(); }
+                return true;
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -208,7 +219,7 @@ public class MainActivity extends Activity {
                     catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception e2) { } }
                 }});
             }
-            /** the screen kept on or left to the phone's own timeout: the page asks for it while reciting, listening or just touched */
+            /** the notification of the reciter's voice (and, from 7.33, the service that keeps it playing with the screen off) */
             @android.webkit.JavascriptInterface
             public void listening(final String title, final String sub, final boolean playing, final boolean on) {
                 runOnUiThread(new Runnable() { public void run() {
@@ -222,6 +233,7 @@ public class MainActivity extends Activity {
                     if (on) Listening.show(MainActivity.this, title, sub, more == null ? "" : more, playing, (long) pos, (long) dur); else Listening.hide(MainActivity.this);
                 }});
             }
+            /** the screen kept on, or left to the phone's own timeout: the page asks for it while a recitation is listened to */
             @android.webkit.JavascriptInterface
             public void keepOn(final boolean on) {
                 runOnUiThread(new Runnable() { public void run() {
@@ -343,6 +355,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         Uri uri = (result == RESULT_OK && data != null) ? data.getData() : null;
+        if (web == null) return;
         if (code == SAVE_REQ) {
             boolean ok = false;
             if (uri != null && pendingBackup != null) {
@@ -377,6 +390,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.onBack ? window.onBack() : false", new android.webkit.ValueCallback<String>() {
             public void onReceiveValue(String v) {
                 if (!"true".equals(v)) MainActivity.super.onBackPressed();
@@ -411,7 +425,7 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(c);
         if (web != null) web.evaluateJavascript("window.onSystemTheme && window.onSystemTheme()", null);
     }
-    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
+    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
 
     private static String mime(String p) {
         if (p.endsWith(".html")) return "text/html";

@@ -36,7 +36,7 @@ export function wirdLog(back?: () => void) {
     return `<li><button class="row wl-day" data-day="${k}"><span class="wl-dot ${done ? "ok" : d && bits.length ? "part" : ""}"></span><span class="main"><b>${dayName(k)}</b><small>${bits.join(" · ") || "قراءات"}${sheikh ? " · عند شيخ" : ""}</small></span></button></li>`;
   };
   const body = openSheet("السجل", logTabs("wird") + (keys.length
-    ? `<p class="note">كل يوم وما تمّ فيه من ورد الحفظ. اضغط اليوم لتفاصيله.</p><ul class="list wl">${keys.map(line).join("")}</ul>`
+    ? `<p class="note">اضغط اليوم لتفاصيله.</p><ul class="list wl">${keys.map(line).join("")}</ul>`
     : `<p class="empty">لا شيء في السجل بعد. ما تقرؤه وتسمّعه من ورد الحفظ يُكتب هنا يوماً بيوم.</p>`), { tall: true, ...(back ? { back } : {}) });
   wireLogTabs(body);
   document.querySelectorAll<HTMLElement>("#sheet-body [data-day]").forEach((b) => (b.onclick = () => wirdDay(b.dataset.day!, () => wirdLog(back))));

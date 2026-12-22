@@ -80,7 +80,7 @@ export async function autoPrune() {
       const n = staleTakes(d);
       if (!n && !staleLog(d)) return; // (nothing old enough yet: asked the day there is)
       if (live || starting || S.exam || S.meQuiz || S.askClose) return; // (not over a recitation or another question: next time)
-      const yes = await ask("مدة حفظ السجل", `التطبيق يحذف وحده ما هو أقدم من <strong>${keepName(d)}</strong> من التلاوات وتسجيلاتها وسجل الأوراد. ${n ? `عندك الآن <strong>${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}</strong> أقدم من ذلك.` : "عندك الآن من سجل الأوراد ما هو أقدم من ذلك."} أحذفها؟<br><small>المحذوف لا يُسترجع. محفوظك وخطتك وألوان أخطائك لا تتأثر، وتغيّر المدة متى شئت من الإعدادات.</small>`, "احذف", { no: "أبقِ السجل كله", danger: true });
+      const yes = await ask("مدة حفظ السجل", `التطبيق يحذف وحده ما هو أقدم من <strong>${keepName(d)}</strong> من التلاوات وتسجيلاتها وسجل الأوراد. ${n ? `عندك الآن <strong>${plural(n, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}</strong> أقدم من ذلك.` : "عندك الآن من سجل الأوراد ما هو أقدم من ذلك."} أحذفها؟<br><small>المحذوف لا يُسترجع، ومحفوظك وخطتك لا يتأثران. المدة تتغيّر من الإعدادات.</small>`, "احذف", { no: "أبقِ السجل كله", danger: true });
       if (!yes) { settings.keepDays = 0; saveSettings(); toast("مدة حفظ السجل: دائماً<br><small>لن يُحذف شيء. تغيّرها من الإعدادات</small>", "", 4200); return; }
       localStorage.setItem(KEEP_OK, "1");
     }

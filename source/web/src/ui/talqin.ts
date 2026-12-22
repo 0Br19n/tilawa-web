@@ -26,9 +26,9 @@ export function talqinSheet() {
   const pick = rangePicker({ id: "tq", page, at: pa, tabs: [["range", "مقطع"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"]], by: "range", a: pa, b: pb });
   const body = openSheet("التلقين", `
     ${pick.html}
-    <div class="set"><span>تكرار كل آية<small>يقرؤها القارئ ثم تعيدها بعده، هذا العدد من المرات</small></span><div class="stepper"><button data-tq="each:-1" aria-label="أنقص تكرار الآية">−</button><output id="tq-each"></output><button data-tq="each:1" aria-label="زد تكرار الآية">+</button></div></div>
-    <div class="set"><span>تكرار المقطع كاملاً<small>بعد آياته: يقرؤه القارئ كله ثم تعيده · الصفر يتركه</small></span><div class="stepper"><button data-tq="whole:-1" aria-label="أنقص تكرار المقطع">−</button><output id="tq-whole"></output><button data-tq="whole:1" aria-label="زد تكرار المقطع">+</button></div></div>
-    <p class="note">القارئ: ${reciterName(settings.reciter)} (يتغيّر من خيارات الاستماع). يحتاج إنترنت أو سورة محمّلة.</p>
+    <div class="set"><span>تكرار كل آية<small>يقرؤها القارئ ثم تعيدها بعده</small></span><div class="stepper"><button data-tq="each:-1" aria-label="أنقص تكرار الآية">−</button><output id="tq-each"></output><button data-tq="each:1" aria-label="زد تكرار الآية">+</button></div></div>
+    <div class="set"><span>تكرار المقطع كاملاً<small>بعد الآيات: يقرؤه كله ثم تعيده</small></span><div class="stepper"><button data-tq="whole:-1" aria-label="أنقص تكرار المقطع">−</button><output id="tq-whole"></output><button data-tq="whole:1" aria-label="زد تكرار المقطع">+</button></div></div>
+    <p class="note">القارئ: ${reciterName(settings.reciter)} (من خيارات الاستماع) · بإنترنت أو سورة محمّلة</p>
     <div class="btns"><button class="btn primary wide" id="tq-go">${ICON.play} ابدأ التلقين</button></div>`, { back: hifzHub });
   pick.wire(body);
   const draw = () => { $("tq-each").textContent = arNum(o.each); $("tq-whole").textContent = o.whole ? arNum(o.whole) : "بلا"; };
