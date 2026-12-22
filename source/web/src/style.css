@@ -515,18 +515,61 @@ body.veiled.show-heat .w:not(.said):not(.m):not(.cur):not(.hint) { background: n
 .qpc.wide .pg-body.scroll { justify-content: flex-start; padding-bottom: 24px; }
 /* التعليمات: cards in the middle of the screen */
 #tour-ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, #000 62%, transparent); backdrop-filter: blur(3px); touch-action: pan-y; }
-.tour-card { position: relative; width: min(360px, 100%); max-height: calc(100dvh - 40px); overflow: auto; background: var(--paper); border: 1px solid var(--hair); border-radius: 24px; padding: 30px 22px 18px; text-align: center; font-family: Plex, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+body.lite #tour-ov { backdrop-filter: none; }
+.tour-card { position: relative; width: min(360px, 100%); max-height: calc(100dvh - 40px); overflow: auto; background: var(--paper); border: 1px solid var(--hair); border-radius: 24px; padding: 44px 18px 18px; text-align: center; font-family: Plex, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
 .tour-card.in-next { animation: tour-n .22s ease; } .tour-card.in-prev { animation: tour-p .22s ease; }
 @keyframes tour-n { from { opacity: 0; transform: translateX(-24px); } } @keyframes tour-p { from { opacity: 0; transform: translateX(24px); } }
-@media (prefers-reduced-motion: reduce) { .tour-card { animation: none !important; } }
-.tour-card .ti { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 22px; background: var(--tile); color: var(--gilt); display: grid; place-items: center; }
-.tour-card .ti svg { width: 30px; height: 30px; }
-.tour-card h2 { font-size: 19px; margin: 0 0 8px; color: var(--ink); }
-.tour-card p { font-size: 14.5px; line-height: 1.85; color: var(--soft); margin: 0; min-height: 6.5em; }
-.tour-dots { display: flex; gap: 6px; justify-content: center; margin: 16px 0 14px; direction: rtl; }
-.tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--hair); } .tour-dots i.on { background: var(--gilt-fill); width: 18px; border-radius: 4px; }
-.tour-nav { display: flex; gap: 10px; } .tour-nav .btn { flex: 1; justify-content: center; } .tour-nav .btn:disabled { opacity: .35; }
-.tour-skip { position: absolute; top: 12px; inset-inline-end: 14px; background: none; border: 0; font: inherit; font-size: 13px; color: var(--soft); padding: 6px; cursor: pointer; }
+.tour-card h2 { font-size: 20px; margin: 0 0 8px; color: var(--ink); }
+.tour-card p { font-size: 14.5px; line-height: 1.85; color: var(--soft); margin: 0 4px; min-height: 5.6em; }
+.tour-dots { display: flex; gap: 6px; justify-content: center; margin: 12px 0 14px; direction: rtl; }
+.tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--hair); cursor: pointer; } .tour-dots i.on { background: var(--gilt-fill); width: 18px; border-radius: 4px; }
+.tour-nav { display: flex; gap: 10px; } .tour-nav .btn { flex: 1; justify-content: center; min-height: 48px; font-size: 16px; }
+.tour-skip { position: absolute; top: 8px; inset-inline-end: 12px; background: none; border: 0; font: inherit; font-size: 13px; color: var(--soft); padding: 8px; cursor: pointer; }
+/* the cards' pictures: the screen itself in small, moving (the mushaf's own words, the app's own colours) */
+.tv { position: relative; height: 178px; margin: 0 0 16px; border-radius: 18px; background: var(--tile); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px 16px; }
+.tv svg { width: 16px; height: 16px; }
+.tv-line { direction: rtl; font: 400 23px/1.95 Quran, serif; color: var(--ink); text-align: center; }
+.tv-w { border-radius: 5px; padding: 0 .08em; }
+.tv-follow .tv-w, .tv-wrong .tv-w { opacity: .28; animation: tv-say 7s infinite; animation-delay: calc(var(--i) * .42s + .5s); }
+.tv-wrong .tv-w.bad { animation-name: tv-bad; }
+@keyframes tv-say { 0% { opacity: .28; background: transparent; } 3% { opacity: 1; background: var(--gilt-wash); } 9% { opacity: 1; background: transparent; } 76% { opacity: 1; } 84%, 100% { opacity: .28; } }
+@keyframes tv-bad { 0% { opacity: .28; color: var(--ink); background: transparent; } 3%, 76% { opacity: 1; color: var(--carmine); background: color-mix(in srgb, var(--carmine) 16%, transparent); } 84%, 100% { opacity: .28; color: var(--ink); background: transparent; } }
+.tv-mic { position: relative; width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--gilt-fill); color: var(--mic-ink, #1A140A); display: grid; place-items: center; }
+.tv-mic svg { width: 22px; height: 22px; position: relative; }
+.tv-mic i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--gilt-fill); animation: tv-ring 1.8s infinite; } .tv-mic i + i { animation-delay: .9s; }
+@keyframes tv-ring { from { transform: scale(1); opacity: .6; } to { transform: scale(1.9); opacity: 0; } }
+.tv-veil .tv-w { color: transparent; text-shadow: 0 0 .45em var(--veil); animation: tv-show 7s infinite; animation-delay: calc(var(--i) * .42s + .5s); }
+@keyframes tv-show { 0% { color: transparent; text-shadow: 0 0 .45em var(--veil); } 4%, 76% { color: var(--ink); text-shadow: none; } 84%, 100% { color: transparent; text-shadow: 0 0 .45em var(--veil); } }
+.tv-chip { position: absolute; top: 10px; inset-inline-start: 12px; width: 30px; height: 30px; border-radius: 50%; background: var(--sheet); color: var(--gilt); display: grid; place-items: center; }
+.tv-open { font: 600 12px Plex, system-ui, sans-serif; color: var(--gilt); border: 1px solid color-mix(in srgb, var(--gilt) 45%, transparent); border-radius: 999px; padding: 4px 13px; }
+.tv-wird { gap: 9px; font-family: Plex, system-ui, sans-serif; }
+.tv-row { width: 100%; direction: rtl; display: grid; grid-template-columns: auto auto 1fr 22px; align-items: center; column-gap: 9px; background: var(--sheet); border-radius: 12px; padding: 9px 12px; text-align: start; }
+.tv-row b { font-size: 13.5px; color: var(--ink); } .tv-row small { font-size: 11.5px; color: var(--soft); }
+.tv-bar { height: 6px; border-radius: 3px; background: var(--hair); overflow: hidden; }
+.tv-bar i { display: block; height: 100%; background: var(--gilt-fill); transform-origin: right; transform: scaleX(0); animation: tv-fill 7s infinite; animation-delay: calc(var(--i) * 1.1s + .5s); }
+@keyframes tv-fill { 0% { transform: scaleX(0); } 14%, 78% { transform: scaleX(1); } 86%, 100% { transform: scaleX(0); } }
+.tv-ok { color: var(--live); opacity: 0; display: grid; place-items: center; animation: tv-ok 7s infinite; animation-delay: calc(var(--i) * 1.1s + .5s); } .tv-ok svg { width: 18px; height: 18px; }
+@keyframes tv-ok { 0%, 13% { opacity: 0; transform: scale(.5); } 17%, 78% { opacity: 1; transform: none; } 86%, 100% { opacity: 0; } }
+.tv-hold .tv-w.held { position: relative; animation: tv-held 4.6s infinite; }
+@keyframes tv-held { 0%, 10% { background: transparent; } 18%, 86% { background: var(--gilt-wash); } 95%, 100% { background: transparent; } }
+.tv-hold .tv-w.held::after { content: ""; position: absolute; left: 50%; top: 55%; width: 36px; height: 36px; margin: -18px; border-radius: 50%; background: color-mix(in srgb, var(--gilt-fill) 38%, transparent); transform: scale(0); opacity: 0; animation: tv-press 4.6s infinite; }
+@keyframes tv-press { 0% { transform: scale(0); opacity: 0; } 8%, 22% { transform: scale(1); opacity: 1; } 30%, 100% { transform: scale(1.5); opacity: 0; } }
+.tv-pop { display: flex; gap: 8px; direction: rtl; font: 600 12.5px Plex, system-ui, sans-serif; opacity: 0; animation: tv-pop 4.6s infinite; }
+.tv-pop span { display: inline-flex; gap: 5px; align-items: center; background: var(--sheet); border: 1px solid var(--hair); border-radius: 999px; padding: 6px 12px; color: var(--ink); } .tv-pop svg { color: var(--gilt); }
+@keyframes tv-pop { 0%, 24% { opacity: 0; transform: translateY(8px); } 32%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-card, .tv * , .tv *::after { animation: none !important; }
+  .tv-follow .tv-w, .tv-wrong .tv-w, .tv-ok, .tv-pop { opacity: 1; } .tv-bar i { transform: none; }
+  .tv-wrong .tv-w.bad { color: var(--carmine); background: color-mix(in srgb, var(--carmine) 16%, transparent); } .tv-hold .tv-w.held { background: var(--gilt-wash); }
+  .tv-veil .tv-w:nth-child(-n+4) { color: var(--ink); text-shadow: none; }
+}
+/* «التعليمات»: a title a line, opened one at a time */
+details.guide { border-bottom: 1px solid var(--hair); }
+details.guide > summary { list-style: none; cursor: pointer; padding: 15px 2px; font-weight: 600; color: var(--ink); display: flex; justify-content: space-between; align-items: center; }
+details.guide > summary::-webkit-details-marker { display: none; }
+details.guide > summary::after { content: "‹"; color: var(--soft); transition: transform .2s; }
+details.guide[open] > summary::after { transform: rotate(-90deg); }
+details.guide > p { margin: 0 2px 16px; color: var(--soft); line-height: 1.9; font-size: 14.5px; }
 body.nosel, body.nosel * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }
 /* الأوراد: today's wirds as cards, the tools as tiles */
 .wh { font-size: 13px; color: var(--soft); font-weight: 600; margin: 14px 2px 8px; }

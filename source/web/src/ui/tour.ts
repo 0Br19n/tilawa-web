@@ -1,53 +1,90 @@
-// التعليمات: the first-run cards, also opened from the settings.
-import { $, closeSheet, ICON } from "./common";
+// The first opening: five short cards, each a small moving picture of the screen itself and one sentence (the owner,
+// 12-22: «صمم لي بطاقات من الصفر… المستخدم يوم يشوفها يفهم الأشياء المهمة وكيف يستعملها، ويكون بسيط عليه»). All the
+// rest is a plain list, «التعليمات» in the settings, read when wanted.
+import { $, closeSheet, openSheet, ICON, esc } from "./common";
 import { askMadina } from "./app";
-import { dg, itemAt } from "../data";
+import { ayahAt, dg, itemAt } from "../data";
 
-// ---------- التعليمات: shown the first time, and from the settings ----------
+/** the words the pictures recite: the Fatiha's second to fourth ayahs, as the mushaf writes them */
+const words = (from: number, to: number) => { const out: string[] = []; for (let id = from; id <= to; id++) out.push(...(ayahAt(id)?.w ?? [])); return out; };
+/** a line of words, each with its turn (`--i`) in the picture's movement */
+const line = (ws: string[], cls: (i: number) => string = () => "") => `<div class="tv-line">${ws.map((w, i) => `<span class="tv-w ${cls(i)}" style="--i:${i}">${esc(w)}</span>`).join(" ")}</div>`;
+const mic = `<div class="tv-mic"><i></i><i></i>${ICON.mic}</div>`;
+
+/** the five pictures */
+const PICS: (() => string)[] = [
+  // the mushaf follows the reading, word by word
+  () => `<div class="tv tv-follow">${line(words(2, 4))}${mic}</div>`,
+  // a mistake is coloured in its place
+  () => `<div class="tv tv-wrong">${line(words(2, 3), (i) => (i === 3 ? "bad" : ""))}${mic}</div>`,
+  // the ayahs hidden: the words appear as they are recited
+  () => `<div class="tv tv-veil"><span class="tv-chip">${ICON.eye}</span>${line(words(2, 4))}<span class="tv-open">افتح عليّ</span></div>`,
+  // the day's wirds, counted
+  () => `<div class="tv tv-wird">${[["الجديد", "صفحة"], ["المراجعة", "جزء"], ["الختمة", "٥ صفحات"]].map(([n, q], i) => `<div class="tv-row" style="--i:${i}"><b>${n}</b><small>${q}</small><span class="tv-bar"><i></i></span><span class="tv-ok">${ICON.check}</span></div>`).join("")}</div>`,
+  // a long press on a word opens its ayah
+  () => `<div class="tv tv-hold">${line(words(2, 2), (i) => (i === 2 ? "held" : ""))}<div class="tv-pop"><span>${ICON.book} التفسير</span><span>${ICON.headph} استمع</span></div></div>`,
+];
+const CARDS: [string, string][] = [
+  ["مصحف يسمعك", "اقرأ من حفظك، فيتابعك كلمة كلمة وينبّهك إذا أخطأت. بلا إنترنت، وصوتك لا يخرج من جوالك."],
+  ["اضغط المايك واقرأ", "من أي موضع في المصحف. والكلمة الخاطئة أو المنسية تتلوّن في مكانها."],
+  ["أخفِ الآيات وسمّع", "زر العين يخفي الآيات، فتظهر كلماتها مع قراءتك. وإن علقت فاضغط «افتح عليّ»."],
+  ["وردك كل يوم", "من «الأوراد» تضيف حفظاً جديداً ومراجعة وختمة، والتطبيق يعدّ ما قرأته."],
+  ["اضغط مطوّلاً على كلمة", "تفتح تفسير آيتها والاستماع إليها. وبقية الشرح في «التعليمات الكاملة» آخر الإعدادات."],
+];
+
+/** everything else, for whoever wants it: a title and a few lines each, closed until tapped */
+const GUIDE: [string, string][] = [
+  ["التسميع", "اضغط المايك واقرأ من أي موضع، فيعرف مكانك من أول كلمات. الكلمة الخاطئة أو الناقصة تتلوّن مكانها. واضغط المايك مرة أخرى لتنهي التلاوة وترى أخطاءها."],
+  ["إذا قرأت من غير موضعك", "يقف التتبّع عند الكلمة المنتظَرة حتى تقرأها، ويُحسب خطأً واحداً، ولا يكشف ما تجاوزته. والكلمة والكلمتان والثلاث ينبّهك عليها فقط."],
+  ["وضع القراءة", "زر في الشريط السفلي فيه مفاتيح: «الأخطاء» (أطفئه لقراءة بلا تنبيه)، و«التجويد» لكشف أخطاء أحكامه، و«التنقّل» ليتابعك أينما قرأت بدل أن يبقى عند موضعك."],
+  ["إخفاء الآيات وبلا مصحف", "زر العين يخفي الآيات فتظهر كلماتها مع قراءتك. وحين تختفي يظهر اختيار «بلا مصحف»: يختفي شكل الصفحة كله للتسميع. وإن علقت فاضغط «افتح عليّ»: كلمة أو آية."],
+  ["الصفحة", "ضغطة عليها تخفي الأشرطة فوق وتحت. والجزء والربع ورقم الصفحة في زواياها تحت: اضغط أحدها يظهر شريط تنتقل به."],
+  ["الضغط المطوّل على كلمة", "يفتح آيتها: التفسير والاستماع والنسخ. وأثناء التلاوة يسجّل خطأً بنفسك، وإن حذفت شيئاً بالخطأ فاضغط «تراجع»."],
+  ["الأوراد", "من «الأوراد» تضيف ما تريد: ورد الحفظ (جديد وجوار ومراجعة)، وورد التثبيت لتكرار المحفوظ، وورد الختمة. ولكل قسم زر يبدأه بالمايك، ويعدّ التطبيق ما قرأته."],
+  ["الورد قراءة، والتسميع غيباً", "الورد تقرؤه من المصحف. وإن أردت أشدّ ففي «القيود» تسميع الجديد واختبار الجوار والمراجعة: يختفي المصحف، وتُعطى أول الآية بلا اسم السورة."],
+  ["أتممت بضغطة", "قرأت وردك بلا التطبيق؟ زر «أتممت» يحسب القسم منتهياً بعد تأكيد، ومعه «تراجع». و«+» و«−» لتعديل العدّ بيدك."],
+  ["المحفوظ والسجل والأخطاء", "في «المحفوظ» تضيف سورة أو جزءاً أو صفحات. وفي «السجل» كل جلسة بمدتها وأخطائها، وتشاركها مع شيخك. وفي «أخطائي» ما يتكرر خطؤك فيه."],
+  ["الاستماع والتحميلات", "اضغط مطوّلاً على كلمة ثم «استمع من هنا»: تختار القارئ والتكرار. و«التحميلات» في الإعدادات: التلاوات لتسمع بلا إنترنت، والمصاحف والتفاسير."],
+  ["ودجت الشاشة الرئيسية", "اضغط مطوّلاً على شاشة جوالك ← الودجت ← تلاوة. يعرض أقسام ورد اليوم، وتبدأ أي قسم بضغطة منه."],
+];
+
+/** `back`: opened from the settings, so the list; without it the first opening's cards */
 export function tourSheet(back?: () => void) {
+  if (!back) return cards();
+  const body = openSheet("التعليمات", `
+    <div class="btns" style="margin:0 0 14px"><button class="btn wide" id="tour-again">${ICON.repeat} شاهد بطاقات البداية</button></div>
+    ${GUIDE.map(([t, d]) => `<details class="guide"><summary>${t}</summary><p>${d}</p></details>`).join("")}`, { back, tall: true });
+  // (one open at a time: the list stays short)
+  body.querySelectorAll<HTMLDetailsElement>("details.guide").forEach((d) => d.addEventListener("toggle", () => { if (d.open) body.querySelectorAll<HTMLDetailsElement>("details.guide[open]").forEach((o) => { if (o !== d) o.open = false; }); }));
+  $("tour-again").onclick = () => { closeSheet(); cards(() => tourSheet(back)); };
+}
+
+function cards(after?: () => void) {
   if (!localStorage.getItem("tasmee.tour")) setTimeout(function wait() { if ($("sheet").hidden && !document.getElementById("tour-ov")) askMadina(); else setTimeout(wait, 1500); }, 3000);
   localStorage.setItem("tasmee.tour", "1");
-  if (back) closeSheet();
-  const all: [string, string, string][] = [
-    [ICON.book, "أهلاً بك في تلاوة", "مصحف يسمعك وأنت تقرأ من حفظك، ويتابعك كلمة كلمة، وينبّهك إذا أخطأت. يعمل بلا إنترنت، وصوتك لا يخرج من جوالك."],
-    [ICON.mic, "اضغط المايك واقرأ", "من أي موضع، يعرف مكانك من أول كلمات. والكلمة الخاطئة أو الناقصة تتلوّن مكانها."],
-    [ICON.target, "إذا قرأت من غير موضعك", "يقف التتبّع عند الكلمة المنتظَرة حتى تقرأها، ويُحسب خطأً واحداً، ولا يكشف ما تجاوزته. والكلمة والكلمتان والثلاث ينبّهك عليها فقط. وإن علقت والآيات مخفية فاضغط «افتح عليّ»: كلمة أو آية."],
-    [ICON.sliders, "وضع القراءة", "زر في الشريط السفلي فيه ثلاثة مفاتيح: «الأخطاء» (أطفئه لقراءة بلا تنبيه)، و«التجويد» لكشف أخطاء أحكامه، و«التنقّل» ليتابعك أينما قرأت بدل أن يبقى عند موضعك."],
-    [ICON.grid, "ضغطة على الصفحة", "تخفي الأشرطة فوق وتحت لتأخذ الصفحة الشاشة كلها. والجزء والربع ورقم الصفحة في زوايا الصفحة تحت: اضغط أحدها يظهر شريط تنتقل به بين الأجزاء أو الأرباع أو الصفحات."],
-    [ICON.check, "اضغط مطوّلاً على كلمة", "تفتح آيتها: التفسير والاستماع والنسخ. وأثناء التلاوة يسجّل الضغط المطوّل خطأً بنفسك، وإذا حذفت شيئاً بالخطأ فاضغط «تراجع» في الشريط الذي يظهر."],
-    [ICON.eye, "زر العين", "يخفي الآيات فتظهر كلماتها مع قراءتك. وحين تختفي يظهر أعلى الشاشة اختيار «بلا مصحف»: يختفي شكل الصفحة كله للتسميع. وإن توقفت يفتح عليك كلمة أو آية."],
-    [ICON.repeat, "أورادك", "من «الأوراد» تضيف ما تريد: ورد الحفظ (جديد وجوار ومراجعة)، وورد التثبيت لتكرار المحفوظ، وورد الختمة تختمها في المدة التي تختارها. ولكل قسم زر يبدأه بالمايك، ويعدّ التطبيق ما قرأته."],
-    [ICON.book, "الورد قراءة، والتسميع غيباً", "الورد تقرؤه من المصحف. وإن أردت أشدّ من ذلك ففي «القيود» تسميع الجديد واختبار الجوار والمراجعة: يختفي المصحف كله، وتُعطى أول الآية بلا اسم السورة، وعند نهاية السؤال يقال لك «حسبك». وما أنهيته من الأسئلة محفوظ لو توقفت."],
-    [ICON.check, "أتممت بضغطة", "قرأت وردك بلا التطبيق؟ زر «أتممت» يحسب القسم منتهياً بعد تأكيد، ومعه «تراجع». و«+» و«−» لتعديل العدّ بيدك."],
-    [ICON.layers, "المحفوظ والسجل والأخطاء", "في «المحفوظ» تضيف سورة أو جزءاً أو صفحات، والجديد لا يأتيك من محفوظك أبداً. وفي «السجل» كل جلسة بمدتها وأخطائها وتقرير أسبوعك، وتشاركها مع شيخك. وفي «أخطائي» ما يتكرر خطؤك فيه والمتشابهات."],
-    [ICON.headph, "الاستماع والتحميلات", "اضغط مطوّلاً على كلمة ثم «استمع من هنا»: تختار القارئ والتكرار ثم يبدأ. و«التحميلات» في الإعدادات: التلاوات لتسمع بلا إنترنت، ومصحف المدينة ومصحف التجويد الملوّن ومفتاح ألوانه، والتفاسير. وعلاماتك في الفهرس مع السور والأجزاء، وفي «أخطائي» خيار يُظهر مواضع أخطائك السابقة على المصحف."],
-    [ICON.target, "ودجت الشاشة الرئيسية", "اضغط مطوّلاً على شاشة جوالك ← الودجت ← تلاوة. يعرض أقسام ورد اليوم، وتبدأ أي قسم بضغطة منه، ويتكيّف مع أي حجم تختاره."],
-    [ICON.sliders, "الإعدادات", "المصحف وحجم خطه، والتلاوة، والفتح عليك، والقارئ، وبياناتك ونسختها الاحتياطية، وشكل ودجت الشاشة الرئيسية. وهذه التعليمات متى أردتها."],
-  ];
-  // the first opening shows the five that matter; the rest waits in the settings («التعليمات الكاملة»)
-  const cards = back ? all : [...[0, 1, 2, 6, 7].map((i) => itemAt(all, i)), [ICON.sliders, "والباقي في الإعدادات", "كل ما في التطبيق مشروح في «التعليمات الكاملة» آخر الإعدادات، متى أردته."] as [string, string, string]];
   document.getElementById("tour-ov")?.remove();
   const ov = document.createElement("div");
   ov.id = "tour-ov";
   ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
   let i = 0;
-  const done = () => { ov.remove(); back?.(); };
+  const done = () => { ov.remove(); after?.(); };
   const draw = (dir = 0) => {
-    const [icon, t0, d0] = itemAt(cards, i), t = dg(t0), d = dg(d0), last = i === cards.length - 1;
+    const [t0, d0] = itemAt(CARDS, i), last = i === CARDS.length - 1;
     ov.innerHTML = `<div class="tour-card${dir ? (dir > 0 ? " in-next" : " in-prev") : ""}">
       <button class="tour-skip" id="tour-skip">${last ? "" : "تخطَّ"}</button>
-      <div class="ti">${icon}</div><h2>${t}</h2><p>${d}</p>
-      <div class="tour-dots">${cards.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("")}</div>
-      <div class="tour-nav"><button class="btn" id="tour-prev" ${i ? "" : "disabled"}>السابق</button><button class="btn primary" id="tour-next">${last ? "ابدأ" : "التالي"}</button></div></div>`;
+      ${itemAt(PICS, i)()}
+      <h2>${dg(t0)}</h2><p>${dg(d0)}</p>
+      <div class="tour-dots">${CARDS.map((_, k) => `<i class="${k === i ? "on" : ""}" data-k="${k}"></i>`).join("")}</div>
+      <div class="tour-nav"><button class="btn primary" id="tour-next">${last ? "ابدأ" : "التالي"}</button></div></div>`;
     $("tour-skip").onclick = done;
-    $("tour-prev").onclick = () => { if (i) { i--; draw(-1); } };
     $("tour-next").onclick = () => { if (last) done(); else { i++; draw(1); } };
+    ov.querySelectorAll<HTMLElement>(".tour-dots i").forEach((d) => (d.onclick = () => { const k = Number(d.dataset.k); if (k !== i) { const dir2 = k > i ? 1 : -1; i = k; draw(dir2); } }));
     $("tour-next").focus();
   };
-  // a swipe moves between the cards too (right to left script: swiping right goes on)
+  // a swipe turns the card, either way
   let sx = 0;
   ov.addEventListener("pointerdown", (e) => (sx = e.clientX));
-  ov.addEventListener("pointerup", (e) => { const dx = e.clientX - sx; if (Math.abs(dx) < 50) return; if (dx > 0 && i < cards.length - 1) { i++; draw(1); } else if (dx < 0 && i) { i--; draw(-1); } });
+  ov.addEventListener("pointerup", (e) => { const dx = e.clientX - sx; if (Math.abs(dx) < 50) return; if (dx > 0 && i < CARDS.length - 1) { i++; draw(1); } else if (dx < 0 && i) { i--; draw(-1); } });
   document.body.appendChild(ov);
   draw();
 }
