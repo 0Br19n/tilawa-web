@@ -7,7 +7,7 @@ import { syncSeg, live, starting } from "./live";
 import { khatmToday, loadKhatm, khatmDay, khatmGoal, khatmPass, khatmIds, khatmName, khatmNow, useKhatm, type Khatm } from "../khatm";
 import { ensureThabit, loadThabit, thabitProgress, thabitOwes, thabitQuizOwed, saveThabit, thabitTested, thabitQuizPassed, thabitIds, thabitName, thabitNow, useThabit, type Thabit } from "../thabit";
 import { memRanges, timesN } from "./shared";
-import { settings } from "../store";
+import { settings, safeSet } from "../store";
 import { hifzHub } from "./hub";
 import { thabitSheet } from "./thabit";
 import { khatmSheet } from "./khatm";
@@ -46,7 +46,7 @@ export function loadRems(): Rem[] {
     kind: REM_KINDS.some(([k]) => k === x.kind) ? x.kind! : "all",
   }));
 }
-export const saveRems = (r: Rem[]) => localStorage.setItem("tasmee.reminders", JSON.stringify(r));
+export const saveRems = (r: Rem[]) => { safeSet("tasmee.reminders", JSON.stringify(r)); };
 /**
  * The reminders fire while the app is closed, so the phone is told, each time something changes, what is left of
  * each wird today, what it will be on the days after (if the app is not opened before then), and whether today's
@@ -225,8 +225,11 @@ export function kindDone(k: string): number {
  * the records back: the widget shows it at once, on the home screen, and the app counts it when it next runs.
  */
 export function widgetAfter(rows: WRow[]) {
-  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", "tasmee.thabits", "tasmee.khatms"];
-  keepWirds(() => {
+  // (7.37) …the wird's log and its days among what is put back: until then each leaving of the app left in «سجل الورد»
+  // a line for every page of الجوار and المراجعة not yet read («قراءة المراجعة · صفحة…», never read), and the day
+  // shown as it would be after «أتممت»
+  const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", "tasmee.thabits", "tasmee.khatms", WLOG, WDAYS];
+  quietly(() => keepWirds(() => {
   for (const row of rows) {
     if (!row.x) continue;
     const before = keys.map((k) => localStorage.getItem(k)), d0 = kindDone(row.k);
@@ -235,9 +238,9 @@ export function widgetAfter(rows: WRow[]) {
       const plan = ensureDay(loadPlan());
       const r2 = allRows(plan).find((x) => x.go === row.go);
       if (r2) { row.r = { s: r2.s, n: r2.n, a: r2.a, done: r2.done }; row.dd = kindDone(row.k) - d0; }
-    } catch {} finally { keys.forEach((k, i) => (before[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[i]!))); }
+    } catch {} finally { keys.forEach((k, i) => { try { if (before[i] == null) localStorage.removeItem(k); else if (localStorage.getItem(k) !== before[i]) localStorage.setItem(k, before[i]!); } catch { /* full: left as it is */ } }); }
   }
-  });
+  }));
 }
 /** today's rows of every wird kept */
 export function allRows(plan: ReturnType<typeof loadPlan>): WRow[] {
@@ -256,7 +259,12 @@ export function drainWidgetDone(): boolean {
   try {
     for (const it of (sh.takeDone() || "").split(",")) {
       const [g, day] = it.split("@");
-      if (g && day === todayKey() && countPart(g, true) != null) any = true;
+      if (!g || day !== todayKey()) continue;
+      const name = quietly(() => countPart(g, true));
+      if (name == null) continue;
+      logW(`قراءة ${name}: حُسبت بزر «أتممت» من الودجت`, { ok: true, by: "hand" });
+      if (g === "new" || g === "near" || g === "far") savePlan(loadPlan());
+      any = true;
     }
   } catch {} finally { draining = false; }
   return any;

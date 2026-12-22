@@ -21,6 +21,8 @@ public class ListenService extends Service {
     /** the notification to show (built by Listening.show) and whether the voice is playing */
     static volatile Notification note;
     static volatile boolean wanted;
+    /** when the service ends: whether its notification stays (paused) or goes (closed) */
+    static volatile boolean keepNote;
     static volatile ListenService me;
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
@@ -40,9 +42,9 @@ public class ListenService extends Service {
     }
     /** paused or closed: the service ends; `keep`: the notification stays (it is then shown as an ordinary one) */
     static void end(boolean keep) {
-        wanted = false;
+        wanted = false; keepNote = keep;
         ListenService s = me;
-        if (s == null) return;
+        if (s == null) return; // (not created yet, if it was asked for a moment ago: onStartCommand ends it, by `keepNote`)
         try { s.stopForeground(keep ? Service.STOP_FOREGROUND_DETACH : Service.STOP_FOREGROUND_REMOVE); } catch (Exception e) { }
         s.stopSelf();
     }
@@ -84,7 +86,8 @@ public class ListenService extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) {
         // (a service started with startForegroundService must show its notification, even if it is to end at once)
         show();
-        if (!wanted) { try { stopForeground(Service.STOP_FOREGROUND_REMOVE); } catch (Exception e) { } stopSelf(); }
+        // (paused or closed between the asking and this start: ended as `end` would have ended it)
+        if (!wanted) { try { stopForeground(keepNote ? Service.STOP_FOREGROUND_DETACH : Service.STOP_FOREGROUND_REMOVE); } catch (Exception e) { } stopSelf(); }
         return START_NOT_STICKY;
     }
     @Override public void onDestroy() { free(); if (me == this) me = null; super.onDestroy(); }

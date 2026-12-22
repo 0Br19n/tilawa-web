@@ -1,5 +1,5 @@
 // Live recitation: starting and stopping a take, the engine's events, mistakes, and following the reciter's place (jumps, forgetting, moving).
-import { Live, activeTier, rememberTooSlow, mic16Failed, type Passage } from "../engine";
+import { Live, activeTier, rememberTooSlow, mic16Take, type Passage } from "../engine";
 import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, type Mistake, type TakeKind } from "../store";
 import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
@@ -16,6 +16,7 @@ import { syncReminder, appLeft } from "./widget";
 import { autoBackup } from "./backup";
 import { onChecker, drillOf, drillSave, drillCue, onPagePass } from "./learn";
 import { khatmReached } from "./khatm";
+import { coolWarm } from "../audio";
 import { loadThabit } from "../thabit";
 import { lockedMic, lockedOut, unlockWird } from "./lock";
 
@@ -124,8 +125,20 @@ export function reach(p: Pos) {
 /** back at a stop: how many words after the one waited for the engine's new evidence may begin */
 const RETURN_OK = 8;
 /** `check`: a take that is a test by nature (the memorization wird, اختبرني) */
+let queued = false;
 export async function startLive(passage: Passage | null = null, check = false, judged = false) {
-  if (starting || live) return;
+  // (a take is running: what kind the asked-for one was to be is forgotten with it, not kept for the next take)
+  if (starting || live) { S.nextKind = null; return; }
+  if (queued) return;
+  // (7.37) The take before this one is still ending (the engine settles its last word: a second or more on a slow
+  // phone), and a wird's button was pressed: this one waits for it. Begun at once, it emptied what the other was about
+  // to save, and the other's end then ran over this one: its summary opened in the middle of the new take, and the
+  // old take was lost from the log. The old one ends without its summary: something else was asked for.
+  if (stopping) {
+    queued = true; S.goingOn = true;
+    try { for (let i = 0; stopping && i < 100; i++) await new Promise((r) => setTimeout(r, 80)); } finally { queued = false; }
+    if (starting || live) return;
+  }
   plainTake = settings.plain && !judged; // (الأخطاء off; a quiz is judged whatever the choice)
   liveKind = S.nextKind ?? (plainTake ? "read" : "tasmee"); S.nextKind = null; S.passes = 0;
   checkTake = check; judgedTake = judged;
@@ -189,7 +202,10 @@ export async function stopLive(review = false) {
   const l = live;
   if (!l) return;
   live = null;
-  if (S.talqin) { S.talqin = null; if (player.id) player.stop(); } // (التلقين ends with its take; the reciter falls silent)
+  // (التلقين ends with its take; the reciter falls silent: in the wird's «التلقين قبل القراءة» too, where until 7.37
+  // he read on to the end of the part with his player hidden)
+  if (S.talqin || document.body.classList.contains("talqin")) { S.talqin = null; if (player.id) player.stop(); }
+  coolWarm();
   S.cueSay = null; syncSeg();
   clearTimeout(examEndT); clearTimeout(endT);
   // (stopped while the follow waited at a word: the mistake of that place shows on it now)
@@ -210,7 +226,8 @@ export async function stopLive(review = false) {
   const recited = [...new Set([...mushaf.said].map((k) => { const [s, a] = unkey(k); return ayahId(s, a); }))];
   // (7.34: the microphone at the engine's own rate heard a voice for a good while and nothing was recognised: should
   // that rate be at fault on this phone, the next takes use the library's own way of bringing the sound to it)
-  if (!recited.length && l.native16 && voicedSince(l.started) >= 6000) mic16Failed();
+  // (not a take in which the reciter's voice played: the microphone heard him, and that is no failure to recognise)
+  if (l.native16 && !l.everMuted) { if (recited.length) mic16Take(false); else if (voicedSince(l.started) >= 6000) mic16Take(true); }
   const ms2: Mistake[] = list.map((m) => ({
     cls: m.errorClass, s: m.location.surah, a: m.location.ayah, w: m.location.word,
     text: ayahOr(ayahId(m.location.surah, m.location.ayah))?.w[m.location.word - 1] ?? "",
@@ -424,7 +441,16 @@ export function jumpKind(last: { id: number; w: number }, cur: { id: number; w: 
 export type Similar = { a: number; b: number; n: number; t: number };
 export const SIM_KEY = "tasmee.similar";
 export function loadSimilar(): Record<string, Similar> {
-  try { const v = JSON.parse(localStorage.getItem(SIM_KEY) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+  // (each pair checked: two ayahs that exist, a count and a time; a spoiled value kept «أخطائي» from opening)
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SIM_KEY) ?? "{}"), out: Record<string, Similar> = {};
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    for (const x of Object.values(v as Record<string, Partial<Similar> | null>)) {
+      if (!x || typeof x !== "object" || !Number.isInteger(x.a) || !Number.isInteger(x.b) || !ayahOr(x.a!) || !ayahOr(x.b!)) continue;
+      out[`${x.a}-${x.b}`] = { a: x.a!, b: x.b!, n: typeof x.n === "number" && x.n >= 1 && x.n < 1e6 ? Math.round(x.n) : 1, t: typeof x.t === "number" && Number.isFinite(x.t) ? x.t : 0 };
+    }
+    return out;
+  } catch { return {}; }
 }
 export function noteSimilar(at: { id: number; w: number }, went: { id: number; w: number }) {
   const a = isAyahEnd(at) ? at.id + 1 : at.id, b = went.id;
@@ -491,7 +517,7 @@ function stillWrong() {
 }
 /** The stop is over. `moved`: not by reading the word waited for but because التنقّل was turned on: the reciter
  *  meant to be elsewhere, so a far place is no mistake (words left out nearby still are). */
-function unhold(moved: boolean) {
+export function unhold(moved: boolean) {
   const h = S.held;
   if (!h) return;
   const at = h.at, next = isAyahEnd(at) ? { id: at.id + 1, w: 1 } : { id: at.id, w: at.w + 1 }, na = ayahOr(next.id);
@@ -792,7 +818,16 @@ export function onPosition(e: PositionEvent) {
     const tq = S.talqin;
     if (!tq.passed && Date.now() >= S.quietUntil && ord(cur) >= ord(tq.end)) {
       tq.passed = true;
-      if (covered(tq.keys) < 0.6) { toast("لم أسمعه كاملاً، أعده", "", 2400); setTimeout(() => { if (S.talqin === tq) { restartKeys(tq.keys, pageOf(ayahId(...(unkey(itemAt(tq.keys, 0)).slice(0, 2) as [number, number])))); tq.passed = false; } }, 900); }
+      if (covered(tq.keys) < 0.6) { toast("لم أسمعه كاملاً، أعده", "", 2400); setTimeout(() => {
+        if (S.talqin !== tq || !live) return;
+        // (read again from its start: the engine begins again there, as at each repetition (ui/talqin.ts); it does not
+        // follow a reading that goes back, and until 7.37 this one was left to it)
+        const l = live, [fs, fa] = unkey(itemAt(tq.keys, 0)), ls = unkey(itemAt(tq.keys, tq.keys.length - 1))[0];
+        void l.reanchor(fs === ls ? { surah: fs, fromAyah: fa, toAyah: surahAt(fs).n } : null).then(() => {
+          if (S.talqin !== tq || live !== l) return;
+          restartKeys(tq.keys, pageOf(ayahId(fs, fa))); tq.passed = false;
+        });
+      }, 900); }
       else tq.onEnd();
       return;
     }

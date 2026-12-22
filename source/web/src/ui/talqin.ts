@@ -83,7 +83,9 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
     l.muted = true;
     // (the engine begins again at the stretch's first ayah: it does not follow a reading that goes back. Not for the
     // very first stretch, where the take itself has just begun there)
-    const again = first ? null : l.reanchor({ surah: y.s, fromAyah: y.a, toAyah: surahAt(y.s).n });
+    // (a stretch that goes on into the next surah is not declared: a passage is one surah's, and the reading past its
+    // end was not followed)
+    const again = first ? null : l.reanchor(y.s === z.s ? { surah: y.s, fromAyah: y.a, toAyah: surahAt(y.s).n } : null);
     first = false;
     await new Promise<void>((r) => setTimeout(r, 300));
     if (now() !== l || S.talqin !== tq) return; // (stopped in the meantime: the reciter does not start)

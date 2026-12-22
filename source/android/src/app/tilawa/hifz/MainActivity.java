@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
                     int f = d.getSystemUiVisibility();
                     int light = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                     d.setSystemUiVisibility(dark ? (f & ~light) : (f | light));
-                    web.setBackgroundColor(bg);
+                    if (web != null) web.setBackgroundColor(bg);
                 }});
             }
             @android.webkit.JavascriptInterface
@@ -347,8 +347,9 @@ public class MainActivity extends Activity {
                 }});
             }
         }, "Shell");
-        if (b != null) web.restoreState(b);
-        else web.loadUrl("https://" + HOST + "/index.html");
+        // (a saved state that holds no page — after the page's process was closed by the phone and the screen built
+        // anew — restores nothing: the app is then opened from its start, not left as an empty screen)
+        if (b == null || web.restoreState(b) == null) web.loadUrl("https://" + HOST + "/index.html");
     }
 
     @Override

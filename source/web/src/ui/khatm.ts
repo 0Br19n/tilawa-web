@@ -5,7 +5,7 @@ import { mushaf } from "./app";
 import { syncReminder, pageLabel, confirmDone } from "./widget";
 import { toast, closeSheet, openSheet, ICON, $, undoToast, ask, esc } from "./common";
 import { arNum, pageRange, TOTAL_PAGES, pageNames, uniqName } from "../data";
-import { startLive, passageFrom } from "./live";
+import { startLive, passageFrom, live, starting } from "./live";
 import { plural } from "./shared";
 import { hifzHub } from "./hub";
 import { pagesN } from "../hifz";
@@ -30,6 +30,7 @@ export function khatmReached(p: number) {
   if (any) { syncReminder(); lockDone("khatm"); } // (the day's pages read: the lock ends, and the reading may go on)
 }
 export function khatmGo(k = khatmToday(loadKhatm())) {
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   closeSheet();
   // (today's pages still to read: the mushaf keeps to them; «زد على وردك», after the day's goal, reads on freely)
   if (!khatmDay(k).met) lockWird("khatm", undefined, k.pos); else unlockWird();

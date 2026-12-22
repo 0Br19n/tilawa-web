@@ -5,7 +5,7 @@ import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
 import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
 import { mushaf } from "./app";
 import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage, surahAt, itemAt } from "../data";
-import { startLive, pagePassage, live, syncSeg, wirdSegment } from "./live";
+import { startLive, pagePassage, live, starting, syncSeg, wirdSegment } from "./live";
 import { drillOf, drillCue } from "./learn";
 import { syncReminder, pageLabel, pageFirstWords, allRows, wordsAfter, confirmDone } from "./widget";
 import { memRanges, plural, wireGo } from "./shared";
@@ -14,6 +14,7 @@ import { logW, WLOG, WDAYS } from "../wlog";
 import { lockWird, syncLock, partOf } from "./lock";
 
 export function startWird(only?: "new" | "near" | "far") {
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = ensureDay(loadPlan());
   if (!plan.day) return;
   const t = target(plan);
@@ -38,7 +39,7 @@ export function startWird(only?: "new" | "near" | "far") {
 }
 /** a take of the wird's reading, from this page */
 export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
-  if (!plan.day) return;
+  if (!plan.day || live || starting) return;
   closeSheet();
   S.nextKind = "hifz";
   lockWird("hifz", partOf(next), next); // (the mushaf keeps to the pages of this part of the wird until ✕ or the part is read)
@@ -61,10 +62,14 @@ export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
 /** where a sheet was scrolled to, when it is drawn again after a tap in it (0 when it is opened afresh) */
 export const sheetAt = (title: string) => ($("sheet-title").textContent === title && !$("sheet").hidden ? $("sheet-body").scrollTop : 0);
 /** which of الجوار / المراجعة is opened page by page (kept: who counts page by page finds it open) */
-export const pbpOpen = new Set<string>((() => { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.pbp") ?? "[]"); return Array.isArray(v) ? v.filter((x) => x === "near" || x === "far") : []; } catch { return []; } })());
+export const pbpOpen = new Set<string>((() => { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.pbp") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^(m-)?(new|near|far)$/.test(x)) : []; } catch { return []; } })());
 /** the plan put back as it was before a tap made by mistake */
-export function undoPlan(before: string) {
-  localStorage.setItem("tasmee.hifz", before);
+/** `before`: the plan, the wird's log and its days as they were (the three that a counted reading writes to: until
+ *  7.37 the plan alone was put back, and the log kept the lines of a reading taken back) */
+const PLAN_KEYS = ["tasmee.hifz", WLOG, WDAYS];
+export const planNow = () => PLAN_KEYS.map((k) => localStorage.getItem(k));
+export function undoPlan(before: (string | null)[]) {
+  PLAN_KEYS.forEach((k, i) => { try { if (before[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, before[i]!); } catch { /* full: left as it is */ } });
   syncSeg(); syncReminder();
   if ($("sheet-title").textContent === "ورد الحفظ" && !$("sheet").hidden) hifzSheet();
 }
@@ -148,7 +153,7 @@ export function hifzSheet() {
   body.querySelectorAll<HTMLElement>("[data-round]").forEach((b) => (b.onclick = () => {
     const [dv, role] = b.dataset.round!.split(":") as [string, "near" | "far"];
     const pl = ensureDay(loadPlan());
-    const before = JSON.stringify(pl);
+    const before = planNow();
     if (dv === "1") {
       if (readDone(pl, role)) return;
       if (bumpReview(pl, role)) toast(`أتممت المراجعة ✓ ظهر جديد اليوم`, "", 3000);

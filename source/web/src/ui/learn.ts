@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, unhold, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -68,6 +68,7 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   S.cueSay = "استمع للجزء الملوّن"; syncSeg();
   l.muted = true;
   await new Promise<void>((res) => setTimeout(res, back ? 1100 : 300));
+  if (live !== l) { S.cueSay = null; syncSeg(); return; } // (stopped in the meantime: the reciter does not start)
   await listenOnce(ayahId(fs, fa), ayahId(ls, la));
   S.cueSay = null;
   if (live !== l) { syncSeg(); return; }
@@ -81,7 +82,7 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
 export function listenOnce(from: number, to: number): Promise<boolean> {
   return new Promise((resolve) => {
     const prev = player.onState;
-    let begun = false, heard = false, over = false, still = 0;
+    let begun = false, heard = false, over = false, still = 0, watch = 0;
     const end = () => { if (over) return; over = true; clearInterval(watch); player.onState = prev; document.body.classList.remove("talqin"); resolve(heard); };
     player.onState = (playing, err) => {
       prev(playing, err);
@@ -91,14 +92,16 @@ export function listenOnce(from: number, to: number): Promise<boolean> {
     document.body.classList.add("talqin");
     player.play(from, to, 1);
     let last = -1;
-    const watch = window.setInterval(() => {
+    watch = window.setInterval(() => {
       const at = player.pos;
       if (at > 0) heard = true;
-      if (!player.playing) { if (begun) end(); return; }
+      // (stopped, by its end or by the take's: also before its sound had begun, where this used to wait for ever, the
+      // player hidden by «talqin» from then on)
+      if (!player.playing) return end();
       // (the sound stands still: not begun yet, or cut off in the middle)
       still = at === last ? still + 1 : 0; last = at;
-      if (still >= 24) { player.stop(); end(); } // (12 seconds)
-    }, 500);
+      if (still >= 60) { player.stop(); end(); } // (12 seconds)
+    }, 200);
   });
 }
 /** A page of the memorization wird read for its last time: the next page of the same part of the wird comes by itself
@@ -248,7 +251,9 @@ export function onChecker(e: CheckerEvent) {
       skipSpans.set(e.id, ks);
     }
   } else if (e.state === "resolved" || e.state === "uncertain") {
-    if (S.heldBy === e.id && S.held) { S.held = null; S.heldBy = ""; $("live-chip").classList.remove("held"); }
+    // (the engine took back the skip it had stopped the follow at: the stop ends as any other, its marker with it.
+    // Until 7.37 the marker stayed, a «⋯» at the end of the text of «بلا مصحف» to the take's end)
+    if (S.heldBy === e.id && S.held) unhold(false);
     if (S.confirmed.delete(e.id)) {
       mushaf.setMark(k, extra.get(k)?.cls ?? null);
       skipSpans.get(e.id)?.forEach((x) => mushaf.setMark(x, null));

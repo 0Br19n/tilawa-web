@@ -452,6 +452,8 @@ export function quizMe() {
 }
 /** a question of «اختبرني»: an ayah of these pages (inside `lim`, when a range was chosen), recited from memory from there on */
 function quizAsk(pages: number[], lim?: [number, number]) {
+  // (a take begun while the sheet was open: the question would have been laid over it)
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const { id, why } = quizPick(pages, lim);
   unlockWird();
   const pg = pageOf(id);

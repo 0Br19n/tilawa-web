@@ -27,7 +27,7 @@ export function indexSheet(tab: "surah" | "juz" | "bm" = "surah") {
   draw(tab);
 }
 // ---------- search ----------
-export function getRecent(): string[] { try { return JSON.parse(localStorage.getItem("tasmee.recent") ?? "[]"); } catch { return []; } }
+export function getRecent(): string[] { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.recent") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.slice(0, 60)).slice(0, 8) : []; } catch { return []; } }
 export function addRecent(q: string) {
   const r = [q, ...getRecent().filter((x) => x !== q)].slice(0, 8);
   try { localStorage.setItem("tasmee.recent", JSON.stringify(r)); } catch {}

@@ -115,7 +115,10 @@ export async function removeDownloads(rec: string) {
 
 /** (7.32) ayahs fetched ahead and held in memory for a while (التلقين: the reciter answers at once, whatever the line) */
 const mem = new Map<string, Blob>();
-const MEM_MAX = 60;
+const MEM_MAX = 60, MEM_BYTES = 12e6;
+let memBytes = 0;
+/** the take ended: what was fetched ahead for it is let go (it stayed in memory until the app was closed) */
+export function coolWarm() { mem.clear(); memBytes = 0; }
 /** fetches these ayahs' sound ahead of their playing, a few at a time; what is downloaded already is left alone */
 export async function warm(ids: number[]) {
   const rec = settings.reciter;
@@ -130,8 +133,9 @@ export async function warm(ids: number[]) {
         if (c && (await c.match(url))) continue;
         const r = await fetch(url);
         if (!r.ok) continue;
-        mem.set(url, await r.blob());
-        while (mem.size > MEM_MAX) mem.delete(mem.keys().next().value as string);
+        const blob = await r.blob();
+        mem.set(url, blob); memBytes += blob.size;
+        while (mem.size > 1 && (mem.size > MEM_MAX || memBytes > MEM_BYTES)) { const k = mem.keys().next().value as string; memBytes -= mem.get(k)?.size ?? 0; mem.delete(k); }
       } catch { /* no connection: the player says so when it comes to it */ }
     }
   };

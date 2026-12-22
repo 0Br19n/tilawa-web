@@ -130,10 +130,19 @@ export type Passage = { surah: number; fromAyah: number; toAyah: number };
  * one of sixteen thousand samples a second, all through a recitation; on a weak phone a good part of what made the
  * page heavy while reciting. Only in Chromium (the Android app's WebView, Chrome): Firefox refuses a microphone in a
  * context of another rate, and Safari has garbled it. If a take at this rate hears a voice and recognises nothing,
- * the next ones go back to the library's own way (`mic16Failed`).
+ * the next ones go back to the library's own way after three such takes (`mic16Take`).
  */
-const MIC16_OFF = "tasmee.mic16off";
-export function mic16Failed() { try { localStorage.setItem(MIC16_OFF, "1"); } catch { /* asked again next time */ } }
+const MIC16_OFF = "tasmee.mic16off", MIC16_BAD = "tasmee.mic16bad";
+/** A take at that rate ended. `deaf`: a voice was heard for a good while and nothing was recognised. Three such takes
+ *  in a row turn that rate off (one alone may be a noisy room or a reading that is not the Quran: 7.34 turned it off at
+ *  the first, for good, and the page was heavy again from then on); a take that recognised words starts the count anew. */
+export function mic16Take(deaf: boolean) {
+  try {
+    if (!deaf) return void localStorage.removeItem(MIC16_BAD);
+    const n = (Number(localStorage.getItem(MIC16_BAD)) || 0) + 1;
+    if (n >= 3) { localStorage.setItem(MIC16_OFF, "1"); localStorage.removeItem(MIC16_BAD); } else localStorage.setItem(MIC16_BAD, String(n));
+  } catch { /* counted again next time */ }
+}
 function prepareMic(): ReturnType<typeof prepareMicrophone> {
   let off = false;
   try { off = !!localStorage.getItem(MIC16_OFF); } catch { /* as if never set */ }
@@ -165,7 +174,12 @@ export class Live {
   /** when (on the phone's clock) the engine's own clock began: the first sound given to it */
   audioAt = 0;
   /** while the reciter's audio plays (تلقين): the engine hears silence, not the loudspeaker */
-  muted = false;
+  private mute = false;
+  /** the engine is given silence (the reciter's voice is playing: التلقين) */
+  get muted() { return this.mute; }
+  set muted(v: boolean) { this.mute = v; if (v) this.everMuted = true; }
+  /** the reciter's voice played in this take: what the microphone heard was not all the reader's */
+  everMuted = false;
   /** the take's recording, when recordings are kept */
   rec: Recorder | null = null;
   maxLag = 0;

@@ -47,6 +47,8 @@ export function thabitCount(p: number, say: boolean): { again: boolean } | null 
   return { again: true };
 }
 export function startThabit() {
+  // (its sheet can be opened over a take that is running: the wird is not begun over it, its pages locked under it)
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const t = ensureThabit(loadThabit(), loadPlan().memorized);
   if (!t.enabled || !t.day) return thabitSheet();
   const next = t.day.pages.find((p) => (t.day!.reps[p] ?? 0) < t.reps);

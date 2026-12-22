@@ -7,6 +7,7 @@ import { $, S, toast, opens, ask, snapshot, undoToast } from "./common";
 import { onPage, scrubOpen } from "./scrub";
 import { loadLayout, downloadedPages } from "../qpc";
 import { settings, saveSettings, state, ensureScores } from "../store";
+import { dropFalseReadings } from "../wlog";
 import { live, starting, markOwnMistake, dismissMistake, owed } from "./live";
 import { ayahSheet, mistakeSheet, plural } from "./shared";
 import { syncVeil, syncHeat } from "./veil";
@@ -55,6 +56,7 @@ export async function boot() {
   onPage(mushaf.page);
   syncVeil();
   ensureScores((id) => { const a = ayahAt(id); return a.w.map((_, i) => wkey(a.s, a.a, i + 1)); });
+  dropFalseReadings(); // (once: lines an older version left in «سجل الورد» for pages never read)
   syncHeat();
   requestAnimationFrame(() => $("splash").classList.add("gone"));
   setTimeout(() => $("splash").remove(), 600);

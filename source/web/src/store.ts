@@ -160,9 +160,25 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const validMistake = (m: unknown): m is Mistake => {
   if (!isObj(m)) return false;
   const { s, a, w } = m, su = typeof s === "number" ? surahs[s - 1] : undefined;
-  return !!su && Number.isInteger(a) && (a as number) >= 1 && (a as number) <= su.n && Number.isInteger(w) && (w as number) >= 0 && typeof m.text === "string";
+  // (its kind is a plain name: it is written into the page as a class, so nothing else is let in)
+  return !!su && Number.isInteger(a) && (a as number) >= 1 && (a as number) <= su.n && Number.isInteger(w) && (w as number) >= 0 && typeof m.text === "string"
+    && typeof m.cls === "string" && /^[a-z_]{1,40}$/.test(m.cls);
 };
-const validSession = (s: unknown): s is SessionRec => isObj(s) && typeof s.start === "number" && typeof s.ms === "number" && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
+const validSession = (s: unknown): s is SessionRec => isObj(s) && okTime(s.start) && typeof s.ms === "number" && s.ms >= 0 && s.ms < 1e9 && Array.isArray(s.ayahs) && Array.isArray(s.mistakes);
+/** a moment a date can be made of (between the years 2001 and 2100): a number out of that made the log's sheet throw */
+export const okTime = (t: unknown): t is number => typeof t === "number" && t > 1e12 && t < 4.1e12;
+const KINDS: readonly TakeKind[] = ["tasmee", "read", "hifz", "thabit", "quiz", "talqin"];
+/** (7.37) A take as read from the phone, each field checked: a backup file from elsewhere, or a value spoiled on the
+ *  phone, was until then let through as it stood (its name and its mistakes' kinds are written into the page). */
+const cleanSession = (s: SessionRec): SessionRec => {
+  const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+  const hints = n(s.hints), passes = n(s.passes);
+  return {
+    id: typeof s.id === "string" && /^[\w.:-]{1,40}$/.test(s.id) ? s.id : String(Math.round(s.start)),
+    start: s.start, ms: s.ms, mode: "free", ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake).map((m) => ({ cls: m.cls, s: m.s, a: m.a, w: m.w, text: m.text.slice(0, 80) })),
+    ...(KINDS.includes(s.kind as TakeKind) ? { kind: s.kind } : {}), ...(hints ? { hints } : {}), ...(passes ? { passes } : {}),
+  };
+};
 let sessRaw: string | null = null, sessKept: SessionRec[] | null = null;
 export const state = {
   get page() { const p = get<number>("page", 1); return Number.isInteger(p) && p >= 1 && p <= 604 ? p : 1; },
@@ -175,7 +191,7 @@ export const state = {
     let raw: string | null = null; try { raw = localStorage.getItem("tasmee.sessions"); } catch { /* none */ }
     if (raw !== sessRaw || !sessKept) {
       let v: unknown = []; try { v = raw ? JSON.parse(raw) : []; } catch { /* unreadable: none */ }
-      sessKept = (Array.isArray(v) ? v.filter(validSession) : []).map((s) => ({ ...s, ayahs: ids(s.ayahs), mistakes: s.mistakes.filter(validMistake) }));
+      sessKept = (Array.isArray(v) ? v.filter(validSession) : []).map(cleanSession);
       sessRaw = raw;
     }
     return sessKept.map((s) => ({ ...s, ayahs: s.ayahs.slice(), mistakes: s.mistakes.map((m) => ({ ...m })) }));
