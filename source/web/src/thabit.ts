@@ -70,7 +70,7 @@ export function cleanThabit(raw: Partial<Thabit>): Thabit {
     for (const [k, v] of Object.entries(d.reps ?? {})) if (Number(k) >= 1 && Number(k) <= TOTAL_PAGES) reps[Number(k)] = int(v, 0, 50, 0);
     t.day = { key: d.key, pages: pages(d.pages), reps, tested: pages(d.tested), quizOk: !!d.quizOk };
   } else t.day = null;
-  if (typeof t.name === "string" && t.name.trim()) t.name = t.name.trim().slice(0, 30); else delete t.name;
+  t.name = typeof t.name === "string" ? t.name.replace(/[<>&"]/g, "").trim().slice(0, 30) : ""; if (!t.name) delete t.name;
   if (typeof t.id !== "string") delete t.id;
   return t;
 }

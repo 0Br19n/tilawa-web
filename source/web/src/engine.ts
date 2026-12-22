@@ -135,6 +135,7 @@ export class Live {
   maxLag = 0;
   private off: ((m: Msg) => void) | null = null;
   readonly sid = nextSid++;
+  private policy: unknown = null;
   constructor(public passage: Passage | null) {}
 
   async start(onEvent: (e: EngineEvent) => void, onLevel: (db: number) => void, onProgress: (f: number) => void, onLag?: (ms: number) => void, onCrash?: (msg: string) => void) {
@@ -142,6 +143,7 @@ export class Live {
     try {
       await loadEngine(onProgress);
       const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
+      this.policy = policy;
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
       const s = await started;
@@ -174,6 +176,15 @@ export class Live {
       worker.postMessage({ t: "abort", sid: this.sid });
       throw e;
     }
+  }
+
+  /** (التلقين) The engine begins again at this passage, the microphone and the take as they are: the reader goes back to
+   *  the start of a stretch, and the engine does not follow a reading that goes back. */
+  async reanchor(passage: Passage | null) {
+    if (!this.off) return;
+    const done = waitFor(["restarted"], undefined, 6000, this.sid).catch(() => null);
+    worker.postMessage({ t: "restart", sid: this.sid, passage, policy: this.policy });
+    await done;
   }
 
   /** Stops the microphone at once; waits a little for the engine to settle the last word, then gives up on the backlog. */

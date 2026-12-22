@@ -41,7 +41,7 @@ export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
   if (!plan.day) return;
   closeSheet();
   S.nextKind = "hifz";
-  lockWird("hifz", partOf(next)); // (the mushaf keeps to the pages of this part of the wird until ✕ or the part is read)
+  lockWird("hifz", partOf(next), next); // (the mushaf keeps to the pages of this part of the wird until ✕ or the part is read)
   mushaf.go(next, false);
   if (plan.day.half && next === plan.day.newPages[0]) {
     const sp = pageSplit(next);

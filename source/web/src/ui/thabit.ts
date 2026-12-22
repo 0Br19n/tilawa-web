@@ -2,7 +2,7 @@
 import { lockWird, lockDone, syncLock, unlockIf } from "./lock";
 import { mapView } from "./lazy";
 import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, thabitIds, thabitNow, thabitName, dropThabit, type Thabit } from "../thabit";
-import { arNum, TOTAL_PAGES } from "../data";
+import { arNum, TOTAL_PAGES, uniqName } from "../data";
 import { pagesN, loadPlan, todayKey, ensureDay } from "../hifz";
 import { useWird, syncReminder, pageLabel, pageFirstWords, confirmDone, shell } from "./widget";
 import { toast, S, $, closeSheet, ask, openSheet, ICON, esc } from "./common";
@@ -55,7 +55,7 @@ export function startThabit() {
   if (!next && thabitQuizOwed(t)) return thabitQuiz();
   if (!next) return toast("أتممت ورد التثبيت اليوم، بارك الله فيك ✓");
   closeSheet();
-  lockWird("thabit");
+  lockWird("thabit", undefined, next);
   mushaf.go(next, false);
   S.nextKind = "thabit";
   setTimeout(() => { S.nextKind = "thabit"; startLive(pagePassage(next), true); }, 300);
@@ -185,7 +185,8 @@ export function thabitSetup(edit = false) {
     const t = loadThabit();
     const changed = !t.enabled || t.src !== o.src || t.from !== o.from || t.to !== o.to || t.perDay !== o.perDay;
     Object.assign(t, o, { enabled: true });
-    const nm = (document.getElementById("th-name") as HTMLInputElement | null)?.value.trim().slice(0, 30);
+    const nm0 = (document.getElementById("th-name") as HTMLInputElement | null)?.value.replace(/[<>&"]/g, "").trim().slice(0, 30);
+    const nm = nm0 ? uniqName(nm0, thabitIds().filter((i) => i !== (t.id ?? "") && loadThabit(i).enabled).map((i) => thabitName(loadThabit(i)))) : "";
     if (nm) t.name = nm; else delete t.name;
     if (!edit) { t.at = o.src === "range" ? o.from - 1 : 0; t.rounds = 0; }
     // a new choice of pages builds today's set again, unless some of it was already read

@@ -46,6 +46,21 @@ export function wirdPages(kind: WirdKind, part?: Part, id?: string): number[] {
   for (let p = d.from; p <= d.to; p++) out.push(p);
   return out;
 }
+/** (7.32, the owner) today's pages of the wird whose reading is already done: they are not shown when the wird is entered */
+function readPages(kind: WirdKind, id?: string): number[] {
+  if (kind === "hifz") {
+    const pl = ensureDay(loadPlan()), d = pl.day;
+    if (!d || !pl.enabled) return [];
+    const t = target(pl), must = mustRead(pl);
+    return [...d.newPages.filter((p) => (d.reps[p] ?? 0) >= t), ...d.nearDone, ...d.farDone].filter((p) => !must.includes(p));
+  }
+  if (kind === "thabit") { const t = ensureThabit(loadThabit(id), loadPlan().memorized); return t.day ? t.day.pages.filter((p) => (t.day!.reps[p] ?? 0) >= t.reps) : []; }
+  const k = khatmToday(loadKhatm(id)), d = khatmDay(k), out: number[] = [];
+  if (k.enabled && k.pos >= d.from) for (let p = d.from; p < k.pos && p <= d.to; p++) out.push(p);
+  return out;
+}
+/** the pages the lock shows: the wird's, less those hidden; all of them if nothing would be left */
+const shown = (all: number[], hide: number[]) => { const left = all.filter((p) => !hide.includes(p)); return left.length ? left : all; };
 /** is anything of this wird's reading still to do today? (what is recited from memory after it is not part of the lock) */
 export function wirdReadingLeft(kind: WirdKind, id?: string): boolean {
   if (kind === "hifz") {
@@ -66,13 +81,15 @@ function drawBar() {
   if (w) $("wird-name").innerHTML = `<b>${nameOf(w.kind, w.id)}</b>${w.part ? ` · ${PART[w.part]}` : ""} · ${esc(memRanges(w.pages).replace(/^الصفح(?:ة|ات) /, "ص "))}`;
 }
 /** the mushaf is kept to this wird's pages from now (called when a take of the wird starts) */
-export function lockWird(kind: WirdKind, part?: Part) {
+export function lockWird(kind: WirdKind, part?: Part, keep?: number) {
   const id = idNow(kind);
-  const pages = [...new Set(wirdPages(kind, part, id))].sort((a, b) => a - b);
+  // (the pages read before this entry are left out; the page the take starts on is always among those shown)
+  const done = readPages(kind, id).filter((p) => p !== keep);
+  const pages = shown([...new Set(wirdPages(kind, part, id))].sort((a, b) => a - b), done);
   if (!pages.length) return void unlockWird();
   const was = S.wird, had = document.body.classList.contains("wird");
   if (was && was.kind === kind && was.part === part && was.id === id && same(was.pages, pages)) return;
-  S.wird = { kind, pages, part, id };
+  S.wird = { kind, pages, part, id, done };
   drawBar();
   mushaf.setOnly(pages);
   if (!had) mushaf.refit(); // (the line above the page took a little of its room)
@@ -81,10 +98,10 @@ export function lockWird(kind: WirdKind, part?: Part) {
 export function syncLock() {
   const w = S.wird;
   if (!w) return;
-  const pages = [...new Set(wirdPages(w.kind, w.part, w.id))].sort((a, b) => a - b);
+  const pages = shown([...new Set(wirdPages(w.kind, w.part, w.id))].sort((a, b) => a - b), w.done ?? []);
   if (!pages.length) return void unlockWird();
   if (same(w.pages, pages)) return;
-  S.wird = { kind: w.kind, pages, part: w.part, id: w.id };
+  S.wird = { kind: w.kind, pages, part: w.part, id: w.id, done: w.done };
   drawBar();
   mushaf.setOnly(pages);
 }

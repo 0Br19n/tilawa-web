@@ -50,7 +50,7 @@ export function loadKhatm(id = cur): Khatm {
     if (!k || typeof k !== "object") return { ...DEFAULT_KHATM, id };
     const v = { ...DEFAULT_KHATM, ...(k as Partial<Khatm>) };
     v.id = id;
-    if (typeof v.name === "string" && v.name.trim()) v.name = v.name.trim().slice(0, 30); else delete v.name;
+    v.name = typeof v.name === "string" ? v.name.replace(/[<>&"]/g, "").trim().slice(0, 30) : ""; if (!v.name) delete v.name;
     v.perDay = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.perDay)) || 20));
     v.pos = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.pos)) || 1));
     v.dayStart = Math.max(1, Math.min(TOTAL_PAGES, Math.round(Number(v.dayStart)) || v.pos));

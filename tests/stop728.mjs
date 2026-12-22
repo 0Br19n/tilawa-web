@@ -183,7 +183,7 @@ const other = ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2", "36:4:3", "36:5
   await h.p.click("#pron"); await h.p.waitForTimeout(300);
   const sw = () => h.p.evaluate(() => [...document.querySelectorAll("#sheet [data-md]")].map((b) => b.dataset.md + "=" + b.getAttribute("aria-checked")).join(" "));
   ok((await h.p.textContent("#sheet-title")) === "وضع القراءة" && (await sw()) === "mistakes=true pron=false roam=false verifier=false", "its switches, as the owner set them (and «مدقّق الكلمات» off): " + (await sw()));
-  ok(/أخطاء كاذبة/.test(await h.p.textContent("#sheet")), "«مدقّق الكلمات» carries the note of what it did in the measurement");
+  ok(/قد يخطّئ الصحيح/.test(await h.p.textContent("#sheet")), "«مدقّق الكلمات» carries its one-line note (7.32: shortened)");
   await h.p.click('#sheet [data-md="verifier"]'); await h.p.waitForTimeout(150);
   ok((await h.settings()).verifier === true, "«مدقّق الكلمات» can be turned on from here");
   await h.p.click('#sheet [data-md="verifier"]'); await h.p.waitForTimeout(150);

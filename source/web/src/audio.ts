@@ -113,9 +113,35 @@ export async function removeDownloads(rec: string) {
   emit();
 }
 
+/** (7.32) ayahs fetched ahead and held in memory for a while (التلقين: the reciter answers at once, whatever the line) */
+const mem = new Map<string, Blob>();
+const MEM_MAX = 60;
+/** fetches these ayahs' sound ahead of their playing, a few at a time; what is downloaded already is left alone */
+export async function warm(ids: number[]) {
+  const rec = settings.reciter;
+  let c: Cache | null = null;
+  try { c = await caches.open(cacheName(rec)); } catch {}
+  const todo = [...new Set(ids)].slice(0, MEM_MAX);
+  const one = async () => {
+    for (let id = todo.shift(); id !== undefined; id = todo.shift()) {
+      const a = ayahAt(id), url = urlFor(rec, a.s, a.a);
+      if (mem.has(url)) continue;
+      try {
+        if (c && (await c.match(url))) continue;
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        mem.set(url, await r.blob());
+        while (mem.size > MEM_MAX) mem.delete(mem.keys().next().value as string);
+      } catch { /* no connection: the player says so when it comes to it */ }
+    }
+  };
+  await Promise.all([one(), one(), one()]);
+}
 export async function srcFor(id: number) {
   const a = ayahAt(id);
   const url = urlFor(settings.reciter, a.s, a.a);
+  const m = mem.get(url);
+  if (m) return { src: URL.createObjectURL(m), local: true };
   try {
     const c = await caches.open(cacheName(settings.reciter));
     const r = await c.match(url);

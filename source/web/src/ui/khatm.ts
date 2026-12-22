@@ -4,7 +4,7 @@ import { loadKhatm, khatmDay, khatmToday, khatmPass, daysLeft, saveKhatm, khatmG
 import { mushaf } from "./app";
 import { syncReminder, pageLabel, confirmDone } from "./widget";
 import { toast, closeSheet, openSheet, ICON, $, undoToast, ask, esc } from "./common";
-import { arNum, pageRange, TOTAL_PAGES, pageNames } from "../data";
+import { arNum, pageRange, TOTAL_PAGES, pageNames, uniqName } from "../data";
 import { startLive, passageFrom } from "./live";
 import { plural } from "./shared";
 import { hifzHub } from "./hub";
@@ -32,7 +32,7 @@ export function khatmReached(p: number) {
 export function khatmGo(k = khatmToday(loadKhatm())) {
   closeSheet();
   // (today's pages still to read: the mushaf keeps to them; «زد على وردك», after the day's goal, reads on freely)
-  if (!khatmDay(k).met) lockWird("khatm"); else unlockWird();
+  if (!khatmDay(k).met) lockWird("khatm", undefined, k.pos); else unlockWird();
   mushaf.go(k.pos, false);
   // the engine knows where the reading picks up: from this page to the end of its surah
   setTimeout(() => startLive(passageFrom(pageRange(k.pos)[0])), 300);
@@ -106,9 +106,11 @@ export function khatmSetup(edit = false) {
   $("kh-from").oninput = draw;
   $("kh-save").onclick = () => {
     if (!(from >= 1 && from <= TOTAL_PAGES)) return void toast("اكتب رقم صفحة من ١ إلى ٦٠٤");
-    const nm = (document.getElementById("kh-name") as HTMLInputElement | null)?.value.trim().slice(0, 30);
-    if (edit) { const k = loadKhatm(); const moved = k.pos !== from; k.perDay = per; k.days = days || undefined; k.pos = from; if (moved) k.dayStart = from; if (nm) k.name = nm; else delete k.name; saveKhatm(k); }
-    else { const k = startKhatm(per, from, days); if (nm) { k.name = nm; saveKhatm(k); } toast("بدأت الختمة"); }
+    const nm0 = (document.getElementById("kh-name") as HTMLInputElement | null)?.value.replace(/[<>&"]/g, "").trim().slice(0, 30);
+    const named = (me: string) => (nm0 ? uniqName(nm0, khatmIds().filter((i) => i !== me && loadKhatm(i).enabled).map((i) => khatmName(loadKhatm(i)))) : "");
+    let nm = "";
+    if (edit) { const k = loadKhatm(); nm = named(k.id ?? ""); const moved = k.pos !== from; k.perDay = per; k.days = days || undefined; k.pos = from; if (moved) k.dayStart = from; if (nm) k.name = nm; else delete k.name; saveKhatm(k); }
+    else { const k = startKhatm(per, from, days); nm = named(k.id ?? ""); if (nm) { k.name = nm; saveKhatm(k); } toast("بدأت الختمة"); }
     syncReminder();
     khatmSheet();
   };

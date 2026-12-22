@@ -12,7 +12,7 @@ import { listenOnce } from "./learn";
 import { rangePicker } from "./range";
 import { unlockWird } from "./lock";
 import { hifzHub } from "./hub";
-import { reciterName } from "../audio";
+import { reciterName, warm } from "../audio";
 
 const KEY = "tasmee.talqin";
 const opts = (): { each: number; whole: number } => {
@@ -56,7 +56,7 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
   await startLive(A.s === B.s ? { surah: A.s, fromAyah: A.a, toAyah: surahAt(A.s).n } : null, true);
   const l = now(); // (the take just started)
   if (!l) return;
-  let i = 0, n = 0;
+  let i = 0, n = 0, first = true;
   const done = () => {
     S.talqin = null;
     void stopLive().then(() => toast("أتممت التلقين ✓", "", 3000));
@@ -75,14 +75,22 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
       setTimeout(() => void cycle(), 700);
     } };
     S.talqin = tq;
+    // (the sound of this stretch and of the one after it is fetched ahead: the reciter starts at once)
+    { const nx = steps[n + 1 >= st.times ? i + 1 : i]; const ids: number[] = []; for (const x of [st, nx]) if (x) for (let id = x.from; id <= x.to && ids.length < 40; id++) ids.push(id); void warm(ids); }
     restartKeys(keys, pageOf(st.from), 0);
     syncSeg();
     // (the engine hears nothing while the reciter's voice plays)
     l.muted = true;
+    // (the engine begins again at the stretch's first ayah: it does not follow a reading that goes back. Not for the
+    // very first stretch, where the take itself has just begun there)
+    const again = first ? null : l.reanchor({ surah: y.s, fromAyah: y.a, toAyah: surahAt(y.s).n });
+    first = false;
     await new Promise<void>((r) => setTimeout(r, 300));
     if (now() !== l || S.talqin !== tq) return; // (stopped in the meantime: the reciter does not start)
-    await listenOnce(st.from, st.to);
+    const heard = await listenOnce(st.from, st.to);
+    await again;
     if (now() !== l || S.talqin !== tq) return;
+    if (!heard) { S.talqin = null; void stopLive().then(() => toast("تعذّر تشغيل صوت القارئ<br><small>تأكد من الاتصال أو حمّل السورة للاستماع بلا إنترنت</small>", "err", 5000)); return; }
     l.muted = false;
     restartKeys(keys, pageOf(st.from), 1200);
     tq.cue = cue("أعد بعد القارئ"); tq.passed = false;

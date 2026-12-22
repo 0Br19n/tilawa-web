@@ -199,3 +199,9 @@ export function searchAyahs(q: string, limit = 60): number[] {
   });
   return [...exact, ...words, ...loose].slice(0, limit);
 }
+
+/** (7.32) a name not borne by another wird of its kind: the same name typed again gets a number after it */
+export function uniqName(nm: string, taken: string[]): string {
+  if (!taken.includes(nm)) return nm;
+  for (let i = 2; ; i++) { const x = `${nm.slice(0, 27)} ${arNum(i)}`; if (!taken.includes(x)) return x; }
+}

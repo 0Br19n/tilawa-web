@@ -75,21 +75,30 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   S.quietUntil = Date.now() + 1200;
   S.cueSay = "كرّر الجزء الملوّن"; syncSeg(); S.cueSay = null;
 }
-/** the reciter reads ayahs from..to once; resolves when it ends (or is stopped) */
-export function listenOnce(from: number, to: number): Promise<void> {
+/** the reciter reads ayahs from..to once; resolves when it ends (or is stopped): true if his voice was really heard.
+ *  (7.32) A sound that never starts (no connection, a line too weak) is given up after a while instead of being waited
+ *  for without end. */
+export function listenOnce(from: number, to: number): Promise<boolean> {
   return new Promise((resolve) => {
-    let res = resolve;
     const prev = player.onState;
-    let begun = false;
+    let begun = false, heard = false, over = false, still = 0;
+    const end = () => { if (over) return; over = true; clearInterval(watch); player.onState = prev; document.body.classList.remove("talqin"); resolve(heard); };
     player.onState = (playing, err) => {
       prev(playing, err);
       if (playing) begun = true;
-      else if (begun || err) { player.onState = prev; res(); }
+      else if (begun || err) end();
     };
     document.body.classList.add("talqin");
-    const done = res; res = (() => { document.body.classList.remove("talqin"); done(); }) as typeof res;
     player.play(from, to, 1);
-    setTimeout(() => { if (!begun) { player.onState = prev; res(); } }, 15000); // (no audio: no internet and not downloaded)
+    let last = -1;
+    const watch = window.setInterval(() => {
+      const at = player.pos;
+      if (at > 0) heard = true;
+      if (!player.playing) { if (begun) end(); return; }
+      // (the sound stands still: not begun yet, or cut off in the middle)
+      still = at === last ? still + 1 : 0; last = at;
+      if (still >= 24) { player.stop(); end(); } // (12 seconds)
+    }, 500);
   });
 }
 /** A page of the memorization wird read for its last time: the next page of the same part of the wird comes by itself
