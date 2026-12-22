@@ -12,6 +12,7 @@ import { TAFSIRS, tafsirOf } from "../tafsir";
 import { onPage } from "./scrub";
 import { listenSheet } from "./listen";
 import { repHtml, repWire, repLabel } from "./player";
+import { lockedMic } from "./lock";
 
 // ---------- shared bits ----------
 export function rangeText(ids: number[]) {
@@ -55,7 +56,7 @@ export function wireGo(root: HTMLElement) {
 export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
   if (!recited.length) {
     openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال، ثم حاول مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
-    $("again").onclick = () => { closeSheet(); startLive(); };
+    $("again").onclick = () => { closeSheet(); if (!lockedMic()) startLive(); }; // (the mushaf locked to a wird: the new take is the wird's, as from the microphone)
     return;
   }
   const plan = loadPlan();
@@ -83,7 +84,7 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     if (te) te.onclick = () => { closeSheet(); reviewView("today"); };
     wireGo(body);
     body.querySelectorAll<HTMLElement>("[data-dismiss]").forEach((b) => (b.onclick = () => { const back = snapshot(); dismissMistake(b.dataset.dismiss!); S.sheetClose = null; draw(); undoToast("حُذف الخطأ", () => { back(); if (!$("sheet").hidden) draw(); }); }));
-    $("again").onclick = () => { closeSheet(); startLive(); };
+    $("again").onclick = () => { closeSheet(); if (!lockedMic()) startLive(); }; // (the mushaf locked to a wird: the new take is the wird's, as from the microphone)
     $("keep").onclick = () => { closeSheet(); };
   };
   draw();

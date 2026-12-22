@@ -2,7 +2,7 @@
 import { wlog, wdays, dayOrd, type WDay, type WEv } from "../wlog";
 import { arNum, dayKey } from "../data";
 import { settings, state } from "../store";
-import { openSheet, ICON } from "./common";
+import { openSheet, ICON, esc } from "./common";
 import { pagesN } from "../hifz";
 import { historyView, logTabs, wireLogTabs, KIND_AR } from "./history";
 import { rangeText, plural } from "./shared";
@@ -57,7 +57,7 @@ function wirdDay(k: string, back: () => void) {
     if (d!.quiz[r] !== undefined) items.push(`<li>${ok(d!.quiz[r])}<span>الاختبار<small>${d!.quiz[r] ? "اجتزته" : "لم يُجتز"}</small></span></li>`);
     sec.push(`<h3>${nm}</h3><ul class="wl-parts">${items.join("")}</ul>`);
   }
-  const ev = (e: WEv) => `<li><time>${timeOf(e.t)}</time><span>${e.x}${e.by === "sheikh" ? ' <em class="wl-tag">عند شيخ</em>' : e.by === "hand" ? ' <em class="wl-tag">يدوياً</em>' : ""}</span>${e.ok === true ? `<span class="wl-ok">${ICON.check}</span>` : e.ok === false ? `<span class="wl-no">${ICON.x}</span>` : ""}</li>`;
+  const ev = (e: WEv) => `<li><time>${timeOf(e.t)}</time><span>${esc(e.x)}${e.by === "sheikh" ? ' <em class="wl-tag">عند شيخ</em>' : e.by === "hand" ? ' <em class="wl-tag">يدوياً</em>' : ""}</span>${e.ok === true ? `<span class="wl-ok">${ICON.check}</span>` : e.ok === false ? `<span class="wl-no">${ICON.x}</span>` : ""}</li>`;
   // the day's takes, as in السجل: each opens there, with its mistakes, its recording and «قارن بصوت القارئ»
   const all = state.sessions.filter((x) => x.ms > 0).sort((a, b) => b.start - a.start);
   const takes = all.filter((x) => dayKey(x.start) === k);

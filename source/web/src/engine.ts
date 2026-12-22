@@ -123,6 +123,42 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
 
 export type Passage = { surah: number; fromAyah: number; toAyah: number };
 
+/**
+ * (7.34) The microphone opened at the engine's own rate, 16 kHz, where the browser can: it then brings the sound to
+ * that rate in its own audio code, off the screen's thread. At the phone's native rate (48 kHz) the engine's library
+ * does it in JavaScript on the screen's thread: a windowed sinc of a hundred taps, a sine and a cosine each, for every
+ * one of sixteen thousand samples a second, all through a recitation; on a weak phone a good part of what made the
+ * page heavy while reciting. Only in Chromium (the Android app's WebView, Chrome): Firefox refuses a microphone in a
+ * context of another rate, and Safari has garbled it. If a take at this rate hears a voice and recognises nothing,
+ * the next ones go back to the library's own way (`mic16Failed`).
+ */
+const MIC16_OFF = "tasmee.mic16off";
+export function mic16Failed() { try { localStorage.setItem(MIC16_OFF, "1"); } catch { /* asked again next time */ } }
+function prepareMic(): ReturnType<typeof prepareMicrophone> {
+  let off = false;
+  try { off = !!localStorage.getItem(MIC16_OFF); } catch { /* as if never set */ }
+  const md = globalThis.navigator?.mediaDevices;
+  if (off || !md?.getUserMedia || !/Chrome\/\d+/.test(navigator.userAgent)) return prepareMicrophone();
+  let context: AudioContext;
+  try { context = new AudioContext({ sampleRate: 16000 }); } catch { return prepareMicrophone(); }
+  if (context.sampleRate !== 16000) { void context.close().catch(() => {}); return prepareMicrophone(); }
+  void context.resume().catch(() => {});
+  // (the same microphone as the library asks for: one channel, the sound as it is)
+  const stream = md.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  stream.catch(() => {});
+  let released = false;
+  return {
+    context,
+    stream,
+    release() {
+      if (released) return;
+      released = true;
+      void stream.then((st) => st.getTracks().forEach((t) => t.stop()), () => {});
+      void context.close().catch(() => {});
+    },
+  };
+}
+
 export class Live {
   mic: Microphone | null = null;
   started = Date.now();
@@ -138,8 +174,11 @@ export class Live {
   private policy: unknown = null;
   constructor(public passage: Passage | null) {}
 
+  /** this take's microphone is at the engine's own rate (see `prepareMic`) */
+  native16 = false;
   async start(onEvent: (e: EngineEvent) => void, onLevel: (db: number) => void, onProgress: (f: number) => void, onLag?: (ms: number) => void, onCrash?: (msg: string) => void) {
-    const prepared = prepareMicrophone(); // inside the tap, for the audio permission
+    const prepared = prepareMic(); // inside the tap, for the audio permission
+    this.native16 = prepared.context.sampleRate === 16000;
     try {
       await loadEngine(onProgress);
       const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };

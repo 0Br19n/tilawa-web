@@ -113,7 +113,8 @@ body.veiled .w:not(.said):not(.m):not(.cur):not(.hint) { color: transparent; tex
   display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--soft); z-index: 6; white-space: nowrap; pointer-events: none; }
 body.live #w-meta { visibility: hidden; }
 .wave { display: flex; gap: 2px; align-items: center; height: 14px; }
-.wave i { width: 3px; border-radius: 2px; background: var(--live); height: 4px; transition: height .08s linear; }
+/* (7.34: the bars move by a transform, which the page is not laid out again for; their height was animated before) */
+.wave i { width: 3px; border-radius: 2px; background: var(--live); height: 14px; transform: scaleY(.29); transition: transform .08s linear; }
 #live-chip:not(.locked) .wave i { background: var(--soft); }
 #live-count:not(:empty) { color: var(--carmine); font-weight: 600; border-inline-start: 1px solid var(--hair); padding-inline-start: 8px; }
 #live-txt { color: var(--ink); }
@@ -965,3 +966,7 @@ body.wird:not(.bare) #pager, body.wird:not(.bare) #blind { top: calc(var(--top-h
 
 /* (7.31) a wird's name in its settings */
 .nm-in { width: 150px; max-width: 46vw; text-align: start; font: inherit; }
+
+/* a weak phone (see main.ts): no blur behind the bar below, and words change at once */
+body.lite #dock, body.lite #player { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--sheet); }
+body.lite .w { transition: background .2s; }

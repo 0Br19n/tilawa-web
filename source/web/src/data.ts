@@ -29,10 +29,21 @@ let normIndex: string[] = [];
 
 export async function loadData(): Promise<Ref> {
   if (ref) return ref;
+  // (7.34) The words alone, made from the engine's reference when the app is built (scripts/words.mjs), already in
+  // the Madina mushaf's signs. Until 7.34 the engine's whole reference was fetched and parsed here at every opening
+  // (8.5 MB against 1.4) and all of it stayed in memory: on a weak phone, most of the wait before the mushaf showed.
+  try {
+    const r = await fetch(ASSET_BASE + "words-v3.json");
+    const j = r.ok ? ((await r.json()) as { a?: unknown }) : null;
+    if (j && Array.isArray(j.a) && j.a.length === 6236 && j.a.every((x) => typeof x === "string")) {
+      ref = { ayahs: (j.a as string[]).map((x) => { const i = x.indexOf("|"), k = x.indexOf("|", i + 1); return { s: +x.slice(0, i), a: +x.slice(i + 1, k), w: x.slice(k + 1).split(" ") }; }) };
+      return ref;
+    }
+  } catch { /* not there (an older build's files): the engine's own reference, as before */ }
   const r = await fetch(ENGINE_BASE + "reference/ref-v3.json"); // same words as the engine's reference
-  ref = await r.json();
-  // shown in the King Fahd Complex's Hafs font (the Madina mushaf's): its marks are encoded as that font expects
-  for (const a of ref.ayahs) a.w = a.w.map(madinaText);
+  const full = (await r.json()) as Ref;
+  // the mushaf's own signs for a sukun and the like (the reference's are plain Unicode); the engine's other fields are let go
+  ref = { ayahs: full.ayahs.map((x) => ({ s: x.s, a: x.a, w: x.w.map(madinaText) })) };
   return ref;
 }
 

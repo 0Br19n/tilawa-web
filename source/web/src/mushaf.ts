@@ -221,7 +221,12 @@ export class Mushaf {
   private ensure(p: number) {
     // (the neighbours are the pages on either side in the pager: with a wird's pages alone, its next and its one before)
     const around = (c: number, n: number) => { const i = this.idx(c), out: number[] = []; if (i < 0) return out; for (let j = i - n; j <= i + n; j++) { if (this.only ? j >= 0 && j < this.only.length : j >= 0 && j < TOTAL_PAGES) out.push(this.pageAt(j)); } return out; };
-    for (const q of around(p, 1)) if (!this.rendered.has(q)) this.render(q);
+    // (7.34) nothing drawn yet (the app opening): the page itself first, and its neighbours once it has been shown.
+    // Three pages measured before the first one appeared was most of the wait at opening on a slow phone
+    if (!this.rendered.size) {
+      this.render(p);
+      requestAnimationFrame(() => setTimeout(() => { for (const q of around(this.cur, 1)) if (!this.rendered.has(q)) this.render(q); }, 0));
+    } else for (const q of around(p, 1)) if (!this.rendered.has(q)) this.render(q);
     clearTimeout(this.ensT);
     this.ensT = window.setTimeout(() => {
       const later = (f: () => void) => ((window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((g: () => void) => setTimeout(g, 0)))(f, { timeout: 800 });
@@ -487,6 +492,8 @@ export class Mushaf {
   /** fitted sizes, kept on the phone between openings: a page read before opens without being measured again */
   private fitSize: Map<string, number> = (() => { try { const o = JSON.parse(localStorage.getItem("tasmee.fit") ?? "{}"); return new Map(o.v === __APP_VERSION__ && o.m ? Object.entries(o.m as Record<string, number>).filter(([, x]) => typeof x === "number" && x > 0) : []); } catch { return new Map(); } })();
   private fitSaveT = 0;
+  /** the size the last page fitted at, by the room it was fitted in */
+  private fitNear = new Map<string, number>();
   private fitAgain = new Set<number>();
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
   fit(p: number) {
@@ -501,12 +508,19 @@ export class Mushaf {
     const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`;
     let lo = this.fitSize.get(key) ?? 0;
     if (!lo) {
-      lo = 14; let hi = Math.min(40, W / 11);
-      for (let i = 0; i < 7; i++) {
-        const mid = (lo + hi) / 2;
-        body.style.fontSize = mid + "px";
-        if (body.scrollHeight <= H + 1) lo = mid; else hi = mid;
+      lo = 14; let hi = Math.min(40, W / 11), n = 7;
+      const fits = (x: number) => { body.style.fontSize = x + "px"; return body.scrollHeight <= H + 1; };
+      // (7.34) in the mushaf's own glyphs most pages have the same lines, so the size of the page fitted before in this
+      // room is tried first:
+      // two layouts of the page where there were seven (the heaviest thing at opening and at a first turn)
+      const shape = `${W}|${H}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`, g = this.fitNear.get(shape) ?? 0;
+      if (this.fontReady.has(p) && g > lo && g + .3 < hi) {
+        if (!fits(g)) { hi = g; n = 6; }
+        else if (!fits(g + .3)) { lo = g; n = 0; }
+        else lo = g + .3;
       }
+      for (let i = 0; i < n; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+      this.fitNear.set(shape, lo);
       // (kept only when measured in the fonts the page is shown in: before they are in, the size is a guess)
       if (document.fonts.status === "loaded" && document.fonts.check('16px "Quran"')) {
         if (this.fitSize.size > 1500) this.fitSize.clear();
@@ -546,9 +560,17 @@ export class Mushaf {
     this.slide(p).querySelector<HTMLElement>(".pg-body.scroll")?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /** (7.34) the words found before, by key: a word marked as read was looked for through every page drawn (a few
+   *  thousand elements) each time, several times for every word heard. A page drawn again leaves its old elements out
+   *  of the document, and they are then looked for anew. */
+  private found = new Map<string, HTMLElement>();
   private q(k: string) {
     k = this.alias.get(k) ?? k;
-    return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
+    const hit = this.found.get(k);
+    if (hit && hit.isConnected && this.el.contains(hit)) return hit;
+    const el = this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
+    if (el) { if (this.found.size > 8000) this.found.clear(); this.found.set(k, el); } else this.found.delete(k);
+    return el;
   }
 
   /** (the follow held back by a touch: see `touchHold`) */

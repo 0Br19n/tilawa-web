@@ -174,6 +174,26 @@ export class Player {
   onTime: () => void = () => {};
 
   constructor() { this.wire(this.audio); }
+  /** (7.33) The reciter's voice that stands still while it should be playing (a line too weak, the connection lost in
+   *  the middle): after twelve seconds the listening ends and says why, instead of looking as if it played. */
+  private stillT = 0; private stillN = 0; private stillAt = -1;
+  private watch() {
+    if (this.stillT) return;
+    this.stillN = 0; this.stillAt = -1;
+    this.stillT = setInterval(() => {
+      if (!this.playing) return this.unwatch();
+      const at = this.audio.currentTime || 0;
+      this.stillN = at === this.stillAt ? this.stillN + 1 : 0; this.stillAt = at;
+      // (paused by the phone itself, a call or another app taking the sound, with the ayah loaded: shown as paused,
+      // to be played on by its button; not an error)
+      if (this.stillN >= 3 && this.audio.paused && !this.audio.ended && this.audio.readyState >= 2) { this.playing = false; this.unwatch(); this.onState(false); return; }
+      if (this.stillN >= 12) {
+        this.stop();
+        this.onState(false, "توقف صوت القارئ: الاتصال ضعيف أو منقطع. حمّل السورة للاستماع بلا إنترنت.");
+      }
+    }, 1000);
+  }
+  private unwatch() { clearInterval(this.stillT); this.stillT = 0; }
   private make() { const el = new Audio(); el.crossOrigin = "anonymous"; el.preload = "auto"; return el; }
   private wire(el: HTMLAudioElement) {
     el.crossOrigin = "anonymous";
@@ -202,6 +222,7 @@ export class Player {
     this.round = 1;
     this.left = this.each();
     this.playing = true;
+    this.watch();
     this.load(id);
   }
 
@@ -275,18 +296,19 @@ export class Player {
 
   toggle() {
     if (!this.id) return;
-    if (this.playing) { this.audio.pause(); this.playing = false; this.onState(false); }
-    else { this.playing = true; this.audio.play().catch(() => {}); this.onState(true); }
+    if (this.playing) { this.audio.pause(); this.playing = false; this.unwatch(); this.onState(false); }
+    else { this.playing = true; this.watch(); this.audio.play().catch(() => {}); this.onState(true); }
   }
   /** the ayah before or after, within the same listening (its passage and its count stay) */
   skip(d: number) {
     const lo = this.stopAt ? this.from : 1, hi = this.stopAt || 6236;
     const id = Math.min(hi, Math.max(lo, this.id + d));
     if (!this.id || id === this.id) return;
-    this.id = id; this.left = this.each(); this.playing = true; this.load(id);
+    this.id = id; this.left = this.each(); this.playing = true; this.watch(); this.load(id);
   }
   stop() {
     this.playing = false;
+    this.unwatch();
     this.dropPre();
     this.audio.pause();
     this.audio.removeAttribute("src");

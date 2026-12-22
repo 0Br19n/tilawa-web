@@ -1,5 +1,5 @@
 // السجل والأخطاء: past takes, the weekly report, sharing a take, and the mistakes to review.
-import { pageOf, ayahId, surahName, arNum, ayahAt, itemAt } from "../data";
+import { pageOf, ayahId, surahName, arNum, ayahAt, ayahOr, itemAt } from "../data";
 import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, saveSettings } from "../store";
 import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
@@ -22,6 +22,7 @@ export function wireLogTabs(body: HTMLElement) {
   body.querySelector<HTMLElement>('#hs-tabs [data-v="wird"]')!.onclick = () => wirdLog(hifzHub);
 }
 export function historyView(shown = 40, open: string | null = null, back: () => void = hifzHub): HTMLElement {
+  cmpStop(); freeRecUrls();
   const every = state.sessions; // read once: each reading parses the whole record
   const st = stats(every);
   const all = every.filter((s) => s.ms > 0).sort((a, b) => b.start - a.start);
@@ -63,7 +64,7 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
     ${all.length > shown ? `<div class="btns"><button class="btn wide" id="hs-more">عرض المزيد</button></div>` : ""}`, { tall: true, back });
   if (back === hifzHub) wireLogTabs(body);
   wireGo(body);
-  S.sheetClose = cmpStop; // (a comparison playing stops with the sheet)
+  S.sheetClose = () => { cmpStop(); freeRecUrls(); }; // (a comparison playing stops with the sheet)
   body.querySelectorAll<HTMLElement>("[data-hs]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.hs!, y = body.scrollTop; // (the sheet's own scroll: kept, not back to the top)
     historyView(shown, open === id ? null : id, back).scrollTop = y;
@@ -79,7 +80,8 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
     const got = await getRecWithTimes(Number(el.dataset.rec));
     if (!got || !el.isConnected) return;
     const url = URL.createObjectURL(got.blob);
-    const ids = Object.keys(got.times).map(Number).filter((id) => ayahAt(id)).sort((a, b) => a - b);
+    recUrls.push(url);
+    const ids = Object.keys(got.times).map(Number).filter((id) => ayahOr(id)).sort((a, b) => a - b); // (a key that is no ayah is left out, not thrown on)
     el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>${ids.length ? compareHtml(ids) : ""}<button class="btn hs-delrec" type="button">${ICON.x} احذف التسجيل</button>`;
     if (ids.length) wireCompare(el, url, got.times, ids);
     // the recording alone goes (it takes room on the phone); the take stays in السجل with its mistakes
@@ -96,6 +98,10 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
   return body;
 }
 // ---------- قارن بصوت القارئ: each ayah of the take in his voice and then the reciter's ----------
+/** the recordings opened in the log are held in memory by their links: let go when the log is drawn again or closed
+ *  (until 7.33 each one opened stayed in memory until the app was closed) */
+const recUrls: string[] = [];
+function freeRecUrls() { for (const u of recUrls.splice(0)) URL.revokeObjectURL(u); }
 let cmpRun = 0; // (a newer play, or a stop, ends the one before)
 let cmpAudio: HTMLAudioElement | null = null;
 function cmpStop() { cmpRun++; cmpAudio?.pause(); }

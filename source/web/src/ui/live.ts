@@ -1,5 +1,5 @@
 // Live recitation: starting and stopping a take, the engine's events, mistakes, and following the reciter's place (jumps, forgetting, moving).
-import { Live, activeTier, rememberTooSlow, type Passage } from "../engine";
+import { Live, activeTier, rememberTooSlow, mic16Failed, type Passage } from "../engine";
 import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, type Mistake, type TakeKind } from "../store";
 import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
@@ -208,6 +208,9 @@ export async function stopLive(review = false) {
   const list = settings.showMistakes && !plainTake ? [...all.values()] : [];
   for (const m of list) mushaf.setMark(wkey(m.location.surah, m.location.ayah, m.location.word), m.errorClass);
   const recited = [...new Set([...mushaf.said].map((k) => { const [s, a] = unkey(k); return ayahId(s, a); }))];
+  // (7.34: the microphone at the engine's own rate heard a voice for a good while and nothing was recognised: should
+  // that rate be at fault on this phone, the next takes use the library's own way of bringing the sound to it)
+  if (!recited.length && l.native16 && voicedSince(l.started) >= 6000) mic16Failed();
   const ms2: Mistake[] = list.map((m) => ({
     cls: m.errorClass, s: m.location.surah, a: m.location.ayah, w: m.location.word,
     text: ayahOr(ayahId(m.location.surah, m.location.ayah))?.w[m.location.word - 1] ?? "",
@@ -325,10 +328,16 @@ export function onLevel(db: number) {
     lvlAt = now;
     if (db > noiseFloor + 9 && db > -50) { lastVoiceAt = now; voiceLog.push(now); if (voiceLog.length > 600) voiceLog = voiceLog.slice(-300); }
   }
+  // (7.34) drawn some fifteen times a second at most, and by transforms alone: until then every reading of the level
+  // (fifty a second) set the height of each bar, a layout of the page each time, all through a recitation
+  const t = Date.now();
+  if (db > -100 && t - lvlDrawn < 60) return;
+  lvlDrawn = t;
   const v = Math.max(0, Math.min(1, (db + 55) / 45));
-  $("lvl").style.transform = `scale(${1 + v * 0.12})`;
-  waveBars().forEach((b, i) => (b.style.height = `${4 + v * 10 * (WAVE_SHAPE[i] ?? 1) * (0.75 + Math.random() * 0.5)}px`));
+  (lvlEl ??= $("lvl")).style.transform = `scale(${1 + v * 0.12})`;
+  (waveEls ??= waveBars()).forEach((b, i) => (b.style.transform = `scaleY(${((4 + v * 10 * (WAVE_SHAPE[i] ?? 1) * (0.75 + Math.random() * 0.5)) / 14).toFixed(3)})`));
 }
+let lvlDrawn = 0, lvlEl: HTMLElement | null = null, waveEls: HTMLElement[] | null = null;
 export function onLag(ms: number) {
   if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات.", "", 4000); }
 }

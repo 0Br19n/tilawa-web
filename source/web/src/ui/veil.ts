@@ -40,6 +40,8 @@ export function blindDirty() {
   blindQueued = true;
   requestAnimationFrame(() => { blindQueued = false; blindRender(); });
 }
+/** the pieces of the running text as last written, one element and one space each */
+let blindOut: string[] = [];
 export function blindRender() {
   if (!settings.blind || !mushaf) return;
   const order = (k: string) => { const [s, a, w] = unkey(k); return ayahId(s, a) * 1000 + w; };
@@ -67,8 +69,15 @@ export function blindRender() {
   }
   // (stopped at a word that was not read: its place, the word itself not shown)
   if (mushaf.stop) out.push(`<span class="bw stop">⋯</span>`);
+  // (only what changed is written: the words already there stay as they are. Writing the whole text again at every
+  // word was the heaviest thing on a slow phone)
   const box = $("bl-text");
-  box.innerHTML = out.join(" ");
+  if (box.childNodes.length !== blindOut.length * 2) { box.textContent = ""; blindOut = []; } // (someone else wrote in it)
+  let same = 0;
+  while (same < out.length && same < blindOut.length && out[same] === blindOut[same]) same++;
+  while (box.childNodes.length > same * 2) box.lastChild!.remove();
+  if (same < out.length) box.insertAdjacentHTML("beforeend", out.slice(same).map((x) => x + " ").join(""));
+  blindOut = out;
   $("bl-empty").hidden = keys.length > 0;
   if (!touchHold.on()) box.scrollTop = box.scrollHeight; // (a finger on the text, or just lifted from scrolling it: it stays where it is)
   $("bl-where").textContent = hidePlace() ? (S.exam?.title ?? "اختبار") : lastPos ? surahName(ayahAt(lastPos.id).s) : live ? "يبحث عن موضعك…" : "تسميع بلا مصحف";
