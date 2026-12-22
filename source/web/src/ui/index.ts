@@ -1,5 +1,5 @@
 // The index (surahs, juz, bookmarks) and search.
-import { surahOfPage, pageNames, surahs, surahFirstPage, arNum, juzFirstPage, ayahAt, pageRange, surahName, skeleton, normalize, ayahId, pageOf, TOTAL_PAGES, searchAyahs } from "../data";
+import { surahOfPage, pageNames, surahs, surahFirstPage, arNum, juzFirstPage, ayahAt, pageRange, surahName, skeleton, normalize, ayahId, pageOf, TOTAL_PAGES, searchAyahs, ayahsN } from "../data";
 import { mushaf } from "./app";
 import { openSheet, $, esc } from "./common";
 import { bookmarksHtml } from "./listen";
@@ -15,7 +15,7 @@ export function indexSheet(tab: "surah" | "juz" | "bm" = "surah") {
   const draw = (t: string) => {
     body.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
     ix.innerHTML = t === "bm" ? bookmarksHtml() : t === "surah"
-      ? `<ul class="list">${surahs.map((s, i) => `<li><button class="row${i + 1 === here ? " here" : ""}" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>${s.name}</b><small>${s.mk ? "مكية" : "مدنية"} · ${arNum(s.n)} آية</small></span><span class="aside">ص ${arNum(surahFirstPage(i + 1))}</span></button></li>`).join("")}</ul>`
+      ? `<ul class="list">${surahs.map((s, i) => `<li><button class="row${i + 1 === here ? " here" : ""}" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>${s.name}</b><small>${s.mk ? "مكية" : "مدنية"} · ${ayahsN(s.n)}</small></span><span class="aside">ص ${arNum(surahFirstPage(i + 1))}</span></button></li>`).join("")}</ul>`
       : `<ul class="list">${Array.from({ length: 30 }, (_, j) => {
         const p = juzFirstPage(j + 1); const a = ayahAt(pageRange(p)[0]);
         return `<li><button class="row" data-page="${p}"><span class="num"><span>${arNum(j + 1)}</span></span><span class="main"><b>الجزء ${arNum(j + 1)}</b><small>يبدأ من ${surahName(a.s)} ${arNum(a.a)}</small></span><span class="aside">ص ${arNum(p)}</span></button></li>`;
@@ -80,7 +80,7 @@ export function searchSheet(initial = "") {
     const ay = n.length >= 2 && !num ? searchAyahs(term, 200) : [];
     sr.innerHTML = `
       ${nav.length ? `<ul class="list">${nav.join("")}</ul>` : ""}
-      ${sm.length ? `<h3>السور</h3><ul class="list">${sm.map(({ s, i }) => `<li><button class="row" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>سورة ${s.name}</b><small>${arNum(s.n)} آية</small></span></button></li>`).join("")}</ul>` : ""}
+      ${sm.length ? `<h3>السور</h3><ul class="list">${sm.map(({ s, i }) => `<li><button class="row" data-page="${surahFirstPage(i + 1)}"><span class="num"><span>${arNum(i + 1)}</span></span><span class="main"><b>سورة ${s.name}</b><small>${ayahsN(s.n)}</small></span></button></li>`).join("")}</ul>` : ""}
       ${ay.length ? `<p class="s-count">${ay.length >= 200 ? "أكثر من ٢٠٠" : arNum(ay.length)} ${ay.length === 1 ? "آية" : "نتيجة"}</p><ul class="list">${ay.map((id) => { const a = ayahAt(id); return `<li><button class="row" data-go="${id}"><span class="main"><span class="qtxt">${hl(a.w.join(" "), n)}</span><small>${surahName(a.s)} · آية ${arNum(a.a)} · صفحة ${arNum(pageOf(id))}</small></span></button></li>`; }).join("")}</ul>` : ""}
       ${!sm.length && !ay.length && !nav.length ? `<p class="empty">لا توجد آية فيها «${esc(term)}». جرّب كلمات أقل أو كلمة أخرى.</p>` : ""}`;
     wireGo(sr);

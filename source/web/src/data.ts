@@ -19,6 +19,16 @@ export function setPageStarts(starts: number[] | null) { pageStart = starts ?? m
 export let layoutVersion = 0;
 /** a day as a key, in the phone's own time: what "today" is for the wirds, the streak and the daily goal */
 export const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+/** (7.38) What was begun on a day belongs to it: a take or a recital that goes on past midnight, and what was counted
+ *  from the widget on a day whose wird is still the one kept. While it lasts, the wird made for that day is still
+ *  «today's»; the new day's is made after it. (Until then a quiz ended at 00:05 was counted passed for the new day's
+ *  pages, not read yet, and the day it was for stayed without it.) */
+let heldBy: () => string = () => "", forced = "";
+export const holdDayBy = (f: () => string) => { heldBy = f; };
+export const isHeldDay = (k: string | undefined) => !!k && k === (forced || heldBy());
+/** the day the wirds shown now are of: today, or the one held */
+export const dayNow = () => forced || heldBy() || dayKey();
+export function onDay<T>(day: string, f: () => T): T { const was = forced; forced = day; try { return f(); } finally { forced = was; } }
 
 const juzStart: number[] = meta.juzStart;
 const rubStart: number[] = meta.rubStart;
@@ -174,6 +184,10 @@ export const usesLatinDigits = () => latinDigits;
 /** a number of the mushaf itself (an ayah's number in its ring): always ١٢٣ */
 export const quNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS.charAt(+d));
 export const arNum = (n: number) => (latinDigits ? String(n) : quNum(n));
+/** does this number take the noun in the plural? ٣ to ١٠, and ١٠٣ to ١١٠ and so on («١٠٥ صفحات», but «١١١ صفحة») */
+export const few = (n: number) => n === 0 || (n % 100 >= 3 && n % 100 <= 10);
+/** a surah's length: «٧ آيات», «٢٨٦ آية» */
+export const ayahsN = (n: number) => `${arNum(n)} ${few(n) ? "آيات" : "آية"}`;
 /** fixed text with numerals written in it, in the numerals the reader chose */
 export const dg = (s: string) => (latinDigits ? s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, "%").replace(/٫/g, ".") : s);
 export const surahName = (s: number) => surahAt(s).name;

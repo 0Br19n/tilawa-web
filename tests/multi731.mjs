@@ -47,7 +47,7 @@ ok((await txt("#sheet-title")) === "ورد الختمة" && await p.evaluate(() 
 await p.fill("#kh-name", "ختمة التدبر"); await p.fill("#kh-from", "100");
 for (let i = 0; i < 25; i++) await p.evaluate(() => document.querySelector('#sheet [data-st="-1"]').click());
 await p.click("#kh-save"); await p.waitForTimeout(500);
-ok((await txt("#sheet-title")) === "ختمة التدبر" && /ورد اليوم: ٠ من ١ صفحة/.test(await txt("#sheet-body")), "started: its sheet bears its name: " + (await txt("#sheet-title")));
+ok((await txt("#sheet-title")) === "ختمة التدبر" && /ورد اليوم: ٠ من صفحة واحدة/.test(await txt("#sheet-body")), "started: its sheet bears its name: " + (await txt("#sheet-title")));
 const more = await store("tasmee.khatms"), first = await store("tasmee.khatm");
 ok(more && more["2"]?.enabled && more["2"].pos === 100 && more["2"].name === "ختمة التدبر" && first.pos === 41 && first.enabled, "kept beside the first, which is as it was");
 await hub(); c = await cards();

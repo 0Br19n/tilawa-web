@@ -1,7 +1,7 @@
 // ورد الحفظ: الجديد (new pages repeated N times), الجوار (the last N memorized pages), المراجعة (a rotating window over older memorized pages).
 import { safeSet } from "./store";
 import { snapDay, logW } from "./wlog";
-import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, juzOf, layoutVersion, pageOf, pageRange, pageSplit, surahFirstPage, surahs, surahAt } from "./data";
+import { TOTAL_PAGES, arNum, ayahId, dayKey, itemAt, juzOf, layoutVersion, pageOf, pageRange, pageSplit, surahFirstPage, surahs, surahAt, few, isHeldDay } from "./data";
 
 export interface Day {
   key: string;
@@ -355,6 +355,27 @@ function syncJuzDone(p: Plan) {
   }
   p.juzDone = done;
 }
+/**
+ * (7.38) What is done of today's الجوار and المراجعة, worked out again after the plan or what is memorized changed: a
+ * page read today stays done when it passes from one of the two to the other, and a page read as many times as is now
+ * asked is done. Until 7.38 such a page kept its full count and was still asked for: the day at 100% with a reading
+ * left, and a plan with «لا ورد قبل إتمام السابق» and one with «لا جديد قبل المراجعة» seeing it differently.
+ * `was`: the pages that were done before the change.
+ */
+function syncDone(p: Plan, was: Iterable<number>) {
+  const d = p.day;
+  if (!d) return;
+  const had = new Set(was), near = nearPages(p);
+  const full = (x: number, role: "near" | "far") => {
+    if (had.has(x)) return true;
+    if ((d.rrep?.[x] ?? 0) < revTarget(p, role)) return false;
+    markReviewed(p, x);
+    return true;
+  };
+  d.nearDone = near.filter((x) => full(x, "near"));
+  d.farDone = d.farPages.filter((x) => full(x, "far"));
+  syncJuzDone(p);
+}
 function juzWindow(p: Plan): number[] {
   const pool = farPool(p), done = p.juzDone ?? {};
   const by = new Map<number, number[]>();
@@ -383,6 +404,13 @@ function farWindow(p: Plan): number[] {
     .sort((a, b) => a - b);
 }
 
+/** today's المراجعة filled up to its amount, `keep` kept in it. By juz the amount is the juz whole: nothing of them is
+ *  left out for what was read of others (until 7.38 the pages left out were never asked for, and the juz counted read) */
+function fillFar(p: Plan, keep: number[]): number[] {
+  const more = farWindow(p).filter((x) => !keep.includes(x)), all = [...keep, ...more];
+  return (p.farBy === "juz" ? all : all.slice(0, Math.max(farCount(p), keep.length))).sort((a, b) => a - b);
+}
+
 /** Roll the plan over to today: finished new pages join the memorized list, unfinished ones carry over. */
 /** «لا ورد قبل إتمام السابق»: the late wird is all done, so today's own wird can be opened (asked for, not by itself:
  * the reciter who just caught up is told so first) */
@@ -392,8 +420,10 @@ export function openToday(p: Plan): Plan {
   p.day = { ...p.day!, key: "" }; delete p.day.late; // (a day that is over: today's is built after it, as on any morning)
   return ensureDay(p);
 }
-export function ensureDay(p: Plan, key = todayKey(), save = true): Plan {
+export function ensureDay(p: Plan, forKey?: string, save = true): Plan {
   if (!p.enabled) return p;
+  if (forKey === undefined && isHeldDay(p.day?.key)) return p;
+  const key = forKey ?? todayKey();
   if (p.day?.key === key) return p;
   // the strict rule: a wird left unfinished stays, whole, as today's — nothing new opens until it is done
   if (p.strict && p.day) {
@@ -495,6 +525,9 @@ export const halfName = (h?: number) => (h === 1 ? "النصف الأول" : h =
 
 /** Start (or restart) a plan; `before` pages just before the start count as already memorized. */
 export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startSurah?: number; dir: 1 | -1; perDay: number; reps: number; near: number; far: number; farBy?: "pages" | "days" | "juz"; farDays?: number; farJuz?: number; revOrder?: "auto" | "page" | "round"; before: number; extra?: number[]; gate?: boolean; revReps?: number; nearReps?: number; method?: "page" | "link"; talqin?: boolean; partReps?: number; joinReps?: number; test?: Partial<Test>; fresh?: boolean; strict?: boolean }, keep?: Plan): Plan {
+  // (7.38: the app left open past midnight: today's wird is made first, by the plan's old amounts, so that what
+  // yesterday owes is seen — «لا جديد قبل المراجعة» and «لا ورد قبل إتمام السابق» were passed by otherwise)
+  if (keep) keep = ensureDay(keep);
   const p: Plan = { ...(keep ?? DEFAULT_PLAN), enabled: true, start: o.start, startBy: o.startBy ?? "surah", startSurah: o.startSurah, dir: o.dir, perDay: o.perDay, reps: o.reps, near: o.near, far: o.far, farBy: o.farBy ?? "pages", farDays: o.farDays ?? 7, farJuz: o.farJuz ?? keep?.farJuz ?? 1, revOrder: o.revOrder ?? keep?.revOrder ?? "auto" };
   p.gate = o.gate ?? keep?.gate ?? false;
   p.strict = o.strict ?? keep?.strict ?? false;
@@ -520,10 +553,14 @@ export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startS
     p.day = null;
   } else if (keep.start !== o.start || keep.dir !== o.dir) {
     // a new place to memorize from: what was finished today is memorized, the rest is dropped
+    wasHeld = !!p.day?.heldPages?.length; // (held back for the review: the pages of the new place are too)
     settle(p, p.day);
     p.day = null;
   } else if (p.day) {
-    const untouched = !Object.values(p.day.reps).some((n) => n > 0);
+    // (ربط: a part learnt is a beginning as well. The day is built again with it, but not where the page would be cut
+    // in other parts: whole or halves)
+    const flips = (p.perDay === 0.5) !== (p.day.half !== undefined), parts = Object.values(p.day.drill ?? {}).some((x) => x.s > 0 || x.n > 0);
+    const untouched = !Object.values(p.day.reps).some((n) => n > 0) && !(flips && parts);
     const wantLen = p.perDay === 0.5 ? 1 : p.perDay;
     const all = [...p.day.newPages, ...(p.day.heldPages ?? [])];
     if (p.perDay === 0 && all.length) {
@@ -532,7 +569,7 @@ export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startS
       settle(p, p.day);
       p.day = { ...p.day, newPages: [], reps: {} };
       delete p.day.heldPages; delete p.day.half; delete p.day.drill;
-    } else if (untouched && (all.length !== wantLen || (p.perDay === 0.5) !== (p.day.half !== undefined))) {
+    } else if (untouched && (all.length !== wantLen || flips)) {
       wasHeld = !!p.day.heldPages?.length;
       p.day = null; // rebuild today with the new amount (its pages are not memorized: they are found again)
     }
@@ -545,11 +582,11 @@ export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startS
   if (wasHeld && p.day) { p.day.heldPages = [...p.day.newPages]; p.day.newPages = []; p.day.reps = {}; }
   if (p.day && old && old.key === p.day.key) {
     // the amounts may have changed: keep what was already reviewed today, fill the rest
-    const near = nearPages(p);
+    const near = nearPages(p), was = [...old.nearDone, ...old.farDone];
     p.day.nearDone = old.nearDone.filter((x) => near.includes(x));
     const done = old.farDone.filter((x) => p.memorized.includes(x) && !near.includes(x) && !p.day!.newPages.includes(x));
     p.day.farDone = done;
-    p.day.farPages = [...done, ...farWindow(p).filter((x) => !done.includes(x))].slice(0, Math.max(farCount(p), done.length)).sort((a, b) => a - b);
+    p.day.farPages = fillFar(p, done);
     if (p.day !== old) {
       // today was built again: the readings counted, the recitals passed and what must be reviewed stay as they were
       const mine = new Set([...p.day.newPages, ...(p.day.heldPages ?? []), ...near, ...p.day.farPages]);
@@ -560,7 +597,10 @@ export function setupPlan(o: { start: number; startBy?: "surah" | "page"; startS
       const must = (old.mustRead ?? []).filter((x) => mine.has(x)); if (must.length) p.day.mustRead = must;
       if (old.quizOk?.length) p.day.quizOk = [...old.quizOk];
       if (old.late && p.strict) p.day.late = true;
+      // (the parts learnt of a page that is still today's: until 7.38 a change of the amount began the page anew)
+      for (const [k, x] of Object.entries(old.drill ?? {})) if (p.day.half === old.half && (p.day.newPages.includes(+k) || p.day.heldPages?.includes(+k))) (p.day.drill ??= {})[+k] = x;
     }
+    syncDone(p, was);
     savePlan(p);
   }
   if (p.day?.late && !p.strict) delete p.day.late; // (the rule was turned off: this is simply today's wird)
@@ -593,12 +633,13 @@ export function setMemorized(p: Plan, pgs: number[], on: boolean): number {
       }
     } else if (i < 0) {
       if (d && (d.newPages.includes(pg) || d.heldPages?.includes(pg))) {
+        // (one finished today is today's amount done: until 7.38 another new page came in its place, the same day)
+        if (!(d.newPages.includes(pg) && newDone(p, d, pg))) refill = true;
         d.newPages = d.newPages.filter((x) => x !== pg);
         if (d.heldPages) d.heldPages = d.heldPages.filter((x) => x !== pg);
         delete d.reps[pg]; if (d.drill) delete d.drill[pg];
         if (d.tested) d.tested = d.tested.filter((x) => x !== pg);
         if (d.mustRead) d.mustRead = d.mustRead.filter((x) => x !== pg);
-        refill = true;
       }
       p.memorized.unshift(pg); n++;
     }
@@ -614,21 +655,17 @@ export function setMemorized(p: Plan, pgs: number[], on: boolean): number {
         else d.newPages = [...d.newPages, ...fresh];
       }
     }
+    setCursor(p); // (الجوار is found from where the next new page is: first that)
     // الجوار is the latest memorized pages: with some taken out it reaches further back, onto pages that were
     // today's المراجعة. A page is in one of the two only (what was done of it stays done).
-    const near = nearPages(p);
-    for (const pg of d.farPages.filter((x) => near.includes(x))) {
-      if (d.farDone.includes(pg) && !d.nearDone.includes(pg)) d.nearDone.push(pg);
-      d.farDone = d.farDone.filter((x) => x !== pg);
-    }
+    const near = nearPages(p), was = [...d.nearDone, ...d.farDone];
     d.farPages = d.farPages.filter((x) => !near.includes(x));
-    d.nearDone = d.nearDone.filter((x) => near.includes(x));
     // pages taken out were often today's المراجعة itself (that is where one notices a page is not really known):
     // the day's amount is filled again from the pages that have waited longest, as when the day was made
     if (!on && n && !held) {
-      const more = farWindow(p).filter((x) => !d.farPages.includes(x));
-      d.farPages = [...d.farPages, ...more].slice(0, Math.max(farCount(p), d.farPages.length)).sort((a, b) => a - b);
+      d.farPages = fillFar(p, d.farPages);
     }
+    syncDone(p, was);
     setCursor(p);
   }
   return n;
@@ -714,7 +751,8 @@ export function unbumpReview(p: Plan, role: "near" | "far") {
     if (!n) continue;
     d.rrep ??= {};
     if (n > 1) d.rrep[pg] = n - 1; else delete d.rrep[pg];
-    if (role === "near") d.nearDone = d.nearDone.filter((x) => x !== pg); else { d.farDone = d.farDone.filter((x) => x !== pg); if (n === 1) delete p.lastRev[pg]; }
+    // (a page of المراجعة that was done and is so no more has waited as long as before: its turn comes first again)
+    if (role === "near") d.nearDone = d.nearDone.filter((x) => x !== pg); else if (d.farDone.includes(pg)) { d.farDone = d.farDone.filter((x) => x !== pg); delete p.lastRev[pg]; }
     if (d.tested) d.tested = d.tested.filter((x) => x !== pg);
   }
   syncJuzDone(p);
@@ -848,7 +886,9 @@ export function dayProgress(p: Plan) {
   return { done, total };
 }
 
-export const pagesN = (n: number) => (n === 1 ? "صفحة واحدة" : n === 2 ? "صفحتان" : n <= 10 ? `${arNum(n)} صفحات` : `${arNum(n)} صفحة`);
+/** «٣ من ٥ صفحات»: after «من» */
+export const ofPages = (n: number) => (n === 1 ? "صفحة واحدة" : n === 2 ? "صفحتين" : pagesN(n));
+export const pagesN = (n: number) => (n === 1 ? "صفحة واحدة" : n === 2 ? "صفحتان" : few(n) ? `${arNum(n)} صفحات` : `${arNum(n)} صفحة`);
 export function summaryLine(p: Plan) {
   if (!p.enabled || !p.day) return "";
   const parts: string[] = [];

@@ -7,7 +7,7 @@ import { logW } from "../wlog";
 import { plural } from "./shared";
 import { S, ask, toast, closeSheet, openSheet, esc, ICON, $ } from "./common";
 import type { Passage } from "../engine";
-import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed } from "./live";
+import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed, newDay } from "./live";
 import { mushaf } from "./app";
 import { blindDirty } from "./veil";
 import { wkey, unkey } from "../mushaf";
@@ -53,6 +53,8 @@ export type ExamPart = { from: number; keys: string[]; end: { id: number; w: num
 export type Exam = { title: string; kind: TakeKind; max: number; parts: ExamPart[]; i: number; errs: string[]; done: (pass: boolean, pages: number[]) => void;
   /** a quiz: the reciter is not told the surah nor where the question ends, and what he finished of it is kept (under `id`) */
   quiz?: boolean; id?: string;
+  /** the day of the wird it is for */
+  day?: string;
   /** each part's take: its mistakes, and where they were recorded (to take a false one back out) */
   takes?: { keys: Set<string>; rec: Set<string>; sid?: string; before?: Record<string, number> }[] };
 export const hidePlace = () => !!S.exam?.quiz || S.meQuiz;
@@ -84,12 +86,14 @@ export function quizPrompt(id: number): { say: string; ctx?: string; sura?: stri
   for (let k = Math.min(3, nw.length); k <= nw.length; k++) if (!others(nw.slice(0, k).join(" ") + " ").length) return { say: ay.w.slice(0, k).join(" ") + (k < nw.length ? "…" : "") };
   let same = others(itemAt(ayNorm, id - 1));
   const tail = (x: number) => { const w = ayahAt(x).w; return (w.length > 8 ? "… " : "") + w.slice(-8).join(" "); };
+  const shown = (x: number) => itemAt(ayNorm, x - 1).trim().split(" ").slice(-8).join(" ");
   if (ay.a > 1) {
     // what comes before it tells it apart
     const ctx: string[] = [];
     for (let c = 1; c <= 3 && same.length && ayahOr(id - c)?.s === ay.s; c++) {
       ctx.unshift(tail(id - c));
-      same = same.filter((j) => j - c >= 1 && ayNorm[j - c - 1] === ayNorm[id - c - 1]);
+      // (by what is shown of it: 26:139 and 26:158 end alike and differ before the words shown, and the question fitted both)
+      same = same.filter((j) => j - c >= 1 && shown(j - c) === shown(id - c));
     }
     // the same words before it elsewhere too (حمٓ ۝ والكتاب المبين: الزخرف والدخان): the surah is named
     return { say: ay.w.join(" "), ctx: ctx.join(" ۝ "), ...(same.length ? { sura: surahName(ay.s) } : {}) };
@@ -114,7 +118,15 @@ export function quizPart(keys: string[], page: number): ExamPart {
 }
 /** quizzes left in their middle today, each under its own name (الجوار، المراجعة، التثبيت) */
 export const RUN_KEY = "tasmee.quizrun";
-export type Run = { i: number; errs: string[]; parts: { keys: string[]; page: number }[] };
+export type Run = { i: number; errs: string[]; parts: { keys: string[]; page: number }[]; takes?: { keys: string[]; rec: string[]; sid?: string; before?: Record<string, number> }[] };
+/** what is kept of a run: where it is, its mistakes, and the takes they are recorded in (a false one is taken out of
+ *  its take too, after an interruption as before it) */
+const runOf = (e: Exam): Run => ({ i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })), takes: (e.takes ?? []).map((t) => ({ keys: [...t.keys], rec: [...t.rec], ...(t.sid ? { sid: t.sid } : {}), ...(t.before ? { before: t.before } : {}) })) });
+function goOn(e: Exam, sv: Run) {
+  e.parts = sv.parts.map((x) => quizPart(x.keys, x.page)); e.i = sv.i; e.errs = Array.isArray(sv.errs) ? sv.errs : [];
+  e.takes = Array.isArray(sv.takes) ? sv.takes.map((t) => ({ ...t, keys: new Set(t.keys), rec: new Set(t.rec) })) : [];
+}
+const whole = (sv: Run | null | undefined): sv is Run => !!sv && sv.i > 0 && sv.parts.every((x) => Array.isArray(x.keys) && x.keys.length > 0);
 export function runs(): Record<string, Run> {
   try { const v = JSON.parse(localStorage.getItem(RUN_KEY) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }
@@ -138,6 +150,8 @@ export async function reviewedFirst(pages: number[], clear: () => void): Promise
 export async function examRun(e: Exam) {
   unlockWird(); // (a recital from memory has its own place: the mushaf is no longer kept to the wird's pages)
   if (live || starting) return void toast("أوقف التلاوة أولاً");
+  // all of it recited, and the app closed before its result was approved: that result, not the recital again
+  try { const sv = e.id ? runs()[e.id] : null; if (whole(sv) && sv.i >= sv.parts.length) { goOn(e, sv); closeSheet(); mushaf.go(itemAt(e.parts, e.parts.length - 1).page, false); return void examResult(e); } } catch {}
   // a quiz left in its middle: go on with it, or drop it (a question gone badly) and start a new one
   try {
     const sv = e.quiz && e.id ? runs()[e.id] : null;
@@ -151,8 +165,8 @@ export async function examRun(e: Exam) {
     // a quiz left in its middle goes on from the question after the last one finished, with its mistakes so far
     try {
       const sv = runs()[e.id];
-      if (sv && sv.i > 0 && sv.i < sv.parts.length && sv.parts.every((x) => Array.isArray(x.keys) && x.keys.length)) {
-        e.parts = sv.parts.map((x) => quizPart(x.keys, x.page)); e.i = sv.i; e.errs = Array.isArray(sv.errs) ? sv.errs : [];
+      if (whole(sv) && sv.i < sv.parts.length) {
+        goOn(e, sv);
         toast(`تكمل ${e.title} من السؤال ${arNum(e.i + 1)} من ${arNum(e.parts.length)}`, "", 3600);
       }
     } catch {}
@@ -194,13 +208,13 @@ export async function examStep() {
   e.errs = [...new Set([...e.errs, ...errs])];
   (e.takes ??= []).push({ keys: new Set(errs), rec: new Set(rec), sid: S.pending?.sid, before: S.pending?.before });
   e.i++;
+  if (e.id) runSave(e.id, runOf(e)); // (its last part too: the phone may close the app before the result is approved)
   if (e.i >= e.parts.length) return examResult(e);
-  if (e.quiz && e.id) runSave(e.id, { i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })) });
   const same = partNow(e).from === pt.from; // (a quiz of one short stretch asks the same place again)
   const take = e.takes[e.takes.length - 1]!;
   examReview(e, pt, take, same).then((yes) => {
     if (S.exam !== e) return;
-    if (e.quiz && e.id) runSave(e.id, { i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })) });
+    if (e.quiz && e.id) runSave(e.id, runOf(e));
     if (!yes) { S.exam = null; unVeil(); toast(e.id ? `أُوقف الاختبار. ما أنهيته محفوظ، وتكمل من السؤال ${arNum(e.i + 1)} متى رجعت` : "أُوقف الاختبار، ولم يُحسب", "", 4200); return; }
     const go = () => (stopping ? setTimeout(go, 300) : S.exam === e ? examAsk() : undefined);
     go();
@@ -280,6 +294,7 @@ function examReview(e: Exam, pt: ExamPart, take: NonNullable<Exam["takes"]>[numb
 }
 /** The end: the mistakes, each removable (a false one), others the app missed added, and the verdict following them. */
 export function examResult(e: Exam) {
+  S.examDay = e.day ?? "";
   S.exam = null; unVeil();
   const errs = new Set(e.errs);
   let more = 0;
@@ -314,7 +329,7 @@ export function examResult(e: Exam) {
     const pass = errs.size + more <= e.max;
     logW(`${e.title}: ${pass ? "اجتزت" : "لم تجتز"} · الأخطاء ${arNum(errs.size + more)} والحد ${arNum(e.max)}`, { ok: pass });
     const pages = [...new Set([...errs].map((k) => { const [s2, a2] = unkey(k); return pageOf(ayahId(s2, a2)); }))];
-    e.done(pass, pass ? [] : pages.length ? pages : [...new Set(e.parts.map((x) => x.page))]);
+    try { e.done(pass, pass ? [] : pages.length ? pages : [...new Set(e.parts.map((x) => x.page))]); } finally { S.examDay = ""; newDay(); }
   };
   S.askClose = fin;
   ov.addEventListener("click", (ev) => {
@@ -343,18 +358,19 @@ export function examResult(e: Exam) {
 export async function tasmeePage(p: number) {
   const plan = ensureDay(loadPlan());
   if (!plan.day || !needTest(plan, p)) return hifzSheet();
-  if (!(await reviewedFirst(mustRead(plan).filter((x) => x === p), () => setMustRead(plan, [p], false)))) return;
+  if (!(await reviewedFirst(mustRead(plan).filter((x) => x === p), () => setMustRead(ensureDay(loadPlan()), [p], false)))) return;
   const isNew = plan.day.newPages.includes(p), role = isNew ? "new" : (roleOf(plan, p) as "near" | "far");
   const seg = isNew ? wirdSegment(p) : null;
-  examRun({ title: `تسميع ${seg ? `${halfName(seg.half)} من ` : ""}صفحة ${arNum(p)}`, kind: "hifz", max: testMax(plan, role), i: 0, errs: [],
+  examRun({ title: `تسميع ${seg ? `${halfName(seg.half)} من ` : ""}صفحة ${arNum(p)}`, kind: "hifz", id: `page:${p}:${plan.day.key}`, day: plan.day.key, max: testMax(plan, role), i: 0, errs: [],
     parts: [partOf(seg ? seg.keys : mushaf.pageWordKeys(p), p, seg ? "إلى آخر النصف" : "إلى آخر الصفحة")],
     done: (pass) => {
       const pl = ensureDay(loadPlan());
       if (pass) { const rel = markTested(pl, p); toast(`اجتزت تسميع صفحة ${arNum(p)} ✓${rel ? "<br>فُتح جديد اليوم" : ""}`, "", 3400); }
       else { setMustRead(pl, [p], true); toast(`لم تجتز تسميع صفحة ${arNum(p)}. راجعها من المصحف ثم أعد التسميع. ما أنجزته من القراءة باقٍ`, "", 5200); }
+      S.examDay = ""; // (counted for the day it was begun on; what is shown now is today's)
       syncReminder(); hifzSheet();
       // (the next page of the same part, when its turn has come: one tap instead of going back to look for it)
-      const nx = pass && pl.day ? (isNew ? pl.day.newPages : tasmeeOf(pl, role as "near" | "far").left).find((x) => x !== p && needTest(pl, x)) : undefined;
+      const nx = pass && pl.day?.key === todayKey() ? (isNew ? pl.day.newPages : tasmeeOf(pl, role as "near" | "far").left).find((x) => x !== p && needTest(pl, x)) : undefined;
       if (nx !== undefined) ask(`اجتزت تسميع صفحة ${arNum(p)} ✓`, `التالية: تسميع صفحة <strong>${arNum(nx)}</strong> (${pageLabel(nx)}). تبدأ الآن؟`, "ابدأ", { no: "لاحقاً" }).then((yes) => { if (yes) tasmeePage(nx); });
     } });
 }
@@ -399,13 +415,14 @@ export async function revQuiz(role: "near" | "far", again = false) {
   if (again) return void examRun({ title: `اختبار ${name} · تجربة`, quiz: true, kind: "quiz", max: testMax(plan, role, true), i: 0, errs: [], parts: quizParts(pages, sz.n, sz.len),
     done: (pass, bad) => { toast(pass ? `<b>اجتزت التجربة ✓</b>` : `لم تجتز التجربة: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}<br><small>اختبارك الأول محفوظ كما هو</small>`, "", 5000); hifzSheet(); } });
   const owed = mustRead(plan).filter((x) => pages.includes(x));
-  if (!(await reviewedFirst(owed, () => setMustRead(plan, owed, false)))) return;
+  if (!(await reviewedFirst(owed, () => setMustRead(ensureDay(loadPlan()), owed, false)))) return;
   const parts = quizParts(pages, sz.n, sz.len);
-  examRun({ title: `اختبار ${name}`, quiz: true, id: `hifz:${role}:${plan.day.key}`, kind: "hifz", max: testMax(plan, role, true), i: 0, errs: [], parts,
+  examRun({ title: `اختبار ${name}`, quiz: true, id: `hifz:${role}:${plan.day.key}`, day: plan.day.key, kind: "hifz", max: testMax(plan, role, true), i: 0, errs: [], parts,
     done: (pass, bad) => {
       const pl = ensureDay(loadPlan());
       if (pass) { const rel = quizPassed(pl, role); toast(`<b>اجتزت اختبار ${name} ✓</b>${rel ? "<br>فُتح جديد اليوم" : ""}`, "", 4200); }
       else { setMustRead(pl, bad, true); toast(`لم تجتز اختبار ${name}. راجع من المصحف: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}، ثم أعد الاختبار. مراجعتك باقية`, "", 6000); }
+      S.examDay = "";
       syncReminder(); hifzSheet();
     } });
 }

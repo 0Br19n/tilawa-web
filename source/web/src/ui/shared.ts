@@ -1,6 +1,6 @@
 // Small helpers of several sheets, the result sheet of a take, a mistake's sheet and the ayah sheet.
 import { downloadsView, reciterDownloads, reviewView } from "./lazy";
-import { ayahAt, surahName, arNum, pageOf, pageRange, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits } from "../data";
+import { ayahAt, surahName, arNum, pageOf, pageRange, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits, few as isFew } from "../data";
 import { closeSheet, openSheet, $, S, esc, CLASS_AR, ICON, snapshot, undoToast, toast } from "./common";
 import { mushaf, player } from "./app";
 import { settings, state, addManualMistake, saveSettings, type Mistake } from "../store";
@@ -35,7 +35,7 @@ export const fmtDur = (ms: number) => {
   return m ? `${arNum(m)} د${s ? " " + arNum(s) + " ث" : ""}` : `${arNum(s)} ث`;
 };
 export const fmtMB = (b: number) => b > 1e9 ? `${arNum(Math.round(b / 1e8) / 10)} جيجا` : `${arNum(Math.max(1, Math.round(b / 1e6)))} ميجا`;
-export const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
+export const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : isFew(n) ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
 export const timesN = (n: number) => plural(n, "مرة", "مرتين", "مرات", "مرة");
 export function wireGo(root: HTMLElement) {
   // (7.29: with the mushaf locked to a wird, a place outside it opens in the ayah's sheet and the mushaf stays: the
@@ -68,10 +68,10 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     const head = !settings.showMistakes
       ? `<div class="result-head"><div class="big">${arNum(recited.length)}</div><div>آية تلوتها</div></div>`
       : `<div class="result-head ${list.length ? "bad" : ""}"><div class="big">${list.length ? arNum(list.length) : "✓"}</div>
-        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : list.length <= 10 ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء، بارك الله فيك"}</div></div>`;
+        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : isFew(list.length) ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء، بارك الله فيك"}</div></div>`;
     const body = openSheet("نتيجة التلاوة", `
       ${head}${prog && prog.total ? `<p class="meta-line" style="margin-bottom:6px">ورد اليوم: ${arNum(Math.round((prog.done / prog.total) * 100))}٪</p>` : ""}
-      ${S.hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${S.hintsUsed === 1 ? "مرة واحدة" : S.hintsUsed === 2 ? "مرتين" : S.hintsUsed <= 10 ? `${arNum(S.hintsUsed)} مرات` : `${arNum(S.hintsUsed)} مرة`}</p>` : ""}
+      ${S.hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${S.hintsUsed === 1 ? "مرة واحدة" : S.hintsUsed === 2 ? "مرتين" : isFew(S.hintsUsed) ? `${arNum(S.hintsUsed)} مرات` : `${arNum(S.hintsUsed)} مرة`}</p>` : ""}
       <p class="meta-line">${rangeText(recited)}<br>${pagesN(new Set(recited.map(pageOf)).size)} · ${plural(recited.length, "آية واحدة", "آيتان", "آيات", "آية")} · ${fmtDur(dur)}</p>
       ${list.length ? `<h3>الأخطاء</h3><p class="note">إذا كان التطبيق مخطئاً في أحدها فاحذفه بـ ✕.</p>
         <ul class="list">${list.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? m.cls}</small></button><button class="dl-btn" data-dismiss="${wkey(m.s, m.a, m.w)}" aria-label="ليس خطأ، احذفه">${ICON.x}</button></div></li>`).join("")}</ul>` : ""}

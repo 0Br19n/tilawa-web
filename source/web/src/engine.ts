@@ -202,7 +202,7 @@ export class Live {
       const s = await started;
       if (s.t !== "started") throw new Error(s.msg);
       this.off = (m) => {
-        if (m.t === "ev") onEvent(m.e);
+        if (m.t === "ev") { if (m.sid === undefined || m.sid === this.sid) onEvent(m.e); }
         else if (m.t === "lag") { this.maxLag = Math.max(this.maxLag, m.ms); onLag?.(m.ms); }
         else if (m.t === "loaderr") onCrash?.(m.msg ?? ""); // the engine died mid-take: don't leave the mic listening to nothing
       };

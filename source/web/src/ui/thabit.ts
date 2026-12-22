@@ -1,7 +1,7 @@
 // ورد التثبيت: its sheet, its setup, and starting its readings and quizzes.
 import { lockWird, lockDone, syncLock, unlockIf } from "./lock";
 import { mapView } from "./lazy";
-import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, thabitIds, thabitNow, thabitName, dropThabit, type Thabit } from "../thabit";
+import { thabitQuizOwed, ensureThabit, loadThabit, thabitPass, thabitOwes, thabitMax, thabitTested, thabitQuizMax, thabitQuizN, thabitQuizPassed, thabitProgress, thabitPool, saveThabit, thabitIds, thabitNow, thabitName, dropThabit, useThabit, type Thabit } from "../thabit";
 import { arNum, TOTAL_PAGES, uniqName } from "../data";
 import { pagesN, loadPlan, todayKey, ensureDay } from "../hifz";
 import { useWird, syncReminder, pageLabel, pageFirstWords, confirmDone, shell } from "./widget";
@@ -28,7 +28,9 @@ export function thabitCount(p: number, say: boolean): { again: boolean } | null 
   // (7.31, several of them: a take started from one counts for that one; ordinary reciting counts for the first of
   // them that has this page today)
   const mem = loadPlan().memorized;
-  let t = ensureThabit(loadThabit(), mem), r = thabitPass(t, p);
+  // (the take's own wird: another one's card may have been pressed since, and until 7.38 the pages were then lost)
+  const wid = liveKind === "thabit" && S.wird?.kind === "thabit" ? S.wird.id ?? "" : thabitNow();
+  let t = ensureThabit(loadThabit(wid), mem), r = thabitPass(t, p);
   if (!r && liveKind !== "thabit") for (const id of thabitIds()) { if (id === thabitNow()) continue; t = ensureThabit(loadThabit(id), mem); r = thabitPass(t, p); if (r) break; }
   if (!r) return null;
   syncReminder();
@@ -39,8 +41,8 @@ export function thabitCount(p: number, say: boolean): { again: boolean } | null 
     // the next page of today's set, when it is not the one after this (that one comes by itself)
     // (only a take started from ورد التثبيت is moved: ordinary reciting is left where it is)
     const l = live;
-    if (l && liveKind === "thabit" && next && next !== p + 1) { S.leaving = p; setTimeout(() => { if (live === l) { S.goingOn = true; stopLive(); const go = () => (stopping ? setTimeout(go, 300) : startThabit()); setTimeout(go, 800); } }, 1600); }
-    else if (l && liveKind === "thabit" && !next) { S.leaving = p; setTimeout(() => { if (live === l) stopLive().then(() => { lockDone("thabit"); if ($("sheet").hidden) thabitSheet(); }); }, 1600); }
+    if (l && liveKind === "thabit" && next && next !== p + 1) { S.leaving = p; setTimeout(() => { if (live === l) { S.goingOn = true; stopLive(); const go = () => (stopping ? setTimeout(go, 300) : (useThabit(wid), startThabit())); setTimeout(go, 800); } }, 1600); }
+    else if (l && liveKind === "thabit" && !next) { S.leaving = p; setTimeout(() => { if (live === l) stopLive().then(() => { lockDone("thabit"); if ($("sheet").hidden) { useThabit(wid); thabitSheet(); } }); }, 1600); }
     return { again: false };
   }
   if (say) toast(`التثبيت: التكرار ${arNum(r.reps)} من ${arNum(t.reps)}`, "", 2200);
@@ -64,27 +66,31 @@ export function startThabit() {
 }
 /** التسميع of a page of ورد التثبيت, after its readings */
 export function thabitTasmee(p: number) {
-  const t = ensureThabit(loadThabit(), loadPlan().memorized);
+  const wid = thabitNow(), mine = () => ensureThabit(loadThabit(wid), loadPlan().memorized), t = mine(); // (this wird, whichever card is pressed meanwhile)
   if (!thabitOwes(t).includes(p)) return thabitSheet();
-  examRun({ title: `تسميع صفحة ${arNum(p)}`, kind: "thabit", max: thabitMax(t), i: 0, errs: [], parts: [partOf(mushaf.pageWordKeys(p), p, "إلى آخر الصفحة")],
+  examRun({ title: `تسميع صفحة ${arNum(p)}`, kind: "thabit", id: `page${wid && `.${wid}`}.t:${p}:${t.day!.key}`, day: t.day!.key, max: thabitMax(t), i: 0, errs: [], parts: [partOf(mushaf.pageWordKeys(p), p, "إلى آخر الصفحة")],
     done: (pass) => {
-      if (pass) { thabitTested(ensureThabit(loadThabit(), loadPlan().memorized), p); toast(`اجتزت تسميع صفحة ${arNum(p)} ✓`, "", 3200); }
+      useThabit(wid);
+      if (pass) { thabitTested(mine(), p); toast(`اجتزت تسميع صفحة ${arNum(p)} ✓`, "", 3200); }
       else toast(`لم تجتز تسميع صفحة ${arNum(p)}. راجعها من المصحف ثم أعد التسميع`, "", 4800);
+      S.examDay = "";
       syncReminder(); thabitSheet();
-      const nx = pass ? thabitOwes(ensureThabit(loadThabit(), loadPlan().memorized)).find((x) => x !== p) : undefined;
-      if (nx !== undefined) ask(`اجتزت تسميع صفحة ${arNum(p)} ✓`, `التالية: تسميع صفحة <strong>${arNum(nx)}</strong> (${pageLabel(nx)}). تبدأ الآن؟`, "ابدأ", { no: "لاحقاً" }).then((yes) => { if (yes) thabitTasmee(nx); });
+      const nx = pass ? thabitOwes(mine()).find((x) => x !== p) : undefined;
+      if (nx !== undefined) ask(`اجتزت تسميع صفحة ${arNum(p)} ✓`, `التالية: تسميع صفحة <strong>${arNum(nx)}</strong> (${pageLabel(nx)}). تبدأ الآن؟`, "ابدأ", { no: "لاحقاً" }).then((yes) => { if (yes) { useThabit(wid); thabitTasmee(nx); } });
     } });
 }
 /** the quiz of ورد التثبيت: from the day's pages, after their readings */
 export function thabitQuiz(again = false) {
-  const t = ensureThabit(loadThabit(), loadPlan().memorized);
+  const wid = thabitNow(), mine = () => ensureThabit(loadThabit(wid), loadPlan().memorized), t = mine();
   if (again && t.day?.quizOk) return void examRun({ title: "اختبار التثبيت · تجربة", quiz: true, kind: "quiz", max: thabitQuizMax(t), i: 0, errs: [], parts: quizParts(t.day.pages, thabitQuizN(t), 2),
     done: (pass, bad) => { toast(pass ? "<b>اجتزت التجربة ✓</b>" : `لم تجتز التجربة: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}<br><small>اختبارك الأول محفوظ كما هو</small>`, "", 5000); thabitSheet(); } });
   if (!thabitQuizOwed(t)) return thabitSheet();
-  examRun({ title: "اختبار التثبيت", quiz: true, id: `thabit:${t.day!.key}`, kind: "thabit", max: thabitQuizMax(t), i: 0, errs: [], parts: quizParts(t.day!.pages, thabitQuizN(t), 2),
+  examRun({ title: "اختبار التثبيت", quiz: true, id: `thabit${wid && `.${wid}`}:${t.day!.key}`, day: t.day!.key, kind: "thabit", max: thabitQuizMax(t), i: 0, errs: [], parts: quizParts(t.day!.pages, thabitQuizN(t), 2),
     done: (pass, bad) => {
-      if (pass) { thabitQuizPassed(ensureThabit(loadThabit(), loadPlan().memorized)); toast("<b>اجتزت اختبار التثبيت ✓</b>", "", 3600); }
+      useThabit(wid);
+      if (pass) { thabitQuizPassed(mine()); toast("<b>اجتزت اختبار التثبيت ✓</b>", "", 3600); }
       else toast(`لم تجتز اختبار التثبيت. راجع من المصحف: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}، ثم أعد الاختبار`, "", 5600);
+      S.examDay = "";
       syncReminder(); thabitSheet();
     } });
 }
@@ -190,7 +196,8 @@ export function thabitSetup(edit = false) {
     const nm0 = (document.getElementById("th-name") as HTMLInputElement | null)?.value.replace(/[<>&"]/g, "").trim().slice(0, 30);
     const nm = nm0 ? uniqName(nm0, thabitIds().filter((i) => i !== (t.id ?? "") && loadThabit(i).enabled).map((i) => thabitName(loadThabit(i)))) : "";
     if (nm) t.name = nm; else delete t.name;
-    if (!edit) { t.at = o.src === "range" ? o.from - 1 : 0; t.rounds = 0; }
+    // (begun anew: a day left from before it was stopped is not gone on with, its pages are of the old choice)
+    if (!edit) { t.at = o.src === "range" ? o.from - 1 : 0; t.rounds = 0; t.day = null; }
     // a new choice of pages builds today's set again, unless some of it was already read
     if (changed && t.day && !Object.values(t.day.reps).some((n) => n > 0)) { const first = t.day.pages[0]; t.day = null; if (edit && first) t.at = first - 1; }
     saveThabit(t);

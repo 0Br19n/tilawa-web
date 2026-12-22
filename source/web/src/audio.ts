@@ -265,11 +265,12 @@ export class Player {
     } else {
       this.dropPre();
       const { src, local } = await srcFor(id);
-      if (this.id !== id || !this.playing) { if (local) URL.revokeObjectURL(src); return; }
+      if (this.id !== id) { if (local) URL.revokeObjectURL(src); return; }
       if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
       this.blobUrl = local ? src : "";
       this.local = local;
       this.audio.src = src;
+      if (!this.playing) { this.onAyah(id); return; } // (paused meanwhile: this ayah is there to go on with. It was passed over)
     }
     this.audio.play().catch(() => {});
     this.onAyah(id);

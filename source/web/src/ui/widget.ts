@@ -1,6 +1,6 @@
 // The Android shell bridge, reminders, and the home-screen widget's rows and its «أتممت».
 import { logW, quietly, WLOG, WDAYS } from "../wlog";
-import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs } from "../data";
+import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs, onDay, dayNow } from "../data";
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
 import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
 import { syncSeg, live, starting } from "./live";
@@ -92,7 +92,8 @@ export function syncReminder(ask = false) {
   }
   // the home-screen widget: each part of each wird as a row to start it from, today's and (for a new day before the
   // app is opened) tomorrow's
-  const tomorrow = todayKey(Date.now() + 86400000);
+  // (a take begun before midnight and still running: what is sent is its day's, and the day after it is today)
+  const day = dayNow(), tomorrow = day === todayKey() ? todayKey(Date.now() + 86400000) : todayKey();
   let rows: WRow[] = [], next: WRow[] = [];
   try { rows = widgetRows(plan, ths, ks); } catch {}
   if (sh.takeDone && appLeaving) widgetAfter(rows);
@@ -103,7 +104,7 @@ export function syncReminder(ask = false) {
     next = widgetRows(p2, t2, k2);
   } catch {}
   try { const wl = settings.widget, style = { dark: wl.theme === "app" ? document.documentElement.dataset.theme !== "light" : wl.theme === "dark", accent: wl.accent, alpha: wl.alpha, round: wl.round, btn: wl.btn, done: wl.done };
-    sh.setReminders(JSON.stringify({ items: loadRems(), day: todayKey(), info, rows, next, style }), ask); } catch {}
+    sh.setReminders(JSON.stringify({ items: loadRems(), day, info, rows, next, style }), ask); } catch {}
 }
 /** «أتممت»: asked first, since one tap finishes the whole part */
 /** is the reading of this part still owed today (apart from its تسميع and its quiz)? */
@@ -246,6 +247,13 @@ export function widgetAfter(rows: WRow[]) {
 export function allRows(plan: ReturnType<typeof loadPlan>): WRow[] {
   return widgetRows(plan, thabitIds().map((id) => ensureThabit(loadThabit(id), plan.memorized)).filter((t) => t.enabled), khatmIds().map((id) => khatmToday(loadKhatm(id))).filter((k) => k.enabled));
 }
+/** the day of the wird kept now: of this part's */
+function dayOf(g: string): string {
+  const kd = useWird(g);
+  if (kd === "khatm") return khatmToday(loadKhatm()).dayKey;
+  if (kd === "thabit") return ensureThabit(loadThabit(), loadPlan().memorized).day?.key ?? "";
+  return ensureDay(loadPlan()).day?.key ?? "";
+}
 /** the parts counted as read from the widget while the app was away: counted in the records now */
 /** true while the app is being left: only then is the widget told what each row becomes after «أتممت» (costly to work out) */
 export let appLeaving = false;
@@ -259,12 +267,17 @@ export function drainWidgetDone(): boolean {
   try {
     for (const it of (sh.takeDone() || "").split(",")) {
       const [g, day] = it.split("@");
-      if (!g || day !== todayKey()) continue;
-      const name = quietly(() => countPart(g, true));
-      if (name == null) continue;
-      logW(`قراءة ${name}: حُسبت بزر «أتممت» من الودجت`, { ok: true, by: "hand" });
-      if (g === "new" || g === "near" || g === "far") savePlan(loadPlan());
-      any = true;
+      if (!g || !day) continue;
+      // (7.38: counted for the day it was pressed on, also when the app is next opened on another: until then it was
+      // thrown away, and what the widget had shown as done came back unread)
+      keepWirds(() => onDay(day, () => {
+        if (dayOf(g) !== day) return;
+        const name = quietly(() => countPart(g, true));
+        if (name == null) return;
+        logW(`قراءة ${name}: حُسبت بزر «أتممت» من الودجت`, { ok: true, by: "hand", day });
+        if (g === "new" || g === "near" || g === "far") savePlan(loadPlan());
+        any = true;
+      }));
     }
   } catch {} finally { draining = false; }
   return any;

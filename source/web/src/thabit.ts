@@ -3,7 +3,7 @@
  * (or a chosen stretch) and starting over. For anyone with something memorized, not only those who finished.
  */
 import { safeSet } from "./store";
-import { TOTAL_PAGES, dayKey, arNum } from "./data";
+import { TOTAL_PAGES, dayKey, arNum, isHeldDay } from "./data";
 
 export interface ThabitDay { key: string; pages: number[]; reps: Record<number, number>; tested?: number[]; quizOk?: boolean }
 export interface Thabit {
@@ -29,7 +29,7 @@ export interface Thabit {
 const KEY = "tasmee.thabit";
 /** (7.31, the owner: more than one ورد تثبيت) the others, by id, in one place */
 const MORE = "tasmee.thabits";
-const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
+const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => /^[1-9]\d{0,5}$/.test(k))) : {}; } catch { return {}; } }; // (an id is a number: it is written into the page, and a backup file may hold anything)
 /** the one the sheets and a take work on (chosen by the card that was tapped) */
 let cur = "";
 export const thabitIds = () => ["", ...Object.keys(more())];
@@ -117,7 +117,9 @@ export function thabitPool(t: Thabit, memorized: number[]): number[] {
  * Today's pages. A page begun and not finished stays (with its count) until it is done, like the new pages of
  * ورد الحفظ; the rest are the next ones round the pool.
  */
-export function ensureThabit(t: Thabit, memorized: number[], key = dayKey(), save = true): Thabit {
+export function ensureThabit(t: Thabit, memorized: number[], forKey?: string, save = true): Thabit {
+  if (forKey === undefined && isHeldDay(t.day?.key)) return t;
+  const key = forKey ?? dayKey();
   if (!t.enabled || t.day?.key === key) return t;
   const pool = thabitPool(t, memorized);
   const prev = t.day;
@@ -151,6 +153,8 @@ export function thabitSync(t: Thabit, memorized: number[], save = true): Thabit 
   if (d.pages.every((p) => mem.has(p))) return t;
   d.pages = d.pages.filter((p) => mem.has(p));
   for (const k of Object.keys(d.reps)) if (!mem.has(Number(k))) delete d.reps[Number(k)];
+  // (none of today's pages is left: the next ones of what is memorized take their place, not a day with nothing)
+  if (!d.pages.length) t.day = null;
   if (save) saveThabit(t);
   return t;
 }

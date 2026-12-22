@@ -18,6 +18,12 @@ const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
 let fails = 0; const bad = (m) => { fails++; if (fails <= 40) console.log("FAIL:", m); };
 const dup = (a) => new Set(a).size !== a.length;
 
+// (7.38: by juz, today's juz are today's whole, whatever was read before the settings changed)
+function wholeJuz(p, tag) {
+  const d = p.day; if (p.farBy !== "juz" || !d?.farJuz) return;
+  const near = H.nearPages(p), nw = [...d.newPages, ...(d.heldPages ?? [])];
+  for (const x of p.memorized) if (d.farJuz.includes(H.juzOfPage(x)) && !near.includes(x) && !nw.includes(x) && !d.farPages.includes(x)) return bad(`${tag} page ${x} of today's juz is left out`);
+}
 function check(p, tag, prevDay, memBefore) {
   const d = p.day; if (!d) return bad(tag + " no day");
   const mem = new Set(p.memorized), near = H.nearPages(p), held = d.heldPages ?? [];
@@ -29,6 +35,11 @@ function check(p, tag, prevDay, memBefore) {
   for (const pg of d.farPages) if (!mem.has(pg)) bad(`${tag} المراجعة page ${pg} not memorized`);
   if (dup(d.farPages)) bad(tag + " المراجعة has a page twice");
   for (const pg of [...d.nearDone, ...d.farDone]) if (!mem.has(pg)) bad(`${tag} done page ${pg} not memorized`);
+  // (7.38) the count shown for a page and its being done are the same thing: a full count on a page still asked for
+  // showed the day at 100% with a reading left
+  for (const [r, pgs, done] of [["الجوار", near, d.nearDone], ["المراجعة", d.farPages, d.farDone]]) for (const pg of pgs)
+    if ((H.revCount(p, pg) >= H.revTarget(p, r === "الجوار" ? "near" : "far")) !== done.includes(pg)) bad(`${tag} ${r} page ${pg}: counted ${H.revCount(p, pg)} of ${H.revTarget(p, r === "الجوار" ? "near" : "far")} but done is ${done.includes(pg)}`);
+  { const g = H.dayProgress(p), all = d.newPages.every((x) => H.newDone(p, d, x)) && H.reviewDone(p); if ((g.done >= g.total) !== all) bad(`${tag} progress ${g.done}/${g.total} but everything done is ${all}`); }
   // the pages added today are the first ones in the plan's order that are not memorized
   if (prevDay !== undefined) {
     const carried = new Set([...(prevDay?.newPages ?? []), ...(prevDay?.heldPages ?? [])]);
@@ -45,6 +56,8 @@ function check(p, tag, prevDay, memBefore) {
 const doNew = (how) => { let p = H.loadPlan(); for (const pg of [...p.day.newPages]) { const n = how === "all" ? 99 : how === "some" ? ri(0, H.target(p)) : 0; for (let i = 0; i < n; i++) { const r = H.recordPass(H.loadPlan(), pg); if (r.done) break; } if (how === "all" || rnd() < 0.5) { const q = H.loadPlan(); if (H.needTest(q, pg)) H.markTested(q, pg); } } };
 const doRevRead = (how) => { if (how === "all" || rnd() < 0.5) { const q = H.loadPlan(); for (let r; (r = H.quizOwed(H.loadPlan())); ) H.quizPassed(H.loadPlan(), r); } let p = H.loadPlan(); for (const pg of [...H.nearPages(p), ...p.day.farPages]) { if (how === "none" || (how === "some" && rnd() < 0.5)) continue; for (let i = 0; i < 25; i++) { const r = H.recordPass(H.loadPlan(), pg); if (r.role === null || r.done) break; } } };
 const doRev = (how) => { doRevRead(how); if (how === "none") return; const q = H.loadPlan(); for (const pg of [...H.nearPages(q), ...q.day.farPages]) if ((how === "all" || rnd() < 0.5) && H.needTest(H.loadPlan(), pg)) H.markTested(H.loadPlan(), pg); for (let r; (how === "all" || rnd() < 0.5) && (r = H.quizOwed(H.loadPlan())) && H.readDone(H.loadPlan(), r); ) H.quizPassed(H.loadPlan(), r); };
+/** single readings counted and taken back, page by page and by whole rounds */
+const doBits = () => { for (let k = ri(0, 6); k > 0; k--) { const p = H.loadPlan(), role = rnd() < 0.5 ? "near" : "far", pgs = role === "near" ? H.nearPages(p) : p.day.farPages; if (!pgs.length) continue; const x = rnd(); if (x < 0.4) H.recordPass(p, pick(pgs)); else if (x < 0.6) H.unpassPage(p, role, pick(pgs)); else if (x < 0.8) H.bumpReview(p, role); else H.unbumpReview(p, role); } };
 const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const randomMem = () => { const s = new Set(); for (let k = ri(0, 6); k > 0; k--) { const a = ri(1, 604); for (const x of span(a, Math.min(604, a + ri(0, 60)))) s.add(x); } return [...s]; };
 
@@ -87,6 +100,7 @@ for (let run = 0; run < 150; run++) {
   for (let day = 1; day <= 120; day++) {
     const tag = `B${run} day ${day}`;
     doRev(pick(["all", "all", "some", "none"])); doNew(pick(["all", "all", "some", "none"]));
+    doBits(); check(H.loadPlan(), `B${run} day ${day} after counting`, undefined);
     let prev = H.loadPlan().day;
     const r = rnd();
     if (r < 0.10) { // pages marked memorized (sometimes today's new page itself)
@@ -97,7 +111,7 @@ for (let run = 0; run < 150; run++) {
     } else if (r < 0.26) { // the plan's amounts changed
       const n = opt(); o = { ...o, perDay: n.perDay, reps: n.reps, near: n.near, far: n.far, farBy: n.farBy, farJuz: n.farJuz, revOrder: n.revOrder, farDays: n.farDays, gate: n.gate, strict: n.strict, test: n.test, revReps: n.revReps, nearReps: n.nearReps };
       const extra = rnd() < 0.4 ? (() => { const cur = H.loadPlan(); const a0 = rnd() < 0.4 && cur.day.newPages.length ? cur.day.newPages[0] : ri(1, 604); return span(a0, Math.min(604, a0 + ri(0, 6))); })() : undefined;
-      p = H.setupPlan({ ...o, extra }, H.loadPlan()); check(p, tag + " after settings", undefined); prev = undefined;
+      p = H.setupPlan({ ...o, extra }, H.loadPlan()); check(p, tag + " after settings", undefined); wholeJuz(p, tag); prev = undefined;
       if (extra) for (const pg of extra) if (!p.memorized.includes(pg)) bad(`${tag}: page ${pg} added in the plan's settings is not memorized`);
     } else if (r < 0.29) { // a new start or direction
       const n = opt(); o = { ...o, dir: n.dir, start: n.start };

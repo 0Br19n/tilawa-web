@@ -102,8 +102,10 @@ export function settingsSheet() {
     <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
-    g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     const k = g.dataset.seg!, v = b.dataset.v!;
+    // (the numerals open the app anew: a take running would be lost with it)
+    if (k === "digits" && (live || starting)) return void toast("أوقف التلاوة أولاً");
+    g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     if (k === "tier" && v === "full" && fullShell() && fullShell()!.fullState() !== "ready") {
       const sh = fullShell()!;
       if (!sh.fullState().startsWith("dl:")) ask("النموذج الكامل", "أدق قليلاً من الخفيف وأثقل على الجوال. يحتاج تحميله مرة واحدة: <strong>قرابة ٦٨ ميجا</strong>. وحتى يكتمل يُستعمل الخفيف.", "حمّله الآن", { no: "لاحقاً" })
@@ -185,8 +187,8 @@ export function settingsSheet() {
   };
   $("bk-load").onclick = () => openBackup();
   $("wipe").onclick = async () => {
-    if (!(await ask("مسح السجل والعلامات", "يُمسح السجل والأخطاء والعلامات المرجعية. <strong>أورادك ومحفوظك وإعداداتك تبقى</strong>. لا يمكن التراجع.", "امسح", { danger: true }))) return;
-    clearAll(); S.pending = null; [...mushaf.marks.keys()].forEach((k) => mushaf.setMark(k, null)); closeSheet(); onPage(mushaf.page); syncHeat();
+    if (!(await ask("مسح السجل والعلامات", "يُمسح السجل وتسجيلاته والأخطاء والعلامات المرجعية. <strong>أورادك ومحفوظك وإعداداتك تبقى</strong>. لا يمكن التراجع.", "امسح", { danger: true }))) return;
+    clearAll(); void clearRecs(); S.pending = null; [...mushaf.marks.keys()].forEach((k) => mushaf.setMark(k, null)); closeSheet(); onPage(mushaf.page); syncHeat();
   };
 }
 /** a mushaf just downloaded whole: used now, if the reciter wants (else it only sits in the downloads) */

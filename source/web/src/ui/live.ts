@@ -1,7 +1,7 @@
 // Live recitation: starting and stopping a take, the engine's events, mistakes, and following the reciter's place (jumps, forgetting, moving).
 import { Live, activeTier, rememberTooSlow, mic16Take, type Passage } from "../engine";
-import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, type Mistake, type TakeKind } from "../store";
-import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt } from "../data";
+import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, safeSet, okTime, type Mistake, type TakeKind, type SessionRec } from "../store";
+import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt, few, holdDayBy } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
 import { blindDirty, syncHint, syncVeil } from "./veil";
 import { modeSheet } from "./mode";
@@ -48,7 +48,7 @@ export function liveCount() {
   if (live && (S.exam || liveKind === "hifz")) setTimeout(syncSeg, 0); // (the cue shows the mistakes so far)
   blindDirty();
   const n = new Set([...[...S.confirmed.values()].map((e) => wkey(e.location.surah, e.location.ayah, e.location.word)), ...extra.keys()]).size;
-  $("live-count").textContent = n ? `${arNum(n)} ${n === 1 ? "خطأ" : n === 2 ? "خطآن" : n <= 10 ? "أخطاء" : "خطأ"}` : "";
+  $("live-count").textContent = n ? `${arNum(n)} ${n === 1 ? "خطأ" : n === 2 ? "خطآن" : few(n) ? "أخطاء" : "خطأ"}` : "";
 }
 export function markOwnMistake(k: string) {
   if (mushaf.marks.has(k)) return;
@@ -147,11 +147,12 @@ export async function startLive(passage: Passage | null = null, check = false, j
   mushaf.touchUntil = 0; // (a new take: the enlarged page follows the reading)
   S.pending = null;
   starting = true;
+  S.takeDay = todayKey();
   S.cancelStart = false;
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -161,7 +162,9 @@ export async function startLive(passage: Passage | null = null, check = false, j
   try {
     await l.start(onEvent, onLevel, (f) => $("mic").style.setProperty("--p", String(Math.round(f * 100))), onLag,
       (msg) => { if (live === l) { toast(esc(msg || "توقف محرك الاستماع."), "err", 6000); stopLive(); } });
-    if (S.cancelStart) { starting = false; await l.stop(); micUI("idle"); return; }
+    // (let go unwaited: a press on the microphone meanwhile begins a take of its own, and this one's end must not
+    // show it as idle)
+    if (S.cancelStart) { micUI("idle"); void l.stop().catch(() => {}); return; }
     live = l;
     baseMarks = new Set(mushaf.marks.keys());
     syncSeg();
@@ -249,6 +252,8 @@ export async function stopLive(review = false) {
   else if (settings.showSummary) summarySheet(recited, ms2, ms);
   else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${arNum(ms2.length)} ${ms2.length === 1 ? "خطأ" : "أخطاء"}` : "انتهت التلاوة", "", 2500);
   if (cut) toast(cut.quiz && cut.i > 0 ? `أُوقف ${cut.title}. ما أنهيته من الأسئلة محفوظ (${arNum(cut.i)} من ${arNum(cut.parts.length)})، وتكمل من السؤال الذي وقفت عنده` : `أُوقف ${cut.title} قبل نهايته، فلم يُحسب. أعده من ورده متى شئت`, "", 4600);
+  dropDraft();
+  if (!quiet) newDay(); // (it went on past midnight)
 }
 export function commitPending() {
   const p = S.pending;
@@ -271,6 +276,39 @@ export function commitPending() {
 // the phone cannot hear from the background: a take left running there ends after half a minute
 export let hiddenTimer = 0;
 export let syncedDay = todayKey();
+/** another day than the one the reminders, the home-screen widget and the weekly backup were last told of (not while a
+ *  take or a recital of the day before goes on: they are still of its day) */
+export function newDay() {
+  if (live || S.exam || S.examDay || todayKey() === syncedDay) return;
+  syncedDay = todayKey(); syncReminder(); autoBackup(); unlockWird();
+}
+// (7.38) The app left with a take running: the take is ended after half a minute, but the phone may stop the app
+// before that, and the take was then lost from the log. What was read so far is kept, and goes into the log when the
+// app is next opened, unless the take was gone on with or ended as usual.
+const DRAFT = "tasmee.draft";
+function keepDraft() {
+  const l = live; if (!l || Date.now() - l.started < 4000) return;
+  const ayahs = [...new Set([...mushaf.said].map((k) => { const [s, a] = unkey(k); return ayahId(s, a); }))];
+  if (!ayahs.length) return;
+  const by = new Map<string, Mistake>();
+  if (settings.showMistakes && !plainTake) {
+    for (const e of S.confirmed.values()) if (!ignored.has(e.id)) { const k = wkey(e.location.surah, e.location.ayah, e.location.word); by.set(k, mistakeOf(k, e.errorClass)); }
+    for (const [k, m] of extra) if (!by.has(k)) by.set(k, m);
+  }
+  safeSet(DRAFT, JSON.stringify({ id: String(Date.now()), start: l.started, ms: Date.now() - l.started, mode: "free", ayahs, mistakes: [...by.values()], kind: liveKind, ...(S.hintsUsed ? { hints: S.hintsUsed } : {}), ...(S.passes ? { passes: S.passes } : {}), said: plainTake ? [] : [...mushaf.said] }));
+}
+const dropDraft = () => localStorage.removeItem(DRAFT);
+/** the app opened after the phone had stopped it in the middle of a take */
+export function takeDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null") as (SessionRec & { said?: string[] }) | null;
+    dropDraft();
+    if (!d || !okTime(d.start) || !Array.isArray(d.ayahs) || !Array.isArray(d.mistakes) || state.sessions.some((s) => s.start === d.start)) return;
+    const { said, ...rec } = d;
+    if (said?.length) updateScores(d.mistakes.map((m) => wkey(m.s, m.a, m.w)), said);
+    addSession(rec);
+  } catch { dropDraft(); }
+}
 /**
  * "It wasn't a mistake". scope "take": a word marked in the last recitation — only that recitation's record of it goes.
  * scope "all": the reciter clears the word's whole history (أخطائي, or a past mistake shown on the page).
@@ -800,7 +838,7 @@ export function onPosition(e: PositionEvent) {
   }
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
   const stayInWird = (pg: number) => !S.exam && !S.meQuiz && (S.wird ? pg >= TOTAL_PAGES || lockedOut(pg + 1) : liveKind === "hifz" && (pg >= TOTAL_PAGES || !inWird(pg + 1)));
-  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
+  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = drillPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
   // the review quiz: the question's last word reached
   if (S.exam && !S.goingOn) {
     const pt = S.exam.parts[S.exam.i], e0 = S.exam, i0 = S.exam.i;
@@ -879,7 +917,7 @@ export function onPosition(e: PositionEvent) {
     segPassed = `${p}`;
     const pass = covered(seg.keys) >= 0.6 ? onPagePass(p, seg.half) : null;
     if (pass?.again) { repeatPage = p; restartWith(seg.keys); }
-    else if (!pass && repeatPage === p) { toast("لم أسمع النصف كاملاً، أعده ليُحسب", "", 2600); restartWith(seg.keys); }
+    else if (!pass && covered(seg.keys) < 0.6) { repeatPage = p; toast("لم أسمع النصف كاملاً، أعده ليُحسب", "", 2600); restartWith(seg.keys); } // (the first time too: until 7.38 it was not counted and nothing said so)
     else if (pass) repeatPage = 0;
   }
   if (advancedFrom !== p && !echo && id === pageRange(p)[1] && w.word === ayahAt(id).w.length) {
@@ -961,7 +999,7 @@ export function restartKeys(keys: string[], pg: number, quiet = 1500) {
   if (!live) return;
   if (mushaf.page !== pg) mushaf.go(pg, false); else mushaf.toTop(pg);
   mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); });
-  lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = "";
+  lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = drillPassed = "";
   $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + quiet; blindDirty();
 }
 export function syncSeg() {
@@ -1010,31 +1048,34 @@ export function readCue(p: number): string | null {
     if (role === "new") return line("الجديد", pl.day!.reps[p] ?? 0, target(pl));
     if (role) return line(role === "near" ? "الجوار" : "المراجعة", revCount(pl, p), revTarget(pl, role));
   } else if (liveKind === "thabit") {
-    const t = loadThabit();
+    const t = loadThabit(S.wird?.kind === "thabit" ? S.wird.id ?? "" : undefined);
     if (t.enabled && t.day?.pages.includes(p)) return line("التثبيت", t.day.reps[p] ?? 0, t.reps);
   }
   return null;
 }
 export let segPassed = ""; // the half-page end already counted (until the next repetition starts)
-export let drillPassed = "";
+export let drillPassed = ""; // the part's end already counted (until its next repetition: «أعده» asks for the same one again)
 export let examEndT = 0;
 
 /** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
 export function init() {
+  holdDayBy(() => S.exam?.day || S.examDay || (live ? S.takeDay : ""));
   document.addEventListener("visibilitychange", () => {
     clearTimeout(hiddenTimer);
     if (!document.hidden) {
       // back on another day (the app was left open overnight): the reminders, the home-screen widget and the weekly
       // backup follow the new day, as when the app is opened
       // (a wird the mushaf was locked to was yesterday's: the lock ends with its day)
-      if (todayKey() !== syncedDay) { syncedDay = todayKey(); syncReminder(); autoBackup(); if (!live) unlockWird(); }
+      mushaf.retryFonts();
+      if (!live) { dropDraft(); newDay(); }
       return;
     }
     appLeft();
     if (!live) commitPending();
-    else hiddenTimer = window.setTimeout(() => { if (document.hidden && live) stopLive(); }, 30000);
+    else keepDraft();
+    if (live) hiddenTimer = window.setTimeout(() => { if (document.hidden && live) stopLive(); }, 30000);
   });
-  addEventListener("pagehide", () => commitPending());
+  addEventListener("pagehide", () => { commitPending(); keepDraft(); });
   $("mic").onclick = () => {
     if (live) return void stopLive();
     if (stopping) return void toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);

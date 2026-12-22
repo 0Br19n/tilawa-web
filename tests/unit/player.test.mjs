@@ -37,6 +37,11 @@ heard.length = 0; P.play(40, 42, 0, 2); await tick(); P.skip(1); await tick(); P
 ok(P.id === 42 && P.playing, `next past the passage's end stays at its last ayah: ${P.id}`);
 P.skip(-5); await tick(); ok(P.id === 40, `back before its start stays at its first: ${P.id}`);
 P.stop();
+// (7.38) paused at once after «التالي», before the next ayah's sound was found: it is that ayah that goes on
+heard.length = 0; P.play(50, 55, 0, 1); await tick(); await tick(); P.dropPre(); P.skip(1); P.toggle(); await tick();
+const at = String(P.audio.src); P.toggle(); await tick();
+ok(P.id === 51 && at === String((await A.srcFor(51)).src), "paused while the next ayah was being fetched: it is the one gone on with: " + at.slice(-10));
+P.stop();
 // settings: 0 is kept (∞)
 
 console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);

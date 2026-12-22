@@ -79,7 +79,7 @@ self.onmessage = async ({ data: m }) => {
       received = 0; base = 0; gen = 0; carried = [];
       sid = m.sid;
       const s = session;
-      s.subscribe((e) => post({ t: "ev", e }));
+      s.subscribe((e) => post({ t: "ev", sid: m.sid, e })); // (each take hears its own session only)
       post({ t: "started", sid: m.sid });
       break;
     }
@@ -96,7 +96,7 @@ self.onmessage = async ({ data: m }) => {
       try { session = m.passage ? tilawa.startMemorization(m.passage, m.policy) : tilawa.startFreeRecitation(m.policy); }
       catch (e) { session = null; return post({ t: "loaderr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) }); }
       const g = ++gen, b = (base = received) / 16;
-      session.subscribe((e) => post({ t: "ev", e: stamp(e, g, b) }));
+      session.subscribe((e) => post({ t: "ev", sid: m.sid, e: stamp(e, g, b) }));
       post({ t: "restarted", sid: m.sid });
       break;
     }

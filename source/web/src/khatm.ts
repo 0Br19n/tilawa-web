@@ -1,6 +1,6 @@
 // ورد الختمة: a set number of pages a day, read in order through the mushaf until it is finished, then again.
 import { safeSet } from "./store";
-import { TOTAL_PAGES, arNum } from "./data";
+import { TOTAL_PAGES, arNum, isHeldDay } from "./data";
 import { todayKey } from "./hifz";
 
 export interface Khatm {
@@ -22,7 +22,7 @@ export interface Khatm {
 const KEY = "tasmee.khatm";
 /** (7.31, the owner: more than one ورد ختمة) the others, by id, in one place */
 const MORE = "tasmee.khatms";
-const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
+const more = (): Record<string, unknown> => { try { const v: unknown = JSON.parse(localStorage.getItem(MORE) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => /^[1-9]\d{0,5}$/.test(k))) : {}; } catch { return {}; } }; // (an id is a number: it is written into the page, and a backup file may hold anything)
 let cur = "";
 export const khatmIds = () => ["", ...Object.keys(more())];
 export const useKhatm = (id: string) => { cur = id && id in more() ? id : ""; };
@@ -74,7 +74,7 @@ export function saveKhatm(k: Khatm) {
 export function khatmToday(k: Khatm): Khatm {
   if (!k.enabled) return k;
   const key = todayKey();
-  if (k.dayKey !== key) { k.dayKey = key; k.dayStart = k.pos; saveKhatm(k); }
+  if (k.dayKey !== key && !isHeldDay(k.dayKey)) { k.dayKey = key; k.dayStart = k.pos; saveKhatm(k); }
   return k;
 }
 

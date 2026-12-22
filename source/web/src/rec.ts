@@ -63,3 +63,7 @@ export async function recKeys(): Promise<Set<number>> {
   try { return new Set((await tx("readonly", (s) => s.getAllKeys())) as number[]); } catch { return new Set(); }
 }
 export const clearRecs = () => tx("readwrite", (s) => s.clear()).catch(() => {});
+
+/** (7.38) A take was taken out of the log: its recording goes too, once «تراجع» cannot bring the take back. (Until then
+ *  the voice stayed on the phone with no way to it.) `gone`: is the take still out of the log? */
+export function dropRecLater(start: number, gone: () => boolean, after = 9000) { setTimeout(() => { if (gone()) void delRec(start); }, after); }

@@ -320,7 +320,8 @@ export function hifzSetup(edit = false) {
       && !(await ask("استبدال المحفوظ المسجّل", `اخترت أن تحدد محفوظك من جديد: المسجّل في التطبيق (<strong>${pagesN(recorded.length)}</strong>) يُستبدل ${sc.length ? `بما اخترته هنا (<strong>${pagesN(sc.length)}</strong>)` : "<strong>بلا شيء</strong>، فتبدأ الخطة بلا محفوظ"}.`, "استبدل وابدأ", { danger: true }))) return;
     if (edit && sc.length
       && !(await ask("إضافة إلى المحفوظ", `تضيف <strong>${pagesN(sc.length)}</strong> إلى محفوظك (${memRanges(sc).replace(/^الصفحات? /, "")}). تدخل في المراجعة ولا تأتيك جديداً.`, "أضف واحفظ"))) return;
-    setupPlan({ ...o, farJuz: o.juzN, test: { new: o.tnew, near: o.tnear, far: o.tfar, maxNew: o.tmaxNew, maxNear: o.tmaxNear, maxFar: o.tmaxFar, qnNear: o.qnNear, qnFar: o.qnFar, qlenNear: o.qlenNear, qlenFar: o.qlenFar }, startSurah: o.startBy === "surah" ? Number($<HTMLSelectElement>("su").value) : undefined, extra: sc, fresh: msrc === "new" }, edit && cur.enabled ? cur : undefined);
+    const now = loadPlan(); // (as it is now, not as it was when this sheet opened: a take of the wird may have gone on under it)
+    setupPlan({ ...o, farJuz: o.juzN, test: { new: o.tnew, near: o.tnear, far: o.tfar, maxNew: o.tmaxNew, maxNear: o.tmaxNear, maxFar: o.tmaxFar, qnNear: o.qnNear, qnFar: o.qnFar, qlenNear: o.qlenNear, qlenFar: o.qlenFar }, startSurah: o.startBy === "surah" ? Number($<HTMLSelectElement>("su").value) : undefined, extra: sc, fresh: msrc === "new" }, edit && now.enabled ? now : undefined);
     for (const id of thabitIds()) thabitSync(loadThabit(id), loadPlan().memorized);
     syncSeg();
     syncReminder();

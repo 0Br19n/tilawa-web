@@ -1,6 +1,7 @@
 // Backups: weekly automatic, saving and opening a file.
 import { shell } from "./widget";
-import { settings, backupJson, backupInfo, restoreJson } from "../store";
+import { settings, backupJson, backupInfo, restoreJson, okTime } from "../store";
+import { live, starting } from "./live";
 import { toast, ask, $ } from "./common";
 import { pagesN } from "../hifz";
 import { fmtWhen, plural } from "./shared";
@@ -12,23 +13,23 @@ import { player } from "./app";
 import { playerMini } from "./player";
 
 // ---------- backup ----------
+/** when the last weekly one was written (nothing, if what is kept of it is damaged: the settings must open all the same) */
+function lastAuto(): number { try { const v = JSON.parse(localStorage.getItem(AB_KEY) ?? "null")?.t; return okTime(v) ? v : 0; } catch { return 0; } }
 /** the weekly backup (Android): written quietly, once a week, over the last one */
 export const AB_KEY = "tasmee.autobk";
 export function autoBackup(force = false) {
   const sh = shell();
   if (!settings.autoBackup || !sh?.autoBackup) return;
-  let last: { t: number; where: string } | null = null;
-  try { last = JSON.parse(localStorage.getItem(AB_KEY) ?? "null"); } catch {}
-  if (!force && last && Date.now() - last.t < 7 * 86400000) return;
+  const last = lastAuto();
+  if (!force && last && Date.now() - last < 7 * 86400000) return;
   const where = sh.autoBackup(backupJson());
   if (where) localStorage.setItem(AB_KEY, JSON.stringify({ t: Date.now(), where }));
 }
 export function autoBackupNote() {
   if (!shell()?.autoBackup) return "في تطبيق أندرويد";
-  let last: { t: number; where: string } | null = null;
-  try { last = JSON.parse(localStorage.getItem(AB_KEY) ?? "null"); } catch {}
+  const last = lastAuto();
   if (!settings.autoBackup) return "موقوفة";
-  return last ? `آخر نسخة ${fmtWhen(last.t, { day: "numeric", month: "long" })} · التنزيلات «Tilawa»` : "في مجلد التنزيلات «Tilawa»";
+  return last ? `آخر نسخة ${fmtWhen(last, { day: "numeric", month: "long" })} · التنزيلات «Tilawa»` : "في مجلد التنزيلات «Tilawa»";
 }
 export function saveBackup() {
   const d = new Date();
@@ -42,6 +43,7 @@ export function saveBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 export function openBackup() {
+  if (live || starting) return void toast("أوقف التلاوة أولاً"); // (what is brought back opens the app anew: the take would be lost)
   const sh = shell();
   if (sh?.openBackup) return sh.openBackup();
   const inp = document.createElement("input");
@@ -54,6 +56,7 @@ export async function onBackupFile(text: string) {
   if (!info) return void toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
   const when = info.at && !Number.isNaN(Date.parse(info.at)) ? fmtWhen(Date.parse(info.at), { day: "numeric", month: "long", year: "numeric" }) : "";
   if (!(await ask("استرجاع النسخة", `${when ? `نسخة بتاريخ <strong>${when}</strong>: ` : "في النسخة: "}${info.pages ? `محفوظ ${pagesN(info.pages)}` : "بلا محفوظ"}، ${info.takes ? `وسجل فيه ${plural(info.takes, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}` : "وبلا سجل تلاوات"}. <strong>يُستبدل بها كل ما في التطبيق الآن</strong> (الأوراد والمحفوظ والسجل والإعدادات)، ولا يمكن التراجع.`, "استرجع النسخة", { danger: true }))) return;
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   try {
     if (!restoreJson(text)) return void toast("هذا الملف ليس نسخة احتياطية من تطبيق تلاوة", "err", 3500);
   } catch { return void toast("تعذّرت قراءة الملف", "err", 3500); }

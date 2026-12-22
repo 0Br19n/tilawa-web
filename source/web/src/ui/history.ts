@@ -1,11 +1,11 @@
 // السجل والأخطاء: past takes, the weekly report, sharing a take, and the mistakes to review.
-import { pageOf, ayahId, surahName, arNum, ayahAt, ayahOr, itemAt } from "../data";
+import { pageOf, ayahId, surahName, arNum, ayahAt, ayahOr, itemAt, few } from "../data";
 import { state, stats, deleteSession, forgetAllMistakes, settings, type TakeKind, type SessionRec, saveSettings } from "../store";
 import { todayKey, pagesN } from "../hifz";
 import { rangeText, fmtDur, plural, timesN, wireGo, fmtWhen, todayMistakes } from "./shared";
 import { esc, CLASS_AR, ICON, openSheet, snapshot, undoToast, $, toast, ask, S } from "./common";
 import { hifzHub } from "./hub";
-import { getRec, getRecWithTimes, delRec, type RecTimes } from "../rec";
+import { getRec, getRecWithTimes, delRec, dropRecLater, type RecTimes } from "../rec";
 import { wirdLog } from "./wirdlog";
 import { srcFor, reciterName } from "../audio";
 import { mushaf, player } from "./app";
@@ -55,7 +55,7 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
   }
   const body = openSheet("السجل", `${back === hifzHub ? logTabs("takes") : ""}
     <div class="hero-stats">
-      <div><b>${arNum(st.streak)}</b><small>${st.streak === 1 ? "يوم" : "أيام"} متتالية</small></div>
+      <div><b>${arNum(st.streak)}</b><small>${few(st.streak) ? "أيام متتالية" : st.streak === 2 ? "يومان متتاليان" : st.streak === 1 ? "يوم متتالٍ" : "يوماً متتالياً"}</small></div>
       <div><b>${arNum(Math.round(weekMin))}</b><small>دقيقة هذا الأسبوع</small></div>
       <div><b>${arNum(all.length)}</b><small>تلاوة</small></div>
     </div>
@@ -64,14 +64,17 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
     ${all.length > shown ? `<div class="btns"><button class="btn wide" id="hs-more">عرض المزيد</button></div>` : ""}`, { tall: true, back });
   if (back === hifzHub) wireLogTabs(body);
   wireGo(body);
-  S.sheetClose = () => { cmpStop(); freeRecUrls(); }; // (a comparison playing stops with the sheet)
+  // (a comparison playing, or a take's recording, stops with the sheet: it read on with nothing on the screen to stop it)
+  S.sheetClose = () => { cmpStop(); body.querySelectorAll("audio").forEach((a) => a.pause()); freeRecUrls(); };
   body.querySelectorAll<HTMLElement>("[data-hs]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.hs!, y = body.scrollTop; // (the sheet's own scroll: kept, not back to the top)
     historyView(shown, open === id ? null : id, back).scrollTop = y;
   }));
   body.querySelectorAll<HTMLElement>("[data-del]").forEach((b) => (b.onclick = () => {
     if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "اضغط مرة أخرى للحذف"; return; }
-    const y = body.scrollTop, undo = snapshot(); deleteSession(b.dataset.del!); historyView(shown, null, back).scrollTop = y;
+    const y = body.scrollTop, undo = snapshot(), at = state.sessions.find((x) => x.id === b.dataset.del)?.start;
+    deleteSession(b.dataset.del!); historyView(shown, null, back).scrollTop = y;
+    if (at) dropRecLater(at, () => !state.sessions.some((x) => x.start === at));
     undoToast("حُذفت من السجل", () => { undo(); if ($("sheet-title").textContent === "السجل") historyView(shown, open, back).scrollTop = y; });
   }));
   body.querySelectorAll<HTMLElement>("[data-share]").forEach((b) => (b.onclick = () => { const r = state.sessions.find((x) => x.id === b.dataset.share); if (r) shareTake(r); }));

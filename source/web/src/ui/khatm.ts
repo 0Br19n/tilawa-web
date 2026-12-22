@@ -8,7 +8,7 @@ import { arNum, pageRange, TOTAL_PAGES, pageNames, uniqName } from "../data";
 import { startLive, passageFrom, live, starting } from "./live";
 import { plural } from "./shared";
 import { hifzHub } from "./hub";
-import { pagesN } from "../hifz";
+import { pagesN, ofPages } from "../hifz";
 
 // ---------- ورد الختمة، قائمة الأوراد، قائمة المزايا ----------
 /** a page of the khatma was recited to its end (most of it heard) */
@@ -48,7 +48,7 @@ export function khatmSheet() {
   const title = khatmName(k);
   openSheet(title, `
     <div class="ring-row"><svg viewBox="0 0 54 54"><circle class="rb" cx="27" cy="27" r="22"/><circle class="rf" cx="27" cy="27" r="22" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
-      <span><b>${d.met ? "أتممت ورد اليوم ✓" : `ورد اليوم: ${arNum(d.read)} من ${arNum(d.goal)} صفحة`}</b><small>من صفحة ${arNum(d.from)} إلى ${arNum(d.to)} · ${pageLabel(d.from)}</small></span></div>
+      <span><b>${d.met ? "أتممت ورد اليوم ✓" : `ورد اليوم: ${arNum(d.read)} من ${ofPages(d.goal)}`}</b><small>من صفحة ${arNum(d.from)} إلى ${arNum(d.to)} · ${pageLabel(d.from)}</small></span></div>
     <button class="btn primary wide" id="kh-go" style="width:100%">${ICON.mic} ${d.met ? "زد على وردك" : "اقرأ من صفحة " + arNum(k.pos)}</button>
     <h3>الختمة</h3>
     <div class="bar"><i style="width:${all}%"></i></div>

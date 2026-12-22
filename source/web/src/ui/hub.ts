@@ -3,7 +3,7 @@ import { talqinSheet } from "./talqin";
 import { syncLock } from "./lock";
 import { downloadsView, historyView, mapView, reviewView } from "./lazy";
 import { stats, state } from "../store";
-import { ensureDay, loadPlan, dayProgress, pagesN } from "../hifz";
+import { ensureDay, loadPlan, dayProgress, pagesN, ofPages } from "../hifz";
 import { khatmToday, loadKhatm, khatmDay, khatmIds, khatmName, dropKhatm, addKhatm, useKhatm } from "../khatm";
 import { ICON, openSheet, toast, closeSheet, S, esc } from "./common";
 import { ensureThabit, loadThabit, thabitProgress, thabitIds, thabitName, dropThabit, addThabit, useThabit } from "../thabit";
@@ -48,7 +48,7 @@ export function hifzHub() {
     ${kept ? "" : `<p class="note">لم تضف ورداً بعد: للحفظ، أو التثبيت، أو الختمة.</p>`}
     ${plan.enabled ? card("hifz", ICON.book, "ورد الحفظ", hDone, `أنجزت ${arNum(hp.total ? Math.round((hp.done / hp.total) * 100) : 0)}٪ من ورد اليوم`, hp.done, hp.total) : ""}
     ${ths.map((th) => { const tp = thabitProgress(th); return card(wk("thabit", th.id), ICON.layers, esc(thabitName(th)), tp.total > 0 && tp.done >= tp.total, thabitLine(th), tp.done, tp.total); }).join("")}
-    ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${arNum(kd.goal)} صفحة · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}
+    ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${ofPages(kd.goal)} · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}
     <button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>
     <h3 class="wh">أدوات</h3>
     <div class="wgrid">

@@ -67,7 +67,7 @@ export interface SessionRec {
 export type TakeKind = "tasmee" | "read" | "hifz" | "thabit" | "quiz" | "talqin";
 /** a record taken out of the history (its mistakes stay in the colours of the words) */
 export function deleteSession(id: string) {
-  // (its recording, if any, stays until the oldest are cleared: «تراجع» can bring the take back with it)
+  // (its recording goes a little after, once «تراجع» cannot bring the take back: dropRecLater in rec.ts)
   state.sessions = state.sessions.filter((s) => s.id !== id);
 }
 

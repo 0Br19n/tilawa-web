@@ -2,6 +2,7 @@
 // options and for اختبرني (the owner asked for the quiz's range «بنفس شكل خيارات الاستماع»).
 import { arNum, ayahAt, ayahId, juzFirstAyah, juzOf, pageNames, pageOf, pageRange, surahAt, surahName, surahs } from "../data";
 import { $ } from "./common";
+import { plural } from "./shared";
 
 export type By = "page" | "surah" | "juz" | "range";
 const UNITS: readonly string[] = ["page", "surah", "juz"];
@@ -59,11 +60,11 @@ export function rangePicker(o: RangeOpts): RangePick {
       $(`${id}-unit`).hidden = !isBy(by) || by === "range";
       if (!isBy(by)) { $(`${id}-what`).textContent = o.own?.(by) ?? ""; return; }
       const fa = ayahAt(a), ta = ayahAt(b), n = b - a + 1;
-      const nm = by === "page" ? ["صفحة", "صفحات"] : by === "surah" ? ["سورة", "سور"] : ["جزء", "أجزاء"];
+      const nm: [string, string, string, string] = by === "page" ? ["صفحة واحدة", "صفحتان", "صفحات", "صفحة"] : by === "surah" ? ["سورة واحدة", "سورتان", "سور", "سورة"] : ["جزء واحد", "جزآن", "أجزاء", "جزءاً"];
       $(`${id}-what`).textContent = (by === "range"
         ? `${surahName(fa.s)} ${arNum(fa.a)}${fa.s !== ta.s ? ` إلى ${surahName(ta.s)} ${arNum(ta.a)}` : n > 1 ? ` إلى ${arNum(ta.a)}` : ""}`
-        : ut === uf ? `${nm[0]} ${by === "juz" ? "واحد" : "واحدة"}` : `${arNum(ut - uf + 1)} ${ut - uf + 1 <= 10 ? nm[1] : nm[0]}`)
-        + ` · ${n === 1 ? "آية واحدة" : `${arNum(n)} آية`}`;
+        : plural(ut - uf + 1, ...nm))
+        + ` · ${plural(n, "آية واحدة", "آيتان", "آيات", "آية")}`;
     };
     // (the end never before the start: moving one moves the other along)
     const read = (which: "f" | "t") => {

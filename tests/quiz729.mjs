@@ -58,7 +58,7 @@ const hifz = { enabled: true, start: 582, dir: 1, perDay: 1, reps: 3, near: 2, f
   ok((await h.val("qz-uf")) === String(q.page) && (await h.val("qz-ut")) === String(q.page) && /صفحة واحدة/.test(await h.what()) && await h.shown("#qz-unit") && !(await h.shown("#qz-range")), `«الصفحة»: from and to are the page in view (${q.page}): ` + (await h.what()));
   // pages 600 to 601
   await h.pick("qz-uf", 600); await h.pick("qz-ut", 601);
-  ok(/٢ صفحات/.test(await h.what()), "two pages chosen: " + (await h.what()));
+  ok(/صفحتان/.test(await h.what()), "two pages chosen: " + (await h.what()));
   const seen = new Set();
   for (let i = 0; i < 4; i++) { q = await h.ask(); seen.add(q.page); if (i < 3) await h.sheet(); }
   ok([...seen].every((x) => x === 600 || x === 601), "four questions: each on page 600 or 601: " + [...seen].join(","));
@@ -81,7 +81,7 @@ const hifz = { enabled: true, start: 582, dir: 1, perDay: 1, reps: 3, near: 2, f
   await h.pick("qz-fs", 78); // (the end moves along with a start put after it: النبأ 1)
   ok((await h.val("qz-ts")) === "78", "a start after the end moves the end along");
   await h.pick("qz-ta", 8); await h.pick("qz-fa", 5);
-  ok(/ ٥ إلى ٨ · ٤ آية/.test(await h.what()), "النبأ 5 to 8: " + (await h.what()));
+  ok(/ ٥ إلى ٨ · ٤ آيات/.test(await h.what()), "النبأ 5 to 8: " + (await h.what()));
   const ay = new Set();
   for (let i = 0; i < 5; i++) { q = await h.ask(); ay.add(`${q.s}:${q.a}`); if (i < 4) await h.sheet(); }
   ok([...ay].every((x) => /^78:[5-8]$/.test(x)) && ay.size >= 3, "five questions: each from ayahs 5 to 8 of النبأ, not the same one over and over: " + [...ay].join(" "));

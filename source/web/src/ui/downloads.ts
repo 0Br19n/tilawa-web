@@ -3,7 +3,8 @@ import { toast, openSheet, ICON, $, esc } from "./common";
 import { RECITERS, downloaded, reciterBytes, onJob, job, cancelDownload, download, reciterName, removeDownloads } from "../audio";
 import { settings, saveSettings } from "../store";
 import { fmtMB } from "./shared";
-import { surahName, arNum, surahs } from "../data";
+import { mushaf } from "./app";
+import { surahName, arNum, surahs, ayahsN } from "../data";
 import { settingsSheet, offerMushaf, tajweedKey } from "./settings";
 import { MUSHAFS, isBundled, downloadedPages, downloadMushaf, removeMushaf, type MushafKind } from "../qpc";
 import { TAFSIRS, tafsirDownloaded, downloadTafsir, removeTafsir } from "../tafsir";
@@ -58,7 +59,7 @@ export async function drawMushafList() {
     const j: DlJob = { done: 0, sig: { cancelled: false } };
     msJobs.set(id, j); drawMushafList();
     downloadMushaf(id, (n) => { j.done = n; if (msJobs.get(id) === j) setSub("ms-list", id, loadingText(n, 604)); }, j.sig)
-      .then(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); if (!j.sig.cancelled) { toast("اكتمل تحميل المصحف"); offerMushaf(id); } })
+      .then(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); if (id === "madina") mushaf.retryFonts(); if (!j.sig.cancelled) { toast("اكتمل تحميل المصحف"); offerMushaf(id); } })
       .catch((e) => { if (j.sig.cancelled) return; j.err = String((e as Error).message ?? e); drawMushafList(); setTimeout(() => { if (msJobs.get(id) === j) { msJobs.delete(id); drawMushafList(); } }, 5000); });
   }));
   ul.querySelectorAll<HTMLElement>("[data-tjk]").forEach((b) => (b.onclick = () => tajweedKey(() => downloadsView())));
@@ -130,7 +131,7 @@ export function reciterDownloads(rec: string, back?: () => void) {
       <ul class="list">${surahs.map((s, i) => {
         const n = i + 1;
         const st = have.has(n) ? "done" : queued.has(n) ? "q" : "";
-        return `<li><div class="row"><span class="num"><span>${arNum(n)}</span></span><span class="main"><b>${s.name}</b><small>${arNum(s.n)} آية</small></span><button class="dl-btn ${st}" data-s="${n}" aria-label="${st === "done" ? "محمّلة" : "تحميل سورة " + s.name}">${st === "done" ? ICON.check : st === "q" ? '<span class="pill">في الانتظار</span>' : ICON.down}</button></div></li>`;
+        return `<li><div class="row"><span class="num"><span>${arNum(n)}</span></span><span class="main"><b>${s.name}</b><small>${ayahsN(s.n)}</small></span><button class="dl-btn ${st}" data-s="${n}" aria-label="${st === "done" ? "محمّلة" : "تحميل سورة " + s.name}">${st === "done" ? ICON.check : st === "q" ? '<span class="pill">في الانتظار</span>' : ICON.down}</button></div></li>`;
       }).join("")}</ul>
       ${have.size ? `<div class="btns"><button class="btn wide" id="d-del" style="color:var(--carmine)">حذف تحميلات ${reciterName(rec)}</button></div>` : ""}`,
       { back: back ?? (() => downloadsView()), tall: true, onClose: () => { unJob?.(); unJob = null; } });

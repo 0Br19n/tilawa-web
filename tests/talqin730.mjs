@@ -48,7 +48,7 @@ async function open(settings = {}, page = 3) {
   await h.p.screenshot({ path: "/tmp/talqin730-sheet.png" });
   await h.p.selectOption("#tq-ta", "7"); await h.p.waitForTimeout(100);
   await h.p.click('[data-tq="each:-1"]'); await h.p.waitForTimeout(80);
-  ok((await h.txt("#tq-each")) === "٢" && /٦ إلى ٧ · ٢ آية/.test(await h.txt("#tq-what")), "two ayahs, each twice: " + (await h.txt("#tq-what")));
+  ok((await h.txt("#tq-each")) === "٢" && /٦ إلى ٧ · آيتان/.test(await h.txt("#tq-what")), "two ayahs, each twice: " + (await h.txt("#tq-what")));
   for (let i = 0; i < 3; i++) await h.p.click('[data-tq="whole:-1"]');
   ok((await h.txt("#tq-whole")) === "بلا", "the passage's count goes down to none");
   await h.p.click('[data-tq="whole:1"]');

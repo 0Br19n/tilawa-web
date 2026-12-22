@@ -40,6 +40,9 @@ export const S: {
   /** the page a take of the wird is leaving (its end reached, and the next one is not the page after it) */
   leaving: number;
   exam: Exam | null;
+  /** the day a recital's result, being looked at, belongs to; and the day the take was begun on (data.ts: a day held) */
+  examDay: string;
+  takeDay: string;
   /** «اختبرني» is on: like a quiz, the place is not named */
   meQuiz: boolean;
   /** «أضف خطأ» after a question: a tap on a word picks it */
@@ -72,6 +75,8 @@ export const S: {
   cueSay: null,
   leaving: 0,
   exam: null,
+  examDay: "",
+  takeDay: "",
   meQuiz: false,
   pickWord: null,
   pickCancel: null,
@@ -178,6 +183,9 @@ export function toast(html: string, cls = "", ms = 2600): HTMLElement {
 }
 /** a message with «تراجع»: a few seconds to take back what was just done */
 export function undoToast(html: string, undo: () => void, ms = 5000) {
+  // (one at a time: each puts back all that was there before it, so an older one pressed after a newer brought back
+  // what the newer had changed, and the newer after it what the older had taken back)
+  $("toast").querySelectorAll(".undo-t").forEach((x) => x.remove());
   const t = toast(`<span>${html}</span><button class="undo" type="button">تراجع</button>`, "act undo-t", ms);
   t.querySelector<HTMLElement>(".undo")!.onclick = () => { t.remove(); undo(); };
 }
@@ -342,5 +350,8 @@ export function init() {
       dragging = false; sh.style.transform = "";
       if (dy > 110) closeSheet();
     });
+    // (the phone took the finger for a gesture of its own: until 7.38 the sheet stayed where it had been drawn to, and
+    // the next scroll in it dragged it)
+    sh.addEventListener("touchcancel", () => { dragging = false; sh.style.transform = ""; });
   }
 }

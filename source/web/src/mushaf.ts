@@ -1,6 +1,6 @@
-import { TOTAL_PAGES, arNum, quNum, ayahAt, ayahId, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageOf, pageRange, surahAt } from "./data";
+import { TOTAL_PAGES, arNum, quNum, ayahAt, ayahId, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageOf, pageRange, surahAt, ayahsN } from "./data";
 import { settings } from "./store";
-import { family, pageFont, type Layout, type MushafKind } from "./qpc";
+import { family, fontHere, pageFont, type Layout, type MushafKind } from "./qpc";
 
 /** words the printed mushaf writes as one (بعدما، إلياسين): the glyph at this position stands for two of our words */
 const MERGED: Record<string, number> = { "2:181": 3, "8:6": 4, "13:37": 8, "37:130": 3 };
@@ -21,7 +21,7 @@ function pageFoot(p: number) {
 const BASMALA = ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَـٰنِ", "ٱلرَّحِيمِ"].map(madinaText).join(" ");
 /** a surah's heading: its name in a plain framed band, where it was revealed and its ayahs either side */
 const surahBand = (sm: { name: string; mk: boolean; n: number }, cls: string) =>
-  `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${arNum(sm.n)} آية</span></div>`;
+  `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${ayahsN(sm.n)}</span></div>`;
 
 /**
  * A finger on what is being read: nothing scrolls by itself under it, nor for a few seconds after it is lifted from a
@@ -435,15 +435,14 @@ export class Mushaf {
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
     this.rendered.add(p);
     // (a page in its own font is hidden until the font is there: laid out then, not twice)
-    if (!g || this.fontReady.has(p)) this.fit(p);
-    if (!g) return;
+    if (!g || this.fontReady(p)) this.fit(p);
+    if (!g) { if (this.layout && this.plainPages.has(p)) this.askFont(p); return; }
     // shown once the page's font is there; if it cannot be had (never downloaded, no internet), in the plain font
-    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.holdScroll(p); this.rendered.delete(p); this.render(p); } };
+    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); this.asked.set(p, Date.now()); if (this.rendered.has(p)) { this.holdScroll(p); this.rendered.delete(p); this.render(p); } };
     const late = setTimeout(plain, 4000);
     pageFont("madina", p).then(() => {
       clearTimeout(late);
       if (this.kind !== "app" || !this.rendered.has(p)) return;
-      this.fontReady.add(p);
       if (this.plainPages.delete(p)) { this.holdScroll(p); this.rendered.delete(p); return this.render(p); } // it came after all
       slide.querySelector(".page")?.classList.add("ready");
       this.fit(p);
@@ -453,7 +452,22 @@ export class Mushaf {
   /** pages drawn in the plain font because their Madina font could not be had */
   private plainPages = new Set<number>();
   private glyphMemo = new Map<number, { words: Map<string, string>; ends: Map<number, string> } | null>();
-  private fontReady = new Set<number>();
+  /** (7.38: asked of the fonts themselves. A list of its own said «ready» of a font since let go, and the page was then
+   *  measured in another font, and the wrong size kept) */
+  private fontReady(p: number) { return fontHere("madina", p); }
+  /** A page shown in the plain font for want of its own asks for it again, unseen, at most once a minute: the internet
+   *  may be back, or the pages downloaded (until 7.38 it stayed plain until the app was closed). */
+  private asked = new Map<number, number>();
+  private askFont(p: number) {
+    if (Date.now() - (this.asked.get(p) ?? 0) < 60000) return;
+    this.asked.set(p, Date.now());
+    pageFont("madina", p).then(() => {
+      if (!this.plainPages.delete(p) || this.kind !== "app" || !this.rendered.has(p)) return;
+      this.holdScroll(p); this.rendered.delete(p); this.render(p);
+    }).catch(() => {});
+  }
+  /** the Madina pages were downloaded, or the internet is back: asked for now */
+  retryFonts() { this.asked.clear(); for (const p of this.plainPages) if (this.rendered.has(p)) this.askFont(p); }
   /**
    * A word as the Madina mushaf writes it (its page's own glyph and font), for text drawn outside the pages (تسميع بلا
    * مصحف). Null when the page's font is not on the phone yet: it is fetched, and `onFont` is told when it is there.
@@ -466,7 +480,7 @@ export class Mushaf {
     if (!this.glyphMemo.has(p)) this.glyphMemo.set(p, this.pageGlyphs(p));
     const g = this.glyphMemo.get(p);
     if (!g) return null;
-    if (!this.fontReady.has(p)) { pageFont("madina", p).then(() => { if (!this.fontReady.has(p)) { this.fontReady.add(p); onFont(); } }).catch(() => {}); return null; }
+    if (!this.fontReady(p)) { pageFont("madina", p).then(onFont).catch(() => {}); return null; }
     const m = MERGED[`${s}:${a}`];
     if (m && w === m + 1) return { t: "", fam: family("madina", p), skip: true };
     const t = w === 0 ? g.ends.get(id) : g.words.get(wkey(s, a, w));
@@ -515,7 +529,7 @@ export class Mushaf {
     const W = body.clientWidth;
     // the size that fits is found once for a page in a room of this size (seven layouts of the whole page each time
     // were most of the work of turning a page)
-    const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`;
+    const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady(p)}`;
     let lo = this.fitSize.get(key) ?? 0;
     if (!lo) {
       lo = 14; let hi = Math.min(40, W / 11), n = 7;
@@ -523,8 +537,8 @@ export class Mushaf {
       // (7.34) in the mushaf's own glyphs most pages have the same lines, so the size of the page fitted before in this
       // room is tried first:
       // two layouts of the page where there were seven (the heaviest thing at opening and at a first turn)
-      const shape = `${W}|${H}|${this.plainPages.has(p)}|${this.fontReady.has(p)}`, g = this.fitNear.get(shape) ?? 0;
-      if (this.fontReady.has(p) && g > lo && g + .3 < hi) {
+      const shape = `${W}|${H}|${this.plainPages.has(p)}|${this.fontReady(p)}`, g = this.fitNear.get(shape) ?? 0;
+      if (this.fontReady(p) && g > lo && g + .3 < hi) {
         // (the larger first: when it does not fit and the size itself does, the page is left laid out at its size,
         // and nothing more is measured)
         if (fits(g + .3)) lo = g + .3;

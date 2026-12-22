@@ -1,6 +1,6 @@
 // خريطة المحفوظ: every page of the mushaf, coloured by how well it is held.
 import { hifzHub } from "./hub";
-import { ensureDay, loadPlan, pagesN, setMemorized, savePlan } from "../hifz";
+import { ensureDay, loadPlan, pagesN, setMemorized, savePlan, newDone } from "../hifz";
 import { state } from "../store";
 import { pageOf, ayahId, juzFirstPage, TOTAL_PAGES, arNum } from "../data";
 import { openSheet, ICON, $, ask, toast } from "./common";
@@ -15,14 +15,17 @@ export function mapView(back: () => void = hifzHub) {
   const plan = ensureDay(loadPlan());
   const mem = new Set(plan.memorized);
   const today = new Set(plan.day?.newPages ?? []);
-  const info = new Map<number, { t: number; err: number }>();
+  const info = new Map<number, { t: number; et: number; err: number }>();
   for (const s of state.sessions) {
     // (a mistake marked by hand counts on its page even when that page was not recited to the microphone)
     const pages = new Set([...s.ayahs.map(pageOf), ...s.mistakes.map((m) => pageOf(ayahId(m.s, m.a)))]);
     for (const pg of pages) {
       const errs = s.mistakes.filter((m) => pageOf(ayahId(m.s, m.a)) === pg).length;
-      const prev = info.get(pg);
-      if (!prev || prev.t < s.start) info.set(pg, { t: s.start, err: errs });
+      const i = info.get(pg) ?? { t: 0, et: 0, err: 0 };
+      i.t = Math.max(i.t, s.start);
+      // (reading from the page corrects nothing: until 7.38 it wiped «فيها أخطاء» off a page that was still weak)
+      if ((s.kind !== "read" || errs) && s.start > i.et) { i.et = s.start; i.err = errs; }
+      info.set(pg, i);
     }
   }
   const DAY = 86400000;
@@ -63,7 +66,7 @@ export function mapView(back: () => void = hifzHub) {
     if (add.length) out.push(`تضيف <strong>${pagesN(add.length)}</strong> إلى محفوظك${rm.length ? "" : ` (${memRanges(add).replace(/^الصفحات? /, "")})`}.`);
     if (rm.length) out.push(`تزيل <strong>${pagesN(rm.length)}</strong> من محفوظك${add.length ? "" : ` (${memRanges(rm).replace(/^الصفحات? /, "")})`}.`);
     if (pl.enabled) {
-      const today = add.filter((pg) => pl.day?.newPages.includes(pg) || pl.day?.heldPages?.includes(pg));
+      const today = add.filter((pg) => (pl.day?.newPages.includes(pg) && !newDone(pl, pl.day, pg)) || pl.day?.heldPages?.includes(pg));
       if (add.length) out.push(`ما تضيفه يدخل في المراجعة ولا يأتيك جديداً${today.length ? `، ومنه جديد اليوم (صفحة ${today.map(arNum).join(" و")}) فيأتي ما بعده مكانه` : ""}.`);
       if (rm.length) out.push("وما تزيله يخرج من الجوار والمراجعة، ويرجع جديداً في خطتك.");
     }

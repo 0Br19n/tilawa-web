@@ -49,6 +49,8 @@ function trimFonts() {
   }
 }
 
+/** is page p's font loaded now? (it is let go when many others came after it: see KEEP_FONTS) */
+export const fontHere = (k: MushafKind, p: number) => faces.has(family(k, p));
 /** Load page p's font (from the phone if downloaded, else from the internet, keeping a copy). */
 export function pageFont(k: MushafKind, p: number): Promise<string> {
   const fam = family(k, p);
@@ -67,7 +69,9 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
       res = net;
     }
     const face = new FontFace(fam, await res.arrayBuffer(), { display: "block" });
-    await face.load();
+    // (what was kept is not a font — a page of a network's sign-in, a file cut short: not kept, so that it is fetched
+    // again; until 7.38 that page stayed without its font for good)
+    try { await face.load(); } catch (e) { await cache.delete(url).catch(() => false); throw e; }
     document.fonts.add(face);
     faces.set(fam, face);
     if (k === "tajweed") { colourFamilies.add(fam); paletteCss(); }
