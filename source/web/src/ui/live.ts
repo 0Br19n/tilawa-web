@@ -36,6 +36,30 @@ export const omitted = new Map<string, Pos>();
 export let heardAt: Pos | null = null;
 /** how far past a word the engine suspects was left out the reading goes before the follow stops for it */
 const OWED_AFTER = 2;
+/** (7.40, the owner: «المفروض ما يطلع حتى الآيات اللي بعدين») Words heard after a word that may have been left out
+ *  are not shown until it is known which: read after all (they show), or left out (the follow stops before the word,
+ *  and nothing after it was given away). They wait when the follow went over a word the engine did not report, or
+ *  the engine suspects one just behind. */
+let pend: string[] | null = null, pendT: ReturnType<typeof setTimeout> | 0 = 0;
+const suspectedNear = (c: Pos) => [...omitted.values()].some((at) => ord(at) <= ord(c) && ord(c) - ord(at) <= 8);
+function pendTick() {
+  pendT = 0;
+  if (!pend) return;
+  if (!S.held && lastPos && suspectedNear(lastPos)) { pendT = setTimeout(pendTick, 600); return; }
+  flushPend();
+}
+export function flushPend() {
+  clearTimeout(pendT); pendT = 0;
+  const p = pend; pend = null;
+  if (!p?.length) return;
+  mushaf.markSaid(p);
+  if (lastPos && !S.held) { const a = ayahAt(lastPos.id); mushaf.setCurrent(wkey(a.s, a.a, lastPos.w)); }
+  blindDirty();
+}
+/** stopped for a word left out, and the reading goes on all the same: after this many more words the follow goes
+ *  along, with the word counted as left out (the owner: «إذا لزمت عليه يمشي معك… يحسب عليه خطأ أنه نسي») */
+const INSIST = 4;
+let insisted = 0;
 export function stopForOmitted() {
   if (!omitted.size || !live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return;
   for (const [id, at] of omitted) {
@@ -48,10 +72,15 @@ export function stopForOmitted() {
     const past = j ? ord(lastPos) - ord(j.to) + 1 : ord(lastPos) - ord(at);
     if (past < OWED_AFTER || ord(lastPos) - ord(at) > 60) continue;
     omitted.delete(id);
-    // what the follow took as read on the way was not: from the word left out to where the reading went on
-    mushaf.unsay(j ? [...wordsBetween(at, back(j.to, 1))] : [k]);
-    S.heldBy = id; heardAt = lastPos;
-    hold("forgot", lastPos, back(at, 1));
+    // what the follow took as read on the way was not: from the word left out to where the reading is
+    clearTimeout(pendT); pendT = 0; pend = null;
+    mushaf.unsay([...wordsBetween(at, lastPos)]);
+    const here = lastPos;
+    hold("forgot", here, back(at, 1));
+    S.heldBy = id; heardAt = here; insisted = 0;
+    // (a word or two: «كلمة ناقصة», not a passage)
+    const hk = (S as { held: { key: string } | null }).held?.key;
+    if (hk && (!j || ord(j.to) - ord(at) <= 2)) { extra.set(hk, mistakeOf(hk, "omitted_word")); if (mushaf.marks.has(hk)) mushaf.setMark(hk, "omitted_word"); }
     return;
   }
 }
@@ -60,7 +89,7 @@ export function stopForOmitted() {
 export function takeBackStop() {
   const h = S.held; if (!h) return;
   const to = heardAt && ord(heardAt) > ord(h.at) ? heardAt : null;
-  if (h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "skipped_passage") mushaf.setMark(h.key, null); const i = stops.lastIndexOf(ord(h.at) + 1); if (i >= 0) stops.splice(i, 1); }
+  if (h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "skipped_passage" || mushaf.marks.get(h.key) === "omitted_word") mushaf.setMark(h.key, null); const i = stops.lastIndexOf(ord(h.at) + 1); if (i >= 0) stops.splice(i, 1); }
   unhold(false);
   if (to) { mushaf.markSaid([...wordsBetween(h.at, to)]); const a = ayahAt(to.id); mushaf.setCurrent(wkey(a.s, a.a, to.w)); lastPos = to; blindDirty(); }
 }
@@ -188,7 +217,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; clearTimeout(pendT); pendT = 0; pend = null; insisted = 0; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -240,6 +269,7 @@ export async function stopLive(review = false) {
   setBars(true);
   const l = live;
   if (!l) return;
+  flushPend(); // (what was heard and waited to be shown was read)
   live = null;
   // (التلقين ends with its take; the reciter falls silent: in the wird's «التلقين قبل القراءة» too, where until 7.37
   // he read on to the end of the part with his player hidden)
@@ -324,6 +354,7 @@ export function newDay() {
 const DRAFT = "tasmee.draft";
 function keepDraft() {
   const l = live; if (!l || Date.now() - l.started < 4000) return;
+  flushPend();
   const ayahs = [...new Set([...mushaf.said].map((k) => { const [s, a] = unkey(k); return ayahId(s, a); }))];
   if (!ayahs.length) return;
   const by = new Map<string, Mistake>();
@@ -542,6 +573,7 @@ export function noteSimilar(at: { id: number; w: number }, went: { id: number; w
  * `far`: beyond half a page, where التنقّل would have followed; turning it on takes the mistake back.
  */
 export function hold(kind: "forgot" | "moved", cur: { id: number; w: number }, at = lastPos!, origin = lastOrigin, far = false) {
+  flushPend();
   const next = isAyahEnd(at) ? { id: at.id + 1, w: 1 } : { id: at.id, w: at.w + 1 };
   const na = ayahOr(next.id), ca = ayahOr(cur.id);
   if (!na || !ca) return; // nothing left to go back to
@@ -735,7 +767,15 @@ export function onPosition(e: PositionEvent) {
     // (stopped for a word left out: a place a few words past it is where the reading was when it was stopped, not a return)
     const near = nearAnchor(S.held.at, here, fresh) && !(S.heldBy && ord(here) > ord(S.held.at) + 1);
     caughtUp = !near && readOn(S.held.at, 40, S.held.origin, RETURN_OK);
-    if (!caughtUp && !near) { if (e.state === "locked") { heardAt = here; stillWrong(); } return; }
+    if (!caughtUp && !near) {
+      let goOn = false;
+      if (e.state === "locked") {
+        if (S.heldBy && ord(here) > ord(S.held.at) + 1 && ord(here) - ord(S.held.at) <= 40) { if (!heardAt || ord(here) > ord(heardAt)) insisted++; goOn = insisted >= INSIST; }
+        heardAt = here;
+        if (!goOn) stillWrong();
+      }
+      if (!goOn) return;
+    }
     unhold(false); released = true;
     document.querySelectorAll("#toast .t.act").forEach((t) => t.remove()); // the stop's message has had its answer
   } else if (lastPos && run >= (examPart ? 2 : SETTLED) && e.state === "locked" && !(repeatPage && Date.now() < S.quietUntil)) {
@@ -844,12 +884,15 @@ export function onPosition(e: PositionEvent) {
     }
   }
   basmalaAt = 0;
-  mushaf.markSaid(fill);
+  const waits = !examPart && !plainTake && settings.showMistakes && !follow && !released && !caughtUp && !arrived && !!lastPos && run >= SETTLED
+    && (!!pend || ord(cur) - ord(lastPos) >= 2 || suspectedNear(cur));
+  if (waits) { (pend ??= []).push(...fill); if (!pendT) pendT = setTimeout(pendTick, 600); }
+  else { flushPend(); mushaf.markSaid(fill); }
   if (unsure) unsure.push(...fill);
   // words of a skipped stretch that are read after all (the reciter went back for them) are no longer skipped
   for (const ks of skipSpans.values()) for (const k of fill) if (k !== ks[0] && mushaf.marks.get(k) === "skipped_passage" && ks.includes(k)) mushaf.setMark(k, null);
   blindDirty();
-  mushaf.setCurrent(wkey(w.surah, w.ayah, w.word));
+  if (!waits) mushaf.setCurrent(wkey(w.surah, w.ayah, w.word));
   if (!lastPos || lastPos.id !== cur.id || lastPos.w !== cur.w) lastMoveAt = Date.now();
   // words read in a row from where the reciter started; a wrong first lock is not the place to hold them to
   run = lastPos && (caughtUp || released || nearAnchor(lastPos, cur)) ? run + Math.max(0, ord(cur) - ord(lastPos)) : 0;

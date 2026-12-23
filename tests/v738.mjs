@@ -461,39 +461,66 @@ if (on(23)) {
 // ---------- 24–26 (7.39): a word left out stops the follow; «أكمل من حيث توقفت» in الأوراد ----------
 const chk = (h, id, state, cls, k) => h.ev({ type: "checker", v: 1, id, timeMs: 9e4, state, errorClass: cls, location: W(k), expected: "x", confidence: 0.9, occurrence: 1 });
 const heldNow = (h) => h.p.evaluate(() => ({ held: document.getElementById("live-chip").classList.contains("held"), txt: document.getElementById("live-txt").textContent, cur: document.querySelector("#pager .w.cur")?.dataset.k ?? "" }));
+const shownK = (h, ks) => h.p.evaluate((ks) => ks.filter((k) => document.querySelector(`#pager .w.said[data-k="${k}"]`)), ks);
+// (as the engine does: its suspicion comes with the first word heard after the gap)
+const leaveOut = async (h, k, id) => { await h.read(k.slice(0, 11)); await h.read(k.slice(12, 13), 60); await chk(h, id, "suspected", "omitted_word", k[11]); await h.p.waitForTimeout(250); };
 if (on(24)) {
   const h = await open(); await h.p.click("#mic"); await h.live(); await h.p.waitForTimeout(300);
   const k = await h.p.evaluate(() => window.pageKeys(3));
-  await h.read(k.slice(0, 11)); await h.read(k.slice(12, 14)); // (the twelfth word left out, two read after it)
-  const a = await heldNow(h);
-  await chk(h, "o#1", "suspected", "omitted_word", k[11]); await h.p.waitForTimeout(300);
-  const z = await heldNow(h);
-  ok(!a.held && z.held && /خطأ · أكمل من/.test(z.txt) && z.cur === k[10], "a word the engine suspects was left out, two words read after it: the follow stops before it: " + JSON.stringify(z));
-  await h.read(k.slice(14, 17), 350, 30, k[12]); ok((await heldNow(h)).held, "reading on: still stopped");
+  await leaveOut(h, k, "o#1");
+  const a = await heldNow(h), s1 = await shownK(h, k.slice(11, 14));
+  ok(!a.held && !s1.length, "a word left out, one word read after it: that word is not shown yet: " + JSON.stringify(s1));
+  await h.read(k.slice(13, 14), 350, 30, k[12]);
+  const z = await heldNow(h), s2 = await shownK(h, k.slice(11, 16));
+  ok(z.held && /خطأ · أكمل من/.test(z.txt) && z.cur === k[10], "a second word after it: the follow stops before the word left out: " + JSON.stringify(z));
+  ok(!s2.length, "…and nothing after it was shown (the owner: «ما يطلع حتى الآيات اللي بعدين»): " + JSON.stringify(s2));
+  await h.read(k.slice(14, 17), 350, 30, k[12]); ok((await heldNow(h)).held && !(await shownK(h, k.slice(11, 17))).length, "reading on three words: still stopped, still nothing shown");
   await h.read(k.slice(11, 16), 400);
   const r = await heldNow(h); ok(!r.held && r.cur === k[15], "the word read: it goes on: " + JSON.stringify(r));
   await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
   const m = (await h.js("tasmee.sessions"))[0].mistakes;
-  ok(m.length === 1 && `${m[0].s}:${m[0].a}:${m[0].w}` === k[11], "one mistake, of that word: " + JSON.stringify(m.map((x) => `${x.cls}@${x.s}:${x.a}:${x.w}`)));
+  ok(m.length === 1 && `${m[0].s}:${m[0].a}:${m[0].w}` === k[11] && m[0].cls === "omitted_word", "one mistake, of that word, «كلمة ناقصة»: " + JSON.stringify(m.map((x) => `${x.cls}@${x.s}:${x.a}:${x.w}`)));
   await h.close();
 }
 if (on(25)) {
   const h = await open(); await h.p.click("#mic"); await h.live(); await h.p.waitForTimeout(300);
   const k = await h.p.evaluate(() => window.pageKeys(3));
-  await h.read(k.slice(0, 11)); await chk(h, "o#2", "suspected", "omitted_word", k[11]); await h.read(k.slice(12, 13));
-  ok(!(await heldNow(h)).held, "one word after it: not yet");
-  await h.read(k.slice(13, 14), 350, 30, k[12]); ok((await heldNow(h)).held, "two: stopped");
-  await h.read(k.slice(14, 18), 350, 30, k[12]);
+  await leaveOut(h, k, "o#2");
   await chk(h, "o#2", "resolved", "omitted_word", k[11]); await h.p.waitForTimeout(300);
-  const r = await heldNow(h); ok(!r.held && r.cur === k[17], "the engine takes it back while the reading is further on: the stop ends, at where the reading is: " + JSON.stringify(r));
-  await h.read(k.slice(18, 22)); ok((await heldNow(h)).cur === k[21], "and it follows on");
+  const s0 = await shownK(h, k.slice(11, 13));
+  ok(!(await heldNow(h)).held && s0.includes(k[12]), "the engine takes its suspicion back before any stop: the word that waited is shown: " + JSON.stringify(s0));
+  await h.read(k.slice(13, 16), 350, 30, k[12]);
+  // a word the engine did not report, and no suspicion: shown a moment later, no stop
+  await h.read(k.slice(17, 18), 60, 30, k[12]);
+  const w0 = await shownK(h, k.slice(16, 18)); await h.p.waitForTimeout(900); const w1 = await shownK(h, k.slice(16, 18));
+  ok(!w0.length && w1.length === 2 && !(await heldNow(h)).held, "a word the engine passed over with no suspicion: shown within a second, and no stop: " + JSON.stringify([w0, w1]));
+  // stopped, then taken back while the reading is further on
+  await h.read(k.slice(19, 20), 60, 30, k[12]); await chk(h, "o#4", "suspected", "omitted_word", k[18]); await h.p.waitForTimeout(200); await h.read(k.slice(20, 21), 300, 30, k[12]);
+  ok((await heldNow(h)).held, "another one: stopped");
+  await h.read(k.slice(21, 23), 300, 30, k[12]);
+  await chk(h, "o#4", "resolved", "omitted_word", k[18]); await h.p.waitForTimeout(300);
+  const r = await heldNow(h); ok(!r.held && r.cur === k[22], "the engine takes it back while the reading is further on: the stop ends, at where the reading is: " + JSON.stringify(r));
   await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
-  ok(!(await h.js("tasmee.sessions"))[0].mistakes.length, "nothing counted for it");
-  // (التنقّل on, or الأخطاء off: no stop)
+  ok(!(await h.js("tasmee.sessions"))[0].mistakes.length, "nothing counted for either");
   const g = await open({}, { showMistakes: false }); await g.p.click("#mic"); await g.live(); await g.p.waitForTimeout(300);
-  await g.read(k.slice(0, 11)); await chk(g, "o#3", "suspected", "omitted_word", k[11]); await g.read(k.slice(12, 16));
-  ok(!(await heldNow(g)).held, "الأخطاء off: no stop");
+  await leaveOut(g, k, "o#3"); await g.read(k.slice(13, 16), 350, 30, k[12]);
+  ok(!(await heldNow(g)).held && (await shownK(g, k.slice(12, 16))).length === 4, "الأخطاء off: no stop, and the words show at once");
   await g.p.click("#mic"); await g.idle(); await g.close(); await h.close();
+}
+// ---------- 27 (7.40): stopped for a word left out, and the reading goes on all the same ----------
+if (on(27)) {
+  const h = await open({}, { veil: true }); await h.p.click("#mic"); await h.live(); await h.p.waitForTimeout(300);
+  const k = await h.p.evaluate(() => window.pageKeys(3));
+  await leaveOut(h, k, "o#5"); await h.read(k.slice(13, 14), 300, 30, k[12]);
+  ok((await heldNow(h)).held, "(الآيات مخفية) stopped at the word left out");
+  await h.read(k.slice(14, 17), 300, 30, k[12]); ok((await heldNow(h)).held, "three more words: still stopped");
+  await h.read(k.slice(17, 19), 400, 30, k[12]);
+  const r = await heldNow(h), sh = await shownK(h, k.slice(12, 19));
+  ok(!r.held && r.cur === k[18] && sh.length === 7, "the reading goes on regardless: after four more words the follow goes along, and what was read shows: " + JSON.stringify(r));
+  await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
+  const m = (await h.js("tasmee.sessions"))[0].mistakes;
+  ok(m.length === 1 && `${m[0].s}:${m[0].a}:${m[0].w}` === k[11] && m[0].cls === "omitted_word", "…with the word counted as left out: " + JSON.stringify(m.map((x) => `${x.cls}@${x.s}:${x.a}:${x.w}`)));
+  await h.close();
 }
 if (on(26)) {
   const T = Date.now() - 3600000;

@@ -130,7 +130,7 @@ function compareHtml(ids: number[]): string {
 function wireCompare(el: HTMLElement, url: string, times: RecTimes, ids: number[]) {
   // (the engine tells of a word a moment after it is said: a little before the ayah's first word and after its last)
   const mine = (id: number, run: number) => { const t = times[id]!; return clip(url, run, Math.max(0, t[0] - 1500), t[1] + 1000); };
-  const theirs = async (id: number, run: number) => { const s = await srcFor(id); if (run !== cmpRun) return false; const ok = await clip(s.src, run); if (s.local) URL.revokeObjectURL(s.src); return ok; };
+  const theirs = async (id: number, run: number) => { const s = await srcFor(id); if (run !== cmpRun) return false; const ok = await clip(s.src, run); if (s.src.startsWith("blob:")) URL.revokeObjectURL(s.src); return ok; };
   const stopB = el.querySelector<HTMLElement>('[data-cmp="stop"]')!;
   const busy = (on: boolean) => { stopB.hidden = !on; };
   const playing = (id: number | 0, who = "") => el.querySelectorAll<HTMLElement>(".cmp-list .row").forEach((r, i) => { r.classList.toggle("on", ids[i] === id); const b = r.querySelector("b"); if (b) b.dataset.who = ids[i] === id ? who : ""; });

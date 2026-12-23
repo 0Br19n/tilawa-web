@@ -141,16 +141,64 @@ export async function warm(ids: number[]) {
   };
   await Promise.all([one(), one(), one()]);
 }
-export async function srcFor(id: number) {
-  const a = ayahAt(id);
+/**
+ * (7.40, the owner: «في الآيات القصيرة يبين مثل تقطيع») Each ayah's file has silence at its two ends, cut where the
+ * reciter breathed: with مشاري العفاسي a quarter of a second to a whole second after the ayah, with الحصري near two
+ * seconds between two ayahs. Heard one after the other, that is a break at every ayah. The silence is measured once
+ * for each ayah, and the playing leaves the ayah a short breath after its last sound and enters the next just before
+ * its first.
+ */
+const trims = new Map<string, { lead: number; trail: number }>();
+const LEAD_KEEP = 0.08, TAIL_KEEP = 0.32;
+const tkey = (id: number) => `${settings.reciter}:${id}`;
+/** seconds to leave out at the ayah's start, and at its end */
+export const cutOf = (id: number) => { const t = trims.get(tkey(id)); return t ? { lead: Math.max(0, t.lead - LEAD_KEEP), tail: Math.max(0, t.trail - TAIL_KEEP) } : { lead: 0, tail: 0 }; };
+function edges(x: Float32Array, sr: number) {
+  const W = Math.max(1, Math.round(sr / 100)), r: number[] = [];
+  let pk = 0;
+  for (let i = 0; i + W <= x.length; i += W) { let s = 0; for (let j = i; j < i + W; j++) s += (x[j] ?? 0) ** 2; const v = Math.sqrt(s / W); r.push(v); if (v > pk) pk = v; }
+  const thr = Math.max(0.004, pk * 0.03);
+  let a = 0, b = r.length - 1;
+  while (a < r.length && (r[a] ?? 0) <= thr) a++;
+  while (b > a && (r[b] ?? 0) <= thr) b--;
+  return a >= r.length ? { lead: 0, trail: 0 } : { lead: a / 100, trail: (r.length - 1 - b) / 100 };
+}
+type Dec = { decodeAudioData(b: ArrayBuffer): Promise<AudioBuffer> };
+let dec: Dec | null | undefined;
+async function measure(key: string, blob: Blob) {
+  if (trims.has(key)) return;
+  try {
+    if (dec === undefined) { const C = (globalThis as unknown as { OfflineAudioContext?: new (c: number, n: number, r: number) => Dec }).OfflineAudioContext; dec = C ? new C(1, 1, 16000) : null; }
+    if (!dec) return;
+    const d = dec, ends = async (b: Blob) => { const a = await d.decodeAudioData(await b.arrayBuffer()); return edges(a.getChannelData(0), a.sampleRate); };
+    // (a long ayah: its two ends only; an mp3 can be read from its middle)
+    const PART = 160e3;
+    const t = blob.size <= 700e3 ? await ends(blob) : { lead: (await ends(blob.slice(0, PART))).lead, trail: (await ends(blob.slice(blob.size - PART))).trail };
+    if (trims.size > 600) trims.delete(trims.keys().next().value as string);
+    trims.set(key, t);
+  } catch { /* played as it is */ }
+}
+/** `whole`: fetched whole before it plays (the ayah made ready ahead), so that its silence is known and it starts at once */
+export async function srcFor(id: number, whole = false) {
+  const a = ayahAt(id), key = tkey(id);
   const url = urlFor(settings.reciter, a.s, a.a);
   const m = mem.get(url);
-  if (m) return { src: URL.createObjectURL(m), local: true };
+  if (m) { await measure(key, m); return { src: URL.createObjectURL(m), local: true }; }
   try {
     const c = await caches.open(cacheName(settings.reciter));
     const r = await c.match(url);
-    if (r) return { src: URL.createObjectURL(await r.blob()), local: true };
+    if (r) { const b = await r.blob(); await measure(key, b); return { src: URL.createObjectURL(b), local: true }; }
   } catch {}
+  if (whole) {
+    try { const r = await fetch(url); if (r.ok) { const b = await r.blob(); await measure(key, b); return { src: URL.createObjectURL(b), local: false }; } } catch { /* as before: the address itself */ }
+  } else {
+    // (the one to play now: whole too when it comes within a moment, as a short ayah does; a long one on a slow line
+    // plays from the line as it comes, and is measured when it has all come)
+    const f = fetch(url).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    const b = await Promise.race([f, new Promise<null>((res) => setTimeout(() => res(null), 800))]);
+    if (b) { await measure(key, b); return { src: URL.createObjectURL(b), local: false }; }
+    void f.then((x) => x && measure(key, x));
+  }
   return { src: url, local: false };
 }
 
@@ -158,8 +206,11 @@ export async function srcFor(id: number) {
  * Plays ayahs from a start id onward, repeating each `settings.repeat` times (or without end: `repInf`); a passage (to `stopAt`) is
  * played `rounds` times over (0: without end). Uses downloaded audio when present.
  */
-/** how long before an ayah's end the next one is begun (seconds) */
-const JOIN = 0.12;
+/** How long before an ayah's end the next one is begun (seconds): the time this phone takes from «play» to the sound.
+ *  (7.40) Measured at every join, since it differs from phone to phone: a fixed 0.12 s left a break on a slow one, and
+ *  on a quick one put the next ayah's first sound over the last of the one before, where the reciter joins two ayahs
+ *  in one breath (as in الناس). */
+let JOIN = 0.12;
 export class Player {
   private audio = new Audio();
   id = 0;
@@ -221,10 +272,18 @@ export class Player {
     // a sound begun at the end of another starts late on a phone, and the wait was heard as a break between the ayahs.
     // This one plays on to its own end under the next one's first moment.
     el.addEventListener("timeupdate", () => {
-      if (el !== this.audio || !this.playing || this.joinT || this.left > 1) return;
-      const p = this.pre, d = el.duration, left = d - el.currentTime;
-      if (!p || p.id !== this.nextId() || p.el.readyState < 3 || !Number.isFinite(d) || left > 0.6 || left <= 0) return;
-      this.joinT = setTimeout(() => { this.joinT = 0; if (el === this.audio && this.playing && !el.paused && this.pre === p) this.advance(true); }, Math.max(0, (left - JOIN) * 1000));
+      if (el !== this.audio || !this.playing || this.joinT) return;
+      const d = el.duration, cut = cutOf(this.id);
+      if (!Number.isFinite(d)) return;
+      // (7.40: the ayah ends a breath after its last sound, not at the end of its file's silence)
+      const left = d - cut.tail - el.currentTime;
+      if (left > 0.6) return;
+      const again = this.left > 1 || (this.stopAt === this.from && this.stopAt > 0 && (this.rounds === 0 || this.round < this.rounds));
+      const p = this.pre, ready = !again && !!p && p.id === this.nextId() && p.el.readyState >= 3;
+      // (nothing to gain by going on before its own end: no silence to leave out, and no other sound waiting)
+      if (again ? !(cut.tail || cut.lead) : !ready && !cut.tail) return;
+      if (left <= 0 && !cut.tail) return;
+      this.joinT = setTimeout(() => { this.joinT = 0; if (el === this.audio && this.playing && !el.paused) this.advance(true); }, Math.max(0, (left - (ready ? JOIN : 0)) * 1000));
     });
     el.addEventListener("loadedmetadata", () => { if (el === this.audio) this.onTime(); });
     el.addEventListener("error", () => {
@@ -272,12 +331,15 @@ export class Player {
     if (this.pre?.id === next && this.pre.rec === rec) return;
     this.dropPre();
     const at = this.id;
-    const { src, local } = await srcFor(next);
-    if (this.id !== at || !this.playing || this.pre || settings.reciter !== rec) { if (local) URL.revokeObjectURL(src); return; }
+    const { src, local } = await srcFor(next, true);
+    const own = src.startsWith("blob:");
+    if (this.id !== at || !this.playing || this.pre || settings.reciter !== rec) { if (own) URL.revokeObjectURL(src); return; }
     const el = this.make();
     this.wire(el);
     el.src = src; el.load();
-    this.pre = { id: next, rec, el, blob: local ? src : "", local };
+    const lead = cutOf(next).lead;
+    if (lead) try { el.currentTime = lead; } catch { /* from its start */ }
+    this.pre = { id: next, rec, el, blob: own ? src : "", local };
   }
   private joinT: ReturnType<typeof setTimeout> | 0 = 0;
   private async load(id: number, early = false) {
@@ -288,15 +350,18 @@ export class Player {
       this.pre = null;
       const old = this.audio, oldBlob = this.blobUrl, done = () => { old.pause(); old.removeAttribute("src"); if (oldBlob) URL.revokeObjectURL(oldBlob); };
       // (begun before the other's end: that one is left to finish, and is let go a moment after)
-      if (early) setTimeout(done, 1500); else done();
+      if (early) setTimeout(done, 600); else done();
       this.tail = early ? old : null;
-      this.audio = p.el; this.blobUrl = p.blob; this.local = p.local;
+      this.audio = p.el;
+      const t0 = performance.now(), el = p.el;
+      el.addEventListener("playing", () => { const s = (performance.now() - t0) / 1000; if (s >= 0 && s < 1.5) JOIN = Math.min(0.5, Math.max(0.01, JOIN * 0.5 + s * 0.5)); }, { once: true }); this.blobUrl = p.blob; this.local = p.local;
     } else {
       this.dropPre();
       const { src, local } = await srcFor(id);
-      if (this.id !== id) { if (local) URL.revokeObjectURL(src); return; }
+      const own = src.startsWith("blob:");
+      if (this.id !== id) { if (own) URL.revokeObjectURL(src); return; }
       if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
-      this.blobUrl = local ? src : "";
+      this.blobUrl = own ? src : "";
       this.local = local;
       this.audio.src = src;
       if (!this.playing) { this.onAyah(id); return; } // (paused meanwhile: this ayah is there to go on with. It was passed over)
@@ -314,13 +379,13 @@ export class Player {
     if (!this.playing) return;
     this.errN = 0;
     this.left--;
-    if (this.left > 0) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onTime(); return; }
+    if (this.left > 0) { this.audio.currentTime = cutOf(this.id).lead; this.audio.play().catch(() => {}); this.onTime(); return; }
     if (this.stopAt && this.id >= this.stopAt) {
       // the passage once more (its own count, or without end), from its first ayah
       if (this.rounds === 0 || this.round < this.rounds) {
         this.round++; this.id = this.from; this.left = this.each();
         // (a passage of one ayah: the same sound from its start, with nothing to load)
-        if (this.stopAt === this.from) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onAyah(this.id); return; }
+        if (this.stopAt === this.from) { this.audio.currentTime = cutOf(this.id).lead; this.audio.play().catch(() => {}); this.onAyah(this.id); return; }
         return void this.load(this.id, early);
       }
       return this.stop();
