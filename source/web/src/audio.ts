@@ -211,7 +211,7 @@ export async function srcFor(id: number, whole = false) {
  *  on a quick one put the next ayah's first sound over the last of the one before, where the reciter joins two ayahs
  *  in one breath (as in الناس). */
 let JOIN = 0.12;
-export class Player {
+class ElPlayer {
   private audio = new Audio();
   id = 0;
   private left = 0;
@@ -396,6 +396,8 @@ export class Player {
     this.load(this.id, early);
   }
 
+  /** (the new player's, for a call on the phone; here the phone pauses the sound itself) */
+  phone(_pause: boolean) {}
   toggle() {
     if (!this.id) return;
     if (this.playing) { this.audio.pause(); this.tail?.pause(); this.playing = false; this.unwatch(); this.onState(false); }
@@ -422,3 +424,245 @@ export class Player {
     this.onState(false);
   }
 }
+
+
+// ---------- (7.41) the player written again ----------
+/**
+ * (7.41, the owner: «في الآيات القصيرة يبين مثل تقطيع», then «جرب عيد كتابة المشغل») Each ayah is a file of its own,
+ * and the player above gave each to a sound element of its own: the next one begun by a timer near the other's end,
+ * which a phone keeps to within a tenth of a second at best. Here the ayahs are decoded and laid one after the other
+ * on the phone's own sound clock (Web Audio), to the sample: the ayah after this one is on the clock before this one
+ * ends, and nothing is begun by a timer. The player above stays for a phone without Web Audio, and can be gone back
+ * to (`localStorage["tasmee.oldplayer"] = "1"`).
+ */
+type Clip = { buf: AudioBuffer; lead: number; tail: number; local: boolean };
+type St = { id: number; left: number; round: number };
+type Seg = St & { node: AudioBufferSourceNode; at: number; end: number; lead: number; dur: number };
+type OffCtx = new (c: number, n: number, r: number) => Dec;
+const Off = (): OffCtx | undefined => (globalThis as unknown as { OfflineAudioContext?: OffCtx; webkitOfflineAudioContext?: OffCtx }).OfflineAudioContext;
+const Ctx = (): typeof AudioContext | undefined => (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+const decs = new Map<number, Dec>();
+/** the ayah's sound, whole: from what was fetched ahead, from the downloads, or from the line (tried three times) */
+async function blobFor(id: number): Promise<{ blob: Blob; local: boolean }> {
+  const a = ayahAt(id), url = urlFor(settings.reciter, a.s, a.a);
+  const m = mem.get(url);
+  if (m) return { blob: m, local: true };
+  try { const r = await (await caches.open(cacheName(settings.reciter))).match(url); if (r) return { blob: await r.blob(), local: true }; } catch {}
+  for (let n = 0; ; n++) {
+    try { const r = await fetch(url); if (r.ok) return { blob: await r.blob(), local: false }; if (r.status === 404) throw new Error("404"); } catch (e) { if (n >= 2 || (e as Error).message === "404") throw e; }
+    if (n >= 2) throw new Error("fetch");
+    await new Promise((z) => setTimeout(z, 1500 * (n + 1)));
+  }
+}
+async function clipFor(id: number): Promise<Clip> {
+  const { blob, local } = await blobFor(id);
+  // (one channel, and a rate enough for a voice: a long ayah decoded as the phone plays it would take tens of megabytes)
+  const rate = blob.size > 1.5e6 ? 22050 : 32000;
+  let d = decs.get(rate);
+  if (!d) { const C = Off(); if (!C) throw new Error("no decoder"); d = new C(1, 1, rate); decs.set(rate, d); }
+  const a = await d.decodeAudioData(await blob.arrayBuffer());
+  const n = a.length, x = new Float32Array(n), ch = a.numberOfChannels;
+  for (let c = 0; c < ch; c++) { const y = a.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (x[i] ?? 0) + (y[i] ?? 0) / ch; }
+  const e = edges(x, a.sampleRate);
+  return { buf: mono(x, a.sampleRate), lead: Math.max(0, e.lead - LEAD_KEEP), tail: Math.max(0, e.trail - TAIL_KEEP), local };
+}
+function mono(x: Float32Array, rate: number) { const b = new AudioBuffer({ length: Math.max(1, x.length), numberOfChannels: 1, sampleRate: rate }); b.getChannelData(0).set(x); return b; }
+const shellFocus = (on: boolean) => { try { (window as unknown as { Shell?: { audioFocus?(on: boolean): void } }).Shell?.audioFocus?.(on); } catch {} };
+
+class WaPlayer {
+  private ctx: AudioContext | null = null;
+  private cur: Seg | null = null;
+  private nxt: Seg | null = null;
+  private gen = 0;
+  private clips = new Map<string, Promise<Clip>>();
+  id = 0;
+  private left = 0;
+  private stopAt = 0;
+  private times = 0;
+  private from = 0;
+  rounds = 1;
+  round = 1;
+  playing = false;
+  local = false;
+  onAyah: (id: number | null) => void = () => {};
+  onState: (playing: boolean, err?: string) => void = () => {};
+  onTime: () => void = () => {};
+
+  private each() { return this.times || (settings.repInf ? Infinity : settings.repeat); }
+  private get(id: number) {
+    const k = tkey(id);
+    let p = this.clips.get(k);
+    if (!p) { p = clipFor(id); this.clips.set(k, p); p.catch(() => { if (this.clips.get(k) === p) this.clips.delete(k); }); }
+    return p;
+  }
+  /** what comes after this (the ayah again, the next one, the passage from its start), or nothing */
+  private step(c: St): St | null {
+    if (c.left > 1) return { id: c.id, left: c.left - 1, round: c.round };
+    if (this.stopAt && c.id >= this.stopAt) return this.rounds === 0 || c.round < this.rounds ? { id: this.from, left: this.each(), round: c.round + 1 } : null;
+    return c.id >= 6236 ? null : { id: c.id + 1, left: this.each(), round: c.round };
+  }
+  private open() {
+    if (!this.ctx) { const C = Ctx() as typeof AudioContext; this.ctx = new C({ latencyHint: "playback" }); }
+    if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
+    return this.ctx;
+  }
+  private kill() {
+    for (const s of [this.cur, this.nxt]) if (s) { s.node.onended = null; try { s.node.stop(); } catch {} try { s.node.disconnect(); } catch {} }
+    this.cur = this.nxt = null;
+  }
+  private sched(st: St, c: Clip, when: number): Seg {
+    const ctx = this.ctx as AudioContext, node = ctx.createBufferSource();
+    node.buffer = c.buf; node.connect(ctx.destination);
+    const len = Math.max(0.05, c.buf.duration - c.lead - c.tail);
+    node.start(when, c.lead, len);
+    const seg: Seg = { ...st, node, at: when, end: when + len, lead: c.lead, dur: c.buf.duration };
+    node.onended = () => this.passed(seg);
+    return seg;
+  }
+  /** the listening is put at this ayah, with nothing on the clock before it */
+  private async begin(st: St) {
+    const g = ++this.gen;
+    this.kill();
+    this.id = st.id; this.left = st.left; this.round = st.round;
+    this.wait = 0;
+    // (shown at once, as the ayah it is going to: on a slow line its sound comes a moment later)
+    this.onAyah(st.id);
+    if (this.playing) this.onState(true);
+    let c: Clip;
+    try { c = await this.get(st.id); } catch {
+      if (g === this.gen) this.giveUp("تعذّر تشغيل التلاوة. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
+      return;
+    }
+    if (g !== this.gen || !this.ctx) return;
+    this.local = c.local;
+    this.cur = this.sched(st, c, this.ctx.currentTime + 0.05);
+    this.onTime();
+    void this.ahead();
+  }
+  /** what comes after the one sounding is put on the clock at its end, while it sounds */
+  private async ahead() {
+    const c = this.cur, g = this.gen;
+    if (!c) return;
+    const st = this.step(c);
+    this.prune(c, st);
+    if (!st) return;
+    let clip: Clip;
+    try { clip = await this.get(st.id); } catch { return; } // (said when the one sounding ends)
+    if (g !== this.gen || this.cur !== c || this.nxt || !this.ctx) return;
+    this.nxt = this.sched(st, clip, Math.max(c.end, this.ctx.currentTime + 0.03));
+    const after = this.step(st);
+    if (after && after.id !== st.id) this.get(after.id).catch(() => {});
+  }
+  private prune(c: St, n: St | null) {
+    const keep = new Set([tkey(c.id)]);
+    if (n) { keep.add(tkey(n.id)); const m = this.step(n); if (m) keep.add(tkey(m.id)); }
+    for (const k of [...this.clips.keys()]) if (!keep.has(k)) this.clips.delete(k);
+  }
+  /** an ayah's sound reached its end */
+  private passed(seg: Seg) {
+    if (seg !== this.cur) return;
+    try { seg.node.disconnect(); } catch {}
+    const n = this.nxt;
+    if (n) {
+      const moved = n.id !== seg.id || n.round !== seg.round;
+      this.cur = n; this.nxt = null;
+      this.id = n.id; this.left = n.left; this.round = n.round;
+      if (moved) this.onAyah(n.id); else this.onTime();
+      void this.ahead();
+      return;
+    }
+    const st = this.step(seg);
+    if (!st) return this.stop();
+    // (the next one had not come in time: begun as soon as it comes)
+    void this.begin(st);
+  }
+
+  // (the sound that stands still while it should be playing)
+  private stillT = 0; private wait = 0; private held = 0;
+  private watch() {
+    if (this.stillT) return;
+    this.wait = this.held = 0;
+    this.stillT = window.setInterval(() => {
+      if (!this.playing) return this.unwatch();
+      const ctx = this.ctx;
+      if (!ctx) return;
+      // (the phone took the sound: asked for again every other second for half a minute, then shown as paused)
+      if (ctx.state !== "running") {
+        this.held++;
+        if (this.held >= 30) { this.playing = false; this.unwatch(); this.onState(false); }
+        else if (this.held % 2 === 0) ctx.resume().catch(() => {});
+        return;
+      }
+      this.held = 0;
+      if (this.cur) { this.wait = 0; return; }
+      if (++this.wait >= 40) this.giveUp("توقف صوت القارئ: الاتصال ضعيف أو منقطع. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
+    }, 1000);
+  }
+  private unwatch() { clearInterval(this.stillT); this.stillT = 0; }
+  private giveUp(msg: string) {
+    this.gen++; this.kill();
+    this.ctx?.suspend().catch(() => {});
+    this.playing = false; this.unwatch();
+    this.onState(false, msg);
+  }
+
+  get pos() { const c = this.cur, t = this.ctx?.currentTime ?? 0; return c ? Math.min(c.dur, Math.max(0, c.lead + Math.max(0, t - c.at))) : 0; }
+  get dur() { return this.cur?.dur ?? 0; }
+  get span(): [number, number] { return this.stopAt ? [this.id - this.from, this.stopAt - this.from + 1] : [0, 1]; }
+
+  play(id: number, stopAt = 0, times = 0, rounds = 1) {
+    this.from = id; this.stopAt = stopAt; this.times = times;
+    this.rounds = stopAt ? rounds : 1;
+    this.playing = true; this.byPhone = false;
+    this.open(); shellFocus(true);
+    this.watch();
+    void this.begin({ id, left: this.each(), round: 1 });
+  }
+  private byPhone = false;
+  /** a call, or another app's sound for good: paused by the phone, and played on when the phone gives the sound back */
+  phone(pause: boolean) {
+    if (!this.id) return;
+    if (pause) { if (this.playing) { this.toggle(true); this.byPhone = true; } }
+    else if (this.byPhone && !this.playing) this.toggle(true);
+  }
+  toggle(phone = false) {
+    if (!this.id) return;
+    this.byPhone = false;
+    if (this.playing) {
+      this.ctx?.suspend().catch(() => {});
+      this.playing = false; this.unwatch();
+      if (!phone) shellFocus(false);
+      this.onState(false);
+      return;
+    }
+    this.playing = true;
+    this.open(); if (!phone) shellFocus(true);
+    this.watch();
+    if (this.cur) this.onState(true);
+    else void this.begin({ id: this.id, left: this.left || this.each(), round: this.round }); // (it had not come: asked for again)
+  }
+  skip(d: number) {
+    const lo = this.stopAt ? this.from : 1, hi = this.stopAt || 6236;
+    const id = Math.min(hi, Math.max(lo, this.id + d));
+    if (!this.id || id === this.id) return;
+    this.playing = true; this.byPhone = false;
+    this.open(); shellFocus(true);
+    this.watch();
+    void this.begin({ id, left: this.each(), round: this.round });
+  }
+  stop() {
+    this.gen++; this.kill();
+    this.playing = false; this.byPhone = false;
+    this.unwatch();
+    this.clips.clear();
+    this.ctx?.suspend().catch(() => {});
+    shellFocus(false);
+    this.id = 0;
+    this.onAyah(null);
+    this.onState(false);
+  }
+}
+const old = () => { try { return localStorage.getItem("tasmee.oldplayer") === "1"; } catch { return false; } };
+/** the new player where the phone has Web Audio, the one before it otherwise */
+export const Player = (Ctx() && Off() && typeof AudioBuffer === "function" && !old() ? WaPlayer : ElPlayer) as unknown as typeof ElPlayer;
+export type Player = ElPlayer;

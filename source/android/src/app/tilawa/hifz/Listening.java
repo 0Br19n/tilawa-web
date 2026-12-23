@@ -75,7 +75,28 @@ public class Listening extends BroadcastReceiver {
         if (playing) { if (!ListenService.play(c, n)) nm.notify(ID, n); }
         else { ListenService.note = n; ListenService.end(true); nm.notify(ID, n); }
     }
+    static android.media.AudioFocusRequest focusReq;
+    static boolean lostForNow;
+    /** A call or another app's sound: the page pauses («pause») and plays on when it ends («resume»). A message's tone
+     *  (a short loss that may be played under) pauses nothing. */
+    static void focus(Context c, boolean on) {
+        android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        if (!on) { if (focusReq != null) { am.abandonAudioFocusRequest(focusReq); focusReq = null; } lostForNow = false; return; }
+        if (focusReq != null) return;
+        focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener(new android.media.AudioManager.OnAudioFocusChangeListener() {
+                @Override public void onAudioFocusChange(int f) {
+                    if (f == android.media.AudioManager.AUDIOFOCUS_LOSS) { focusReq = null; lostForNow = false; hand("pause"); }
+                    else if (f == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { lostForNow = true; hand("pause"); }
+                    else if (f == android.media.AudioManager.AUDIOFOCUS_GAIN && lostForNow) { lostForNow = false; hand("resume"); }
+                }
+            }).build();
+        if (am.requestAudioFocus(focusReq) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusReq = null;
+    }
     static void hide(Context c) {
+        focus(c, false);
         ListenService.end(false);
         ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);
         if (session != null) { session.setActive(false); session.release(); session = null; }

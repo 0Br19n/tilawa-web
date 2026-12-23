@@ -34,7 +34,7 @@ async function open(page, extra = {}, plan = null) {
   await p.pos(40, 57, 11); await p.pos(40, 57, 12);
   ok((await p.cur()) === "40:59:10", "two words heard in ayah 57: the place stays at 40:59:10 (" + (await p.cur()) + ")");
   for (let w = 1; w <= 4; w++) await p.pos(40, 60, w);
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(1100); // (7.40: words heard after one passed over wait a moment before they show)
   ok(/40:59:11=wrong_word/.test(await p.marks()), "«يؤمنون» is marked wrong [" + (await p.marks()) + "]");
   ok((await p.cur()) === "40:60:4" && !(await p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), "and the reading goes on in ayah 60, not stopped");
   // going back for real: three words in a row are followed

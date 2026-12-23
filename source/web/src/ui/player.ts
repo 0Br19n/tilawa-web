@@ -163,7 +163,7 @@ export function init() {
   $("pl-min").onclick = () => playerMini(true);
   // the notification's buttons (Android)
   (window as unknown as { onPlayerAction: (a: string) => void }).onPlayerAction = (a) => {
-    if (a === "toggle") player.toggle(); else if (a === "next") player.skip(1); else if (a === "prev") player.skip(-1); else if (a === "stop") player.stop();
+    if (a === "toggle") player.toggle(); else if (a === "next") player.skip(1); else if (a === "prev") player.skip(-1); else if (a === "stop") player.stop(); else if (a === "pause") player.phone(true); else if (a === "resume") player.phone(false);
   };
   $("pl-prev").onclick = () => player.skip(-1);
   $("pl-next").onclick = () => player.skip(1);

@@ -61,7 +61,8 @@ const open = async (set = {}, page = 3) => {
   await h.listen(2, 6, 2, 8);
   await h.p.waitForTimeout(1200);
   const first = h.asked.map((x) => x[1].slice(-10));
-  ok(first.includes("002006.mp3") && first.includes("002007.mp3") && !first.includes("002008.mp3"), "a second into the first ayah, the next one is already asked for (and not the one after it): " + first.join(" "));
+  // (7.41: the one after the next too, so that a short ayah never ends before the one after it has come)
+  ok(first.includes("002006.mp3") && first.includes("002007.mp3") && !first.includes("002009.mp3"), "a second into the first ayah, the next one is already asked for (and the one after it, no more): " + first.join(" "));
   await h.p.waitForTimeout(SECS * 1000);
   const t7 = h.asked.filter((x) => x[1].endsWith("002007.mp3")).length, second = h.asked.map((x) => x[1].slice(-10));
   ok((await h.playing()) === "2:7" && t7 === 1 && second.includes("002008.mp3"), "the second ayah plays from what was made ready (asked for once), and the third is being made ready: " + second.join(" "));
@@ -96,18 +97,18 @@ for (const [mode, name] of [["wait", "after five seconds (as the app starts)"], 
   await h.listen(2, 6, 2, 16);
   await h.p.waitForTimeout(900); // (the options' sheet has gone down)
   ok((await h.page()) === 3 && (await h.playing()) === "2:6", `[${name}] listening on page 3`);
-  await h.turn(1); // (one page on: the pager snaps a page at a time)
+  const tt0 = Date.now(); await h.turn(1); // (one page on: the pager snaps a page at a time) const tt1 = Date.now();
   const away = await h.page();
   await h.p.waitForTimeout(SECS * 1000); // (the next ayah has begun)
-  const after1 = await h.page(), ay = await h.playing();
+  const after1 = await h.page(), ay = await h.playing(); const tt2 = Date.now();
   if (mode === "now") ok(away === 4 && after1 === 3, `[${name}] turned to page 4: back on the page being read when the next ayah begins`);
-  else ok(away === 4 && after1 === 4 && ay !== "2:6", `[${name}] turned to page 4: left there though the next ayah has begun (${ay})`);
+  else ok(away === 4 && after1 === 4 && ay !== "2:6", `[${name}] turned to page 4: left there though the next ayah has begun (${ay}; pages ${away}, ${after1}; the turn took ${tt1 - tt0} ms, the wait ${tt2 - tt1})`);
   if (mode === "wait") {
     await h.p.waitForTimeout(2800);
     ok((await h.page()) === 3, `[${name}] five seconds after the last touch: back on the page being read, in the middle of an ayah`);
     // touching again puts it off
     await h.turn(1); await h.p.waitForTimeout(3000); await h.touch(); await h.p.waitForTimeout(3000);
-    ok((await h.page()) === 4, `[${name}] a touch three seconds later puts the return off`);
+    { const pg = await h.page(); ok(pg === 4, `[${name}] a touch three seconds later puts the return off (page ${pg}, ${await h.playing()})`); }
     await h.p.waitForTimeout(2800);
     ok((await h.page()) === 3, `[${name}] and five seconds after that touch it comes back`);
   }

@@ -226,6 +226,12 @@ public class MainActivity extends Activity {
                     if (on) Listening.show(MainActivity.this, title, sub, playing); else Listening.hide(MainActivity.this);
                 }});
             }
+            /** (7.41) the new player's sound is not paused by the phone itself for a call: the phone's sound is asked for
+             *  here, and the page is told when a call (or another app's sound) takes it and when it comes back */
+            @android.webkit.JavascriptInterface
+            public void audioFocus(final boolean on) {
+                runOnUiThread(new Runnable() { public void run() { Listening.focus(MainActivity.this, on); } });
+            }
             /** (7.30) the same, with where the listening is in its passage and the bar's place and length in ms (-1: not known) */
             @android.webkit.JavascriptInterface
             public void listening2(final String title, final String sub, final String more, final boolean playing, final boolean on, final double pos, final double dur) {
