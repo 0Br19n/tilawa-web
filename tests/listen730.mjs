@@ -97,7 +97,7 @@ for (const [mode, name] of [["wait", "after five seconds (as the app starts)"], 
   await h.listen(2, 6, 2, 16);
   await h.p.waitForTimeout(900); // (the options' sheet has gone down)
   ok((await h.page()) === 3 && (await h.playing()) === "2:6", `[${name}] listening on page 3`);
-  const tt0 = Date.now(); await h.turn(1); // (one page on: the pager snaps a page at a time) const tt1 = Date.now();
+  const tt0 = Date.now(); await h.turn(1); const tt1 = Date.now(); // (one page on: the pager snaps a page at a time)
   const away = await h.page();
   await h.p.waitForTimeout(SECS * 1000); // (the next ayah has begun)
   const after1 = await h.page(), ay = await h.playing(); const tt2 = Date.now();

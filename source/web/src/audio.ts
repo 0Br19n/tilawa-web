@@ -435,9 +435,20 @@ class ElPlayer {
  * ends, and nothing is begun by a timer. The player above stays for a phone without Web Audio, and can be gone back
  * to (`localStorage["tasmee.oldplayer"] = "1"`).
  */
-type Clip = { buf: AudioBuffer; lead: number; tail: number; local: boolean };
+/** `lead`: seconds of silence before the voice; `trail`: after it (both as the file has them) */
+type Clip = { buf: AudioBuffer; lead: number; trail: number; local: boolean };
+/**
+ * (7.42, the owner on 7.41: «للحين احس بنفس القطعة») Measured on the reciter's files: each ayah's file fades to
+ * nothing after its last sound (his echo dying, half a second), and the next begins from nothing. Joined to the
+ * sample, that is still a hole of dead silence between two ayahs, which a recitation heard in one piece does not
+ * have. So an ayah is no longer cut at its end: it sounds to the end of its file, echo and all, and the next one
+ * begins UNDER that echo, a breath after the voice itself ended. The breath is two fifths of the silence the files
+ * have between the two voices, never under 0.12 s nor over 0.45 s (a reciter who waits long between two ayahs still
+ * waits longer than one who does not).
+ */
+const ONSET = 0.03, BREATH_MIN = 0.12, BREATH_MAX = 0.45, BREATH_PART = 0.4;
 type St = { id: number; left: number; round: number };
-type Seg = St & { node: AudioBufferSourceNode; at: number; end: number; lead: number; dur: number };
+type Seg = St & { node: AudioBufferSourceNode; mark: AudioBufferSourceNode | null; at: number; voiceEnd: number; trail: number; end: number; lead: number; dur: number };
 type OffCtx = new (c: number, n: number, r: number) => Dec;
 const Off = (): OffCtx | undefined => (globalThis as unknown as { OfflineAudioContext?: OffCtx; webkitOfflineAudioContext?: OffCtx }).OfflineAudioContext;
 const Ctx = (): typeof AudioContext | undefined => (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
@@ -464,7 +475,7 @@ async function clipFor(id: number): Promise<Clip> {
   const n = a.length, x = new Float32Array(n), ch = a.numberOfChannels;
   for (let c = 0; c < ch; c++) { const y = a.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (x[i] ?? 0) + (y[i] ?? 0) / ch; }
   const e = edges(x, a.sampleRate);
-  return { buf: mono(x, a.sampleRate), lead: Math.max(0, e.lead - LEAD_KEEP), tail: Math.max(0, e.trail - TAIL_KEEP), local };
+  return { buf: mono(x, a.sampleRate), lead: e.lead, trail: e.trail, local };
 }
 function mono(x: Float32Array, rate: number) { const b = new AudioBuffer({ length: Math.max(1, x.length), numberOfChannels: 1, sampleRate: rate }); b.getChannelData(0).set(x); return b; }
 const shellFocus = (on: boolean) => { try { (window as unknown as { Shell?: { audioFocus?(on: boolean): void } }).Shell?.audioFocus?.(on); } catch {} };
@@ -506,17 +517,35 @@ class WaPlayer {
     if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
     return this.ctx;
   }
+  /** ayahs passed, still sounding their last echo under the one after */
+  private tails: AudioBufferSourceNode[] = [];
+  private silent: AudioBuffer | null = null;
+  private off(n: AudioBufferSourceNode | null) { if (!n) return; n.onended = null; try { n.stop(); } catch {} try { n.disconnect(); } catch {} }
   private kill() {
-    for (const s of [this.cur, this.nxt]) if (s) { s.node.onended = null; try { s.node.stop(); } catch {} try { s.node.disconnect(); } catch {} }
+    for (const s of [this.cur, this.nxt]) if (s) { this.off(s.node); this.off(s.mark); }
+    for (const n of this.tails) this.off(n);
+    this.tails = [];
     this.cur = this.nxt = null;
   }
-  private sched(st: St, c: Clip, when: number): Seg {
+  /** `after`: the one it follows (it begins a breath after that one's voice, under its echo); none: now */
+  private sched(st: St, c: Clip, after: Seg | null): Seg {
     const ctx = this.ctx as AudioContext, node = ctx.createBufferSource();
     node.buffer = c.buf; node.connect(ctx.destination);
-    const len = Math.max(0.05, c.buf.duration - c.lead - c.tail);
-    node.start(when, c.lead, len);
-    const seg: Seg = { ...st, node, at: when, end: when + len, lead: c.lead, dur: c.buf.duration };
-    node.onended = () => this.passed(seg);
+    const from = Math.max(0, c.lead - ONSET), soon = ctx.currentTime + (after ? 0.03 : 0.05);
+    const breath = after ? Math.min(BREATH_MAX, Math.max(BREATH_MIN, (after.trail + c.lead) * BREATH_PART)) : 0;
+    const when = after ? Math.max(soon, after.voiceEnd + breath - (c.lead - from)) : soon;
+    node.start(when, from);
+    const seg: Seg = { ...st, node, mark: null, at: when, voiceEnd: when + Math.max(0.05, c.buf.duration - c.trail - from), trail: c.trail, end: when + c.buf.duration - from, lead: from, dur: c.buf.duration };
+    // (its file's end: the listening's end, or the one after had not come in time)
+    node.onended = () => { this.tails = this.tails.filter((n) => n !== node); try { node.disconnect(); } catch {} if (seg === this.cur && !this.nxt) this.passed(seg); };
+    if (after) {
+      // (the moment it begins, said by the sound clock itself and not by a timer: a sound of no length put there)
+      const m = ctx.createBufferSource();
+      m.buffer = this.silent ??= new AudioBuffer({ length: 1, numberOfChannels: 1, sampleRate: c.buf.sampleRate });
+      m.connect(ctx.destination); m.start(when);
+      m.onended = () => { try { m.disconnect(); } catch {} if (this.nxt === seg && this.cur === after) this.passed(after); };
+      seg.mark = m;
+    }
     return seg;
   }
   /** the listening is put at this ayah, with nothing on the clock before it */
@@ -535,7 +564,7 @@ class WaPlayer {
     }
     if (g !== this.gen || !this.ctx) return;
     this.local = c.local;
-    this.cur = this.sched(st, c, this.ctx.currentTime + 0.05);
+    this.cur = this.sched(st, c, null);
     this.onTime();
     void this.ahead();
   }
@@ -549,7 +578,7 @@ class WaPlayer {
     let clip: Clip;
     try { clip = await this.get(st.id); } catch { return; } // (said when the one sounding ends)
     if (g !== this.gen || this.cur !== c || this.nxt || !this.ctx) return;
-    this.nxt = this.sched(st, clip, Math.max(c.end, this.ctx.currentTime + 0.03));
+    this.nxt = this.sched(st, clip, c);
     const after = this.step(st);
     if (after && after.id !== st.id) this.get(after.id).catch(() => {});
   }
@@ -561,9 +590,9 @@ class WaPlayer {
   /** an ayah's sound reached its end */
   private passed(seg: Seg) {
     if (seg !== this.cur) return;
-    try { seg.node.disconnect(); } catch {}
     const n = this.nxt;
     if (n) {
+      this.tails.push(seg.node);
       const moved = n.id !== seg.id || n.round !== seg.round;
       this.cur = n; this.nxt = null;
       this.id = n.id; this.left = n.left; this.round = n.round;

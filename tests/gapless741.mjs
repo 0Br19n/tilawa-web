@@ -23,7 +23,7 @@ const open = async (set = {}, fail = () => false) => {
     window.__focus = [];
   }, set);
   await p.goto(`http://127.0.0.1:${PORT}/`); await p.waitForTimeout(2500);
-  await p.evaluate(() => { window.__note = []; window.Shell = { listening2: (...a) => window.__note.push(a), listening: (t, u, pl, on) => window.__note.push([t, u, "", pl, on]), keepOn() {}, audioFocus: (on) => window.__focus.push(on) }; });
+  await p.evaluate(() => { window.__note = []; window.Shell = { listening2: (...a) => window.__note.push([...a, Math.round(performance.now())]), listening: (t, u, pl, on) => window.__note.push([t, u, "", pl, on]), keepOn() {}, audioFocus: (on) => window.__focus.push(on) }; });
   const listen = async (fs, fa, ts, ta) => {
     await p.click('#dock [data-open="listen"]'); await p.waitForTimeout(400);
     await p.selectOption("#ls-fs", String(fs)); await p.waitForTimeout(80); await p.selectOption("#ls-ts", String(ts)); await p.waitForTimeout(80);
@@ -31,7 +31,7 @@ const open = async (set = {}, fail = () => false) => {
     await p.click("#ls-go"); await p.waitForTimeout(300);
   };
   const title = () => p.evaluate(() => window.__note.filter((a) => a[4]).at(-1)?.[0] ?? "");
-  return { p, asked, listen, title, st: () => p.evaluate(() => window.__st), close: () => ctx.close() };
+  return { p, asked, listen, title, st: () => p.evaluate(() => window.__st.filter((x) => x.len > 0.01)), close: () => ctx.close() };
 };
 // 1. الإخلاص, its four ayahs: each on the clock at the end of the one before, before that end, the silence left out
 {
@@ -40,9 +40,12 @@ const open = async (set = {}, fail = () => false) => {
   await h.p.waitForTimeout(6500);
   const st = await h.st();
   ok(st.length === 4, "four ayahs put on the clock: " + st.length);
-  ok(st.slice(1).every((x, i) => Math.abs(x.w - (st[i].w + st[i].d)) < 1e-6), "each begins at the very end of the one before (to the sample): " + st.map((x) => x.w.toFixed(3)).join(" "));
+  // (7.42: the voice is 1 s in a file of 2.4 s, 0.5 s of silence before it and 0.9 s after. The next voice comes 0.45 s
+  // after this one's end (two fifths of 1.4 s is over the most a breath is), under the end of this one's file)
+  ok(st.slice(1).every((x, i) => Math.abs(x.w - st[i].w - 1.45) < 0.03), "each voice begins a breath (0.45 s) after the voice before it, by the sound clock: " + st.map((x) => x.w.toFixed(3)).join(" "));
+  ok(st.every((x) => x.d === undefined), "and no ayah is cut at its end: it sounds to the end of its file");
   ok(st.slice(1).every((x) => x.now < x.w - 0.3), "and is put there well before that end: " + st.slice(1).map((x) => (x.w - x.now).toFixed(2)).join(" "));
-  ok(st.every((x) => Math.abs(x.o - 0.42) < 0.03 && Math.abs(x.d - (2.4 - 0.42 - 0.58)) < 0.04), "the silence at the two ends left out but for a breath: from " + st[0]?.o.toFixed(2) + " for " + st[0]?.d.toFixed(2));
+  ok(st.every((x) => Math.abs(x.o - 0.47) < 0.03), "it begins just before its voice: from " + st[0]?.o.toFixed(2));
   ok(h.asked.join() === "Alafasy_128kbps/112001.mp3,Alafasy_128kbps/112002.mp3,Alafasy_128kbps/112003.mp3,Alafasy_128kbps/112004.mp3", "each file asked for once: " + h.asked.join(" "));
   ok((await h.p.evaluate(() => window.__note.at(-1)?.[4])) === false, "the passage's end ends the listening");
   ok((await h.p.evaluate(() => window.__focus)).join() === "true,false", "the phone's sound asked for, and given back at the end: " + (await h.p.evaluate(() => window.__focus)).join());
@@ -53,13 +56,13 @@ const open = async (set = {}, fail = () => false) => {
   const h = await open({ });
   await h.p.evaluate(() => { const s = JSON.parse(localStorage.getItem("tasmee.settings") || "{}"); s.repeat = 3; localStorage.setItem("tasmee.settings", JSON.stringify(s)); });
   await h.p.reload(); await h.p.waitForTimeout(2500);
-  await h.p.evaluate(() => { window.__note = []; window.Shell = { listening2: (...a) => window.__note.push(a), listening: (t, u, pl, on) => window.__note.push([t, u, "", pl, on]), keepOn() {}, audioFocus() {} }; });
+  await h.p.evaluate(() => { window.__note = []; window.Shell = { listening2: (...a) => window.__note.push([...a, Math.round(performance.now())]), listening: (t, u, pl, on) => window.__note.push([t, u, "", pl, on]), keepOn() {}, audioFocus() {} }; });
   await h.listen(112, 1, 112, 1);
   await h.p.waitForTimeout(4800);
   const st = await h.st();
   const rep = await h.p.evaluate(() => document.getElementById("pl-rep")?.textContent ?? "");
   ok(st.length === 3 || /١/.test(rep), "the ayah again as its count says (" + rep + "): " + st.length + " on the clock");
-  ok(st.slice(1).every((x, i) => Math.abs(x.w - (st[i].w + st[i].d)) < 1e-6), "each time at the end of the time before");
+  ok(st.slice(1).every((x, i) => Math.abs(x.w - st[i].w - 1.45) < 0.03), "each time a breath after the time before");
   ok(h.asked.length === 1, "its file asked for once: " + h.asked.length);
   await h.close();
 }
@@ -68,9 +71,9 @@ const open = async (set = {}, fail = () => false) => {
   const h = await open();
   await h.listen(2, 6, 2, 12);
   await h.p.waitForTimeout(700);
-  await h.p.evaluate(() => window.onPlayerAction("toggle")); await h.p.waitForTimeout(300);
+  await h.p.evaluate(() => window.onPlayerAction("toggle")); await h.p.waitForTimeout(600);
   const t1 = await h.p.evaluate(() => window.__note.at(-1)); await h.p.waitForTimeout(2500);
-  ok((await h.title()) === t1[0] && t1[3] === false, "paused: the notification says so and the ayah does not move on: " + t1[0]);
+  ok((await h.title()) === t1[0] && t1[3] === false, "paused: the notification says so and the ayah does not move on: " + JSON.stringify(await h.p.evaluate(() => window.__note.map((a) => [a[3], a[5], a[7]]))) + " then " + (await h.title()));
   ok((await h.st()).length <= 2, "nothing more put on the clock while paused: " + (await h.st()).length);
   await h.p.evaluate(() => window.onPlayerAction("toggle")); await h.p.waitForTimeout(2200);
   ok((await h.title()) !== t1[0], "played on: the next ayah comes: " + (await h.title()));
