@@ -1013,3 +1013,8 @@ body.wird:not(.bare) #pager, body.wird:not(.bare) #blind { top: calc(var(--top-h
 /* a weak phone (see main.ts): no blur behind the bar below, and words change at once */
 body.lite #dock, body.lite #player { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--sheet); }
 body.lite .w { transition: background .2s; }
+
+/* (7.39) الأوراد: «أكمل من حيث توقفت», small, beside «إضافة ورد» (the owner: «شيء في الزاوية في المكان الفاضي») */
+.wrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.wrow .btn.wide { flex: 1 1 100%; }
+.add-wird.res { border-style: solid; color: var(--gilt); }

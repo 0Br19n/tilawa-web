@@ -61,7 +61,7 @@ async function open(seed = {}, settings = {}, o = {}) {
     live: () => p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }),
     isLive: () => p.evaluate(() => document.getElementById("mic").classList.contains("live")),
     idle: () => p.waitForFunction(() => !document.body.classList.contains("live"), null, { timeout: 20000 }),
-    read: async (keys, wait = 350, step = 30) => { for (const k of keys) { await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(k), span: { start: W(keys[0]), end: W(k) } }] }); if (step) await p.waitForTimeout(step); } await p.waitForTimeout(wait); },
+    read: async (keys, wait = 350, step = 30, from = keys[0]) => { for (const k of keys) { await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 400), observed: [{ word: W(k), span: { start: W(from), end: W(k) } }] }); if (step) await p.waitForTimeout(step); } await p.waitForTimeout(wait); },
     ev: (e) => p.evaluate((e) => window.inj(e), e),
     cue: () => p.evaluate(() => (document.getElementById("cue").hidden ? "" : document.getElementById("cue").textContent.replace(/[\u064B-\u0652\u0670]/g, "").replace(/\s+/g, " ").trim())),
     until: async (re, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (re.test(await h.cue())) return true; await p.waitForTimeout(100); } return false; },
@@ -456,6 +456,58 @@ if (on(23)) {
   const z = await h.js("tasmee.thabit");
   ok(z.day.key === d0[1] && z.day.pages.join() === "6" && !Object.keys(z.day.reps).length, "the take over: the new day, with its own page: " + JSON.stringify([z.day.key, z.day.pages, z.day.reps]));
   ok((await h.p.evaluate(() => window.__rem.at(-1).day)) === d0[1], "and the widget has it");
+  await h.close();
+}
+// ---------- 24–26 (7.39): a word left out stops the follow; «أكمل من حيث توقفت» in الأوراد ----------
+const chk = (h, id, state, cls, k) => h.ev({ type: "checker", v: 1, id, timeMs: 9e4, state, errorClass: cls, location: W(k), expected: "x", confidence: 0.9, occurrence: 1 });
+const heldNow = (h) => h.p.evaluate(() => ({ held: document.getElementById("live-chip").classList.contains("held"), txt: document.getElementById("live-txt").textContent, cur: document.querySelector("#pager .w.cur")?.dataset.k ?? "" }));
+if (on(24)) {
+  const h = await open(); await h.p.click("#mic"); await h.live(); await h.p.waitForTimeout(300);
+  const k = await h.p.evaluate(() => window.pageKeys(3));
+  await h.read(k.slice(0, 11)); await h.read(k.slice(12, 14)); // (the twelfth word left out, two read after it)
+  const a = await heldNow(h);
+  await chk(h, "o#1", "suspected", "omitted_word", k[11]); await h.p.waitForTimeout(300);
+  const z = await heldNow(h);
+  ok(!a.held && z.held && /خطأ · أكمل من/.test(z.txt) && z.cur === k[10], "a word the engine suspects was left out, two words read after it: the follow stops before it: " + JSON.stringify(z));
+  await h.read(k.slice(14, 17), 350, 30, k[12]); ok((await heldNow(h)).held, "reading on: still stopped");
+  await h.read(k.slice(11, 16), 400);
+  const r = await heldNow(h); ok(!r.held && r.cur === k[15], "the word read: it goes on: " + JSON.stringify(r));
+  await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
+  const m = (await h.js("tasmee.sessions"))[0].mistakes;
+  ok(m.length === 1 && `${m[0].s}:${m[0].a}:${m[0].w}` === k[11], "one mistake, of that word: " + JSON.stringify(m.map((x) => `${x.cls}@${x.s}:${x.a}:${x.w}`)));
+  await h.close();
+}
+if (on(25)) {
+  const h = await open(); await h.p.click("#mic"); await h.live(); await h.p.waitForTimeout(300);
+  const k = await h.p.evaluate(() => window.pageKeys(3));
+  await h.read(k.slice(0, 11)); await chk(h, "o#2", "suspected", "omitted_word", k[11]); await h.read(k.slice(12, 13));
+  ok(!(await heldNow(h)).held, "one word after it: not yet");
+  await h.read(k.slice(13, 14), 350, 30, k[12]); ok((await heldNow(h)).held, "two: stopped");
+  await h.read(k.slice(14, 18), 350, 30, k[12]);
+  await chk(h, "o#2", "resolved", "omitted_word", k[11]); await h.p.waitForTimeout(300);
+  const r = await heldNow(h); ok(!r.held && r.cur === k[17], "the engine takes it back while the reading is further on: the stop ends, at where the reading is: " + JSON.stringify(r));
+  await h.read(k.slice(18, 22)); ok((await heldNow(h)).cur === k[21], "and it follows on");
+  await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
+  ok(!(await h.js("tasmee.sessions"))[0].mistakes.length, "nothing counted for it");
+  // (التنقّل on, or الأخطاء off: no stop)
+  const g = await open({}, { showMistakes: false }); await g.p.click("#mic"); await g.live(); await g.p.waitForTimeout(300);
+  await g.read(k.slice(0, 11)); await chk(g, "o#3", "suspected", "omitted_word", k[11]); await g.read(k.slice(12, 16));
+  ok(!(await heldNow(g)).held, "الأخطاء off: no stop");
+  await g.p.click("#mic"); await g.idle(); await g.close(); await h.close();
+}
+if (on(26)) {
+  const T = Date.now() - 3600000;
+  const e = await open({ "tasmee.hifz": plan }); await e.c('[data-open="hifzhub"]', 500);
+  ok(!(await e.p.evaluate(() => !!document.querySelector('#sheet [data-f="resume"]'))), "الأوراد, nothing recited yet: no «أكمل من حيث توقفت»");
+  await e.close();
+  const h = await open({ "tasmee.hifz": plan, "tasmee.sessions": [{ id: "1", start: T, ms: 60000, mode: "free", kind: "tasmee", ayahs: [2140, 2141, 2142], mistakes: [] }] });
+  await h.c('[data-open="hifzhub"]', 500);
+  const b0 = await h.p.evaluate(() => { const r = document.querySelector('#sheet [data-f="resume"]'), a = document.querySelector('#sheet [data-f="addwird"]'), x = r?.getBoundingClientRect(), y = a?.getBoundingClientRect(); return r ? { txt: r.textContent.trim(), sameRow: Math.abs(x.top - y.top) < 6, h: Math.round(x.height), fits: x.left >= 0 && x.right <= innerWidth } : null; });
+  ok(b0 && /أكمل من حيث توقفت/.test(b0.txt) && b0.sameRow && b0.h < 40 && b0.fits, "after a recitation: a small «أكمل من حيث توقفت» beside «إضافة ورد»: " + JSON.stringify(b0));
+  await h.c('#sheet [data-f="resume"]', 900);
+  const at = await h.p.evaluate(() => ({ sheet: !document.getElementById("sheet").hidden, page: +document.querySelector("#pager .slide.on, #pager .slide[aria-current]")?.dataset.p || 0 }));
+  const pg = await h.p.evaluate(() => { for (let n = 280; n < 320; n++) if (window.pageKeys(n).some((k) => k.startsWith("18:3:"))) return n; return 0; });
+  ok(!at.sheet, "pressed: the sheet closes on the mushaf at the next ayah (page " + pg + "): " + JSON.stringify(at));
   await h.close();
 }
 await b.close();

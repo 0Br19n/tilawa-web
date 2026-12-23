@@ -81,19 +81,28 @@ export function keepScreen() {
     }).catch(() => {});
   } else if (!on && screenLock) { const l = screenLock; screenLock = null; l.release().catch(() => {}); }
 }
-/** the notification while the reciter's voice plays (Android): the ayah, the reciter, and its buttons */
-function syncNote() {
+/** the notification while the reciter's voice plays (Android): the ayah, the reciter, and its buttons.
+ *  (7.39, the owner: «شريط الإشعارات في السماع ماهو مستقر»: it was written anew two or three times at every ayah, and
+ *  its bar was the whole passage measured by the ayah playing, so its length and place jumped at each one. Now once
+ *  for each change, and the bar is the ayah being read, like a track in any player.) */
+let noteT = 0, noteSig = "";
+function syncNote() { clearTimeout(noteT); noteT = window.setTimeout(writeNote, player.id ? 150 : 0); }
+function writeNote() {
   const sh = (window as unknown as { Shell?: { listening?(t: string, s: string, playing: boolean, on: boolean): void; listening2?(t: string, s: string, more: string, playing: boolean, on: boolean, pos: number, dur: number): void } }).Shell;
   if (!sh?.listening) return;
   try {
-    if (!player.id) return sh.listening("", "", false, false);
+    if (!player.id) { noteSig = ""; return sh.listening("", "", false, false); }
     const a = ayahAt(player.id), title = `${surahName(a.s)} ${arNum(a.a)}`;
     const [i, n] = player.span;
     const more = [n > 1 ? `الآية ${arNum(i + 1)} من ${arNum(n)}` : "", player.rounds !== 1 ? `المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""].filter(Boolean).join(" · ");
     // (7.30) the notification's bar: the whole of it is the passage, an equal share for each ayah, and inside its share
     // it moves with the ayah's own time; it starts again with each repeat. One ayah alone: the bar is the ayah.
-    const d = Math.round(player.dur * 1000);
-    if (sh.listening2) sh.listening2(title, reciterName(settings.reciter), more, player.playing, true, d ? Math.round(i * d + Math.min(player.pos * 1000, d)) : -1, d ? n * d : -1);
+    const d = Math.round(player.dur * 1000), pos = Math.round(Math.min(player.pos * 1000, d));
+    // (nothing to say that the notification does not show already: the system moves the bar on by the clock itself)
+    const sig = [title, settings.reciter, more, player.playing, d, Math.round((Date.now() - pos) / 1500)].join("|");
+    if (sig === noteSig) return;
+    noteSig = sig;
+    if (sh.listening2) sh.listening2(title, reciterName(settings.reciter), more, player.playing, true, d ? pos : -1, d || -1);
     else sh.listening($("pl-title").textContent ?? "", $("pl-reciter").textContent ?? "", player.playing, true);
   } catch { /* an older app */ }
 }

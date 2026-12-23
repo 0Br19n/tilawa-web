@@ -42,6 +42,17 @@ heard.length = 0; P.play(50, 55, 0, 1); await tick(); await tick(); P.dropPre();
 const at = String(P.audio.src); P.toggle(); await tick();
 ok(P.id === 51 && at === String((await A.srcFor(51)).src), "paused while the next ayah was being fetched: it is the one gone on with: " + at.slice(-10));
 P.stop();
+// (7.39) the next ayah is begun a moment before this one's end, and this one's own end then changes nothing
+heard.length = 0; St.settings.repeat = 1; P.play(60, 62); await tick(); await tick();
+{ const a = au(); a.duration = 5; a.currentTime = 4.9; a.paused = false; P.pre.el.readyState = 4; a.ls.timeupdate(); await new Promise((r) => setTimeout(r, 40));
+  ok(P.id === 61 && au() !== a && heard.join() === "60,61", "0.1 s before the ayah's end: the next one is playing already: " + heard);
+  a.end(); await tick(); ok(P.id === 61 && heard.join() === "60,61", "…and the first one's end after that is not taken for the second's: " + P.id); }
+{ const a = au(); a.duration = 5; a.currentTime = 2; a.paused = false; if (P.pre) P.pre.el.readyState = 4; a.ls.timeupdate(); await new Promise((r) => setTimeout(r, 40)); ok(P.id === 61, "in its middle: nothing is begun"); }
+P.stop();
+// each ayah twice: its first time through is not cut into by the next
+heard.length = 0; St.settings.repeat = 2; P.play(60, 62); await tick(); await tick();
+{ const a = au(); a.duration = 5; a.currentTime = 4.9; a.paused = false; if (P.pre) P.pre.el.readyState = 4; a.ls.timeupdate(); await new Promise((r) => setTimeout(r, 40)); ok(P.id === 60, "an ayah to be heard again: the next is not begun over it"); }
+P.stop(); St.settings.repeat = 1;
 // settings: 0 is kept (∞)
 
 console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);

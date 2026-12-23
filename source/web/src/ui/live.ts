@@ -28,6 +28,42 @@ export let lastPos: { id: number; w: number } | null = null;
 export const skipSpans = new Map<string, string[]>();
 /** omissions the engine says are still owed (read past, not yet confirmed): mistake id → word */
 export const owed = new Map<string, string>();
+/** (7.39, the owner: «نسيت كلمة… المفروض يوقفني») words the engine suspects were left out, by the engine's id. The
+ *  engine is sure of an omission only two ayahs on, tens of seconds late; so once the reading has gone on a few words
+ *  past one and the engine has not taken it back, the follow stops there, as it does for a longer skip. */
+export const omitted = new Map<string, Pos>();
+/** where the reading was last heard while the follow is stopped */
+export let heardAt: Pos | null = null;
+/** how far past a word the engine suspects was left out the reading goes before the follow stops for it */
+const OWED_AFTER = 2;
+export function stopForOmitted() {
+  if (!omitted.size || !live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return;
+  for (const [id, at] of omitted) {
+    const a = ayahOr(at.id); if (!a) { omitted.delete(id); continue; }
+    const k = wkey(a.s, a.a, at.w);
+    if (dismissed.has(k) || mushaf.marks.has(k) || stops.some((o) => Math.abs(o - ord(at)) <= 3)) { omitted.delete(id); continue; }
+    // (a longer stretch: from where the follow saw the reading go over it)
+    const j = jumps.find((j) => ord(j.from) <= ord(at) + 3 && ord(j.to) > ord(at));
+    // (words heard since: from the one the reading went on with, when the follow saw it go over the word)
+    const past = j ? ord(lastPos) - ord(j.to) + 1 : ord(lastPos) - ord(at);
+    if (past < OWED_AFTER || ord(lastPos) - ord(at) > 60) continue;
+    omitted.delete(id);
+    // what the follow took as read on the way was not: from the word left out to where the reading went on
+    mushaf.unsay(j ? [...wordsBetween(at, back(j.to, 1))] : [k]);
+    S.heldBy = id; heardAt = lastPos;
+    hold("forgot", lastPos, back(at, 1));
+    return;
+  }
+}
+/** The engine took back the omission the follow was stopped for, and the reading is further on: it was not left out.
+ *  The stop ends with nothing counted, and the follow goes on from where the reading is. */
+export function takeBackStop() {
+  const h = S.held; if (!h) return;
+  const to = heardAt && ord(heardAt) > ord(h.at) ? heardAt : null;
+  if (h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "skipped_passage") mushaf.setMark(h.key, null); const i = stops.lastIndexOf(ord(h.at) + 1); if (i >= 0) stops.splice(i, 1); }
+  unhold(false);
+  if (to) { mushaf.markSaid([...wordsBetween(h.at, to)]); const a = ayahAt(to.id); mushaf.setCurrent(wkey(a.s, a.a, to.w)); lastPos = to; blindDirty(); }
+}
 export let jumps: { from: { id: number; w: number }; to: { id: number; w: number } }[] = [];
 export let lagWarned = false;
 export let advancedFrom = 0; // page we turned away from on our own at its last word
@@ -152,7 +188,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -696,9 +732,10 @@ export function onPosition(e: PositionEvent) {
     // stopped in). The engine needs a few words to find a place again, so evidence that begins a little after the
     // word waited for is the reciter back at it (the owner: «يرجع للموضع وما يلقطه»): 67:3 read again from its start
     // was found at its seventh word, with evidence from the fifth, and the stop stayed until the take's end.
-    const near = nearAnchor(S.held.at, here, fresh);
+    // (stopped for a word left out: a place a few words past it is where the reading was when it was stopped, not a return)
+    const near = nearAnchor(S.held.at, here, fresh) && !(S.heldBy && ord(here) > ord(S.held.at) + 1);
     caughtUp = !near && readOn(S.held.at, 40, S.held.origin, RETURN_OK);
-    if (!caughtUp && !near) { if (e.state === "locked") stillWrong(); return; }
+    if (!caughtUp && !near) { if (e.state === "locked") { heardAt = here; stillWrong(); } return; }
     unhold(false); released = true;
     document.querySelectorAll("#toast .t.act").forEach((t) => t.remove()); // the stop's message has had its answer
   } else if (lastPos && run >= (examPart ? 2 : SETTLED) && e.state === "locked" && !(repeatPage && Date.now() < S.quietUntil)) {
@@ -820,6 +857,9 @@ export function onPosition(e: PositionEvent) {
   lastPos = cur;
   if (typeof e.timeMs === "number" && !synth) lastPosMs = e.timeMs;
   if (okey) lastOrigin = okey;
+  // (after the origin is noted: the stop remembers it, and the same evidence heard again is not a return)
+  stopForOmitted();
+  if (S.held) return;
   // reached the last word of the page
   // (just after a repetition restarts, the engine can still echo the old last word: that is not a new pass)
   const echo = repeatPage === p && Date.now() < S.quietUntil;

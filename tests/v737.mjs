@@ -90,7 +90,7 @@ for (const early of [false, true]) {
   await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(early ? 3500 : 1500);
   const s = await h.p.evaluate((t0) => ({ talqin: document.body.classList.contains("talqin"), after: window.__note.filter((x) => x[0] > t0 + 300).map((x) => x[1] + "/" + x[2]), last: window.__note.at(-1) ?? null }), tStop);
   ok(!s.talqin, "the microphone stopped: nothing is left hidden");
-  ok(!s.after.some((x) => x.startsWith("true")) && (!s.last || s.last[1] !== true || s.last[2] === false), "…and the reciter is silent, and stays so: " + JSON.stringify(s.after));
+  ok(!s.after.slice(s.after.findIndex((x) => x.startsWith("false")) + 1).some((x) => x.startsWith("true")) && (!s.last || s.last[1] !== true || s.last[2] === false), "…and the reciter is silent, and stays so: " + JSON.stringify(s.after));
   // (the player is there again for an ordinary listening)
   await h.p.evaluate(() => document.querySelector('[data-open="listen"]')?.click()); await h.p.waitForTimeout(400);
   await h.close(); await b.close();

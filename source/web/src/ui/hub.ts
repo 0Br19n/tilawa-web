@@ -49,7 +49,8 @@ export function hifzHub() {
     ${plan.enabled ? card("hifz", ICON.book, "ورد الحفظ", hDone, `أنجزت ${arNum(hp.total ? Math.round((hp.done / hp.total) * 100) : 0)}٪ من ورد اليوم`, hp.done, hp.total) : ""}
     ${ths.map((th) => { const tp = thabitProgress(th); return card(wk("thabit", th.id), ICON.layers, esc(thabitName(th)), tp.total > 0 && tp.done >= tp.total, thabitLine(th), tp.done, tp.total); }).join("")}
     ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${ofPages(kd.goal)} · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}
-    <button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>
+    <div class="wrow"><button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>
+      ${lastRecited() ? `<button class="add-wird res" data-f="resume">${ICON.play} أكمل من حيث توقفت</button>` : ""}</div>
     <h3 class="wh">أدوات</h3>
     <div class="wgrid">
       ${tile("talqin", ICON.headph, "التلقين", "يقرأ القارئ وتعيد بعده")}

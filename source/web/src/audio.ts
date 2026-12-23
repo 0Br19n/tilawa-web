@@ -158,6 +158,8 @@ export async function srcFor(id: number) {
  * Plays ayahs from a start id onward, repeating each `settings.repeat` times (or without end: `repInf`); a passage (to `stopAt`) is
  * played `rounds` times over (0: without end). Uses downloaded audio when present.
  */
+/** how long before an ayah's end the next one is begun (seconds) */
+const JOIN = 0.12;
 export class Player {
   private audio = new Audio();
   id = 0;
@@ -188,26 +190,49 @@ export class Player {
       if (!this.playing) return this.unwatch();
       const at = this.audio.currentTime || 0;
       this.stillN = at === this.stillAt ? this.stillN + 1 : 0; this.stillAt = at;
-      // (paused by the phone itself, a call or another app taking the sound, with the ayah loaded: shown as paused,
-      // to be played on by its button; not an error)
-      if (this.stillN >= 3 && this.audio.paused && !this.audio.ended && this.audio.readyState >= 2) { this.playing = false; this.unwatch(); this.onState(false); return; }
-      if (this.stillN >= 12) {
-        this.stop();
-        this.onState(false, "توقف صوت القارئ: الاتصال ضعيف أو منقطع. حمّل السورة للاستماع بلا إنترنت.");
+      // (7.39, the owner: «وأنا أسمع والشاشة مطفأة يفصل بدون سبب») Paused by the phone itself, with the ayah loaded:
+      // another app's sound took the phone's for a moment (a message's tone). Until 7.39 that ended the listening
+      // after three seconds, for good. Now it is played on again, tried every other second for half a minute; only
+      // then (a call, say) is it shown as paused, to be played on by its button.
+      if (this.audio.paused && !this.audio.ended && this.audio.readyState >= 2) {
+        if (this.stillN >= 30) { this.playing = false; this.unwatch(); this.onState(false); }
+        else if (this.stillN >= 2 && this.stillN % 2 === 0) this.audio.play().catch(() => {});
+        return;
       }
+      // (the sound does not come: a weak line. The ayah is asked for again twice, and after that the listening waits,
+      // paused, with its notification, instead of ending)
+      if (this.stillN === 12 || this.stillN === 24) void this.load(this.id);
+      else if (this.stillN >= 40) this.giveUp("توقف صوت القارئ: الاتصال ضعيف أو منقطع. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
     }, 1000);
   }
   private unwatch() { clearInterval(this.stillT); this.stillT = 0; }
+  /** the listening cannot go on now: paused where it is (its place and its notification kept), and the reason said */
+  private giveUp(msg: string) {
+    this.audio.pause(); this.playing = false; this.unwatch(); this.errN = 0;
+    this.onState(false, msg);
+  }
+  private errN = 0;
   private make() { const el = new Audio(); el.crossOrigin = "anonymous"; el.preload = "auto"; return el; }
   private wire(el: HTMLAudioElement) {
     el.crossOrigin = "anonymous";
     el.preload = "auto";
     el.addEventListener("ended", () => { if (el === this.audio) this.advance(); });
+    // (7.39, the owner: «بين الآيتين ماهو سلس») The next ayah is begun a moment before this one's end, not after it:
+    // a sound begun at the end of another starts late on a phone, and the wait was heard as a break between the ayahs.
+    // This one plays on to its own end under the next one's first moment.
+    el.addEventListener("timeupdate", () => {
+      if (el !== this.audio || !this.playing || this.joinT || this.left > 1) return;
+      const p = this.pre, d = el.duration, left = d - el.currentTime;
+      if (!p || p.id !== this.nextId() || p.el.readyState < 3 || !Number.isFinite(d) || left > 0.6 || left <= 0) return;
+      this.joinT = setTimeout(() => { this.joinT = 0; if (el === this.audio && this.playing && !el.paused && this.pre === p) this.advance(true); }, Math.max(0, (left - JOIN) * 1000));
+    });
     el.addEventListener("loadedmetadata", () => { if (el === this.audio) this.onTime(); });
     el.addEventListener("error", () => {
       if (el !== this.audio || !this.playing) return;
-      this.stop();
-      this.onState(false, "تعذّر تشغيل التلاوة. حمّل السورة للاستماع بلا إنترنت، أو تأكد من الاتصال.");
+      // (the line dropped for a moment: the ayah is asked for again, three times, before giving up)
+      const id = this.id;
+      if (this.errN < 3) { this.errN++; setTimeout(() => { if (this.playing && this.id === id) void this.load(id); }, 1500 * this.errN); return; }
+      this.giveUp("تعذّر تشغيل التلاوة. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
     });
   }
   /** where the playing is in this ayah, and the ayah's length, in seconds (0 while not known) */
@@ -254,13 +279,17 @@ export class Player {
     el.src = src; el.load();
     this.pre = { id: next, rec, el, blob: local ? src : "", local };
   }
-  private async load(id: number) {
+  private joinT: ReturnType<typeof setTimeout> | 0 = 0;
+  private async load(id: number, early = false) {
+    clearTimeout(this.joinT); this.joinT = 0;
     const p = this.pre;
     if (p && p.id === id && p.rec === settings.reciter) {
       // (made ready while the ayah before it played: it starts at once)
       this.pre = null;
-      this.audio.pause(); this.audio.removeAttribute("src");
-      if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
+      const old = this.audio, oldBlob = this.blobUrl, done = () => { old.pause(); old.removeAttribute("src"); if (oldBlob) URL.revokeObjectURL(oldBlob); };
+      // (begun before the other's end: that one is left to finish, and is let go a moment after)
+      if (early) setTimeout(done, 1500); else done();
+      this.tail = early ? old : null;
       this.audio = p.el; this.blobUrl = p.blob; this.local = p.local;
     } else {
       this.dropPre();
@@ -279,8 +308,11 @@ export class Player {
   }
 
   private each() { return this.times || (settings.repInf ? Infinity : settings.repeat); }
-  private advance() {
+  /** the ayah before, still sounding its last moment under this one */
+  private tail: HTMLAudioElement | null = null;
+  private advance(early = false) {
     if (!this.playing) return;
+    this.errN = 0;
     this.left--;
     if (this.left > 0) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onTime(); return; }
     if (this.stopAt && this.id >= this.stopAt) {
@@ -289,19 +321,20 @@ export class Player {
         this.round++; this.id = this.from; this.left = this.each();
         // (a passage of one ayah: the same sound from its start, with nothing to load)
         if (this.stopAt === this.from) { this.audio.currentTime = 0; this.audio.play().catch(() => {}); this.onAyah(this.id); return; }
-        return void this.load(this.id);
+        return void this.load(this.id, early);
       }
       return this.stop();
     }
     if (this.id >= 6236) return this.stop();
     this.id++;
     this.left = this.each();
-    this.load(this.id);
+    this.load(this.id, early);
   }
 
   toggle() {
     if (!this.id) return;
-    if (this.playing) { this.audio.pause(); this.playing = false; this.unwatch(); this.onState(false); }
+    if (this.playing) { this.audio.pause(); this.tail?.pause(); this.playing = false; this.unwatch(); this.onState(false); }
+    else if (this.audio.error || this.audio.readyState === 0) { this.playing = true; this.watch(); void this.load(this.id); } // (it had not come: asked for again)
     else { this.playing = true; this.watch(); this.audio.play().catch(() => {}); this.onState(true); }
   }
   /** the ayah before or after, within the same listening (its passage and its count stay) */
@@ -313,6 +346,7 @@ export class Player {
   }
   stop() {
     this.playing = false;
+    clearTimeout(this.joinT); this.joinT = 0; this.tail?.pause(); this.tail = null;
     this.unwatch();
     this.dropPre();
     this.audio.pause();

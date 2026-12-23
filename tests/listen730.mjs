@@ -68,7 +68,9 @@ const open = async (set = {}, page = 3) => {
   // the bar
   const n = (await h.note()).filter((a) => a[0] !== "old");
   const of7 = n.filter((a) => /٧$/.test(a[1]) && a[7] > 0), last = of7.at(-1);
-  ok(n.length > 0 && last && Math.abs(last[7] - 3 * SECS * 1000) < 400 && last[6] >= SECS * 1000 - 300 && last[6] < 2 * SECS * 1000 && last[4] === true, `the notification: the bar's length is the passage (three ayahs), and the second ayah starts a third of the way in: ${last ? `${last[6]} of ${last[7]}` : "none"}`);
+  // (7.39: the bar is the ayah being read, with its own length; and the notification is written once for the ayah)
+  ok(n.length > 0 && last && Math.abs(last[7] - SECS * 1000) < 400 && last[6] < 1000 && last[4] === true, `the notification: the bar is the ayah being read, from its start: ${last ? `${last[6]} of ${last[7]}` : "none"}`);
+  ok(of7.length === 1, "…written once for the ayah, not again and again: " + of7.length);
   ok(last && /الآية ٢ من ٣/.test(last[3]) && last[2] === "مشاري العفاسي" || (last && /الآية ٢ من ٣/.test(last[3])), "it says which ayah of the passage: " + (last ? `${last[1]} · ${last[2]} · ${last[3]}` : ""));
   await h.p.evaluate(() => window.onPlayerAction("toggle")); await h.p.waitForTimeout(300);
   const paused = (await h.note()).at(-1);

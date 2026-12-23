@@ -395,11 +395,13 @@ function farWindow(p: Plan): number[] {
   const count = farCount(p);
   if (!count) return [];
   const pool = farPool(p);
-  // the pages that have waited longest come first; never-reviewed pages in the order they were memorized
-  const order = new Map(p.memorized.map((x, i) => [x, i]));
+  // The pages that have waited longest come first, and among those that have waited alike, in the mushaf's own order.
+  // (7.39, the owner: «المراجعة فيها تخبيص»: until then, by the order they were put in the memorized list, which for
+  // what was marked memorized at the plan's start goes back and forth: a day was الكهف to طه, then the last page of
+  // الأنبياء and one of النازعات, and the next day the rest of الأنبياء.)
   const rev = p.lastRev ?? {};
   return pool
-    .sort((a, b) => (rev[a] ?? 0) - (rev[b] ?? 0) || order.get(a)! - order.get(b)!)
+    .sort((a, b) => (rev[a] ?? 0) - (rev[b] ?? 0) || a - b)
     .slice(0, count)
     .sort((a, b) => a - b);
 }

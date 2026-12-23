@@ -77,4 +77,14 @@ if (D.onDay) { // the day held: what was begun on a day is counted for it past m
   p = plan();
   ok(p.day.key !== YEST && p.day.newPages.join() === "62" && !p.day.heldPages?.length && !(p.day.quizOk ?? []).length, "…then the new day: its new page given, its own quiz still to come: " + JSON.stringify([p.day.newPages, p.day.heldPages, p.day.quizOk]));
 }
+{ // (7.39) المراجعة of what was marked memorized at the plan's start goes through it in the mushaf's order, a run each day
+  reset(); const rng = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  let p = H.setupPlan({ dir: -1, start: 604, perDay: 1, reps: 1, near: 5, far: 31, before: 0, extra: [...rng(293, 331), ...rng(458, 604)] });
+  const days = [];
+  for (let d = 0; d < 3; d++) { days.push([...p.day.farPages]); for (const x of p.day.farPages) H.recordPass(H.loadPlan(), x); p = H.loadPlan(); p.day.key = "x" + d; H.savePlan(p); p = H.ensureDay(H.loadPlan()); }
+  const pool = [...rng(293, 331), ...rng(458, 604)].filter((x) => days.flat().includes(x));
+  ok(days[0].join() === rng(293, 323).join(), "day 1: الكهف to the start of الأنبياء, in a run: " + days[0][0] + "–" + days[0].at(-1));
+  ok(days[1][0] === 324 && days[1].slice(0, 8).join() === rng(324, 331).join(), "day 2 goes on with the rest of الأنبياء: " + days[1].slice(0, 9).join(" "));
+  ok(days.flat().join() === pool.sort((a, b) => a - b).join(), "three days: each goes on where the one before ended, nothing out of its place");
+}
 console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);

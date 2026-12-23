@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, unhold, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, takeBackStop, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -215,8 +215,10 @@ export function onChecker(e: CheckerEvent) {
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
+    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
     return;
   }
+  omitted.delete(e.id);
   const ow = owed.get(e.id);
   if (ow) { owed.delete(e.id); mushaf.setOwed(ow, false); }
   if (e.state === "confirmed") {
@@ -253,7 +255,7 @@ export function onChecker(e: CheckerEvent) {
   } else if (e.state === "resolved" || e.state === "uncertain") {
     // (the engine took back the skip it had stopped the follow at: the stop ends as any other, its marker with it.
     // Until 7.37 the marker stayed, a «⋯» at the end of the text of «بلا مصحف» to the take's end)
-    if (S.heldBy === e.id && S.held) unhold(false);
+    if (S.heldBy === e.id && S.held) takeBackStop();
     if (S.confirmed.delete(e.id)) {
       mushaf.setMark(k, extra.get(k)?.cls ?? null);
       skipSpans.get(e.id)?.forEach((x) => mushaf.setMark(x, null));
