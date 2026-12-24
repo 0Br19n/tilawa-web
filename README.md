@@ -52,7 +52,7 @@ Notes from real use of this app are sent upstream: [#55](https://github.com/yazi
 
 ## Source
 
-- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v3/`) are a mirror of tilawa.dev/v3 (the Tilawa v3 models) and are not committed here; the build at the repo root includes them.
+- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v6/`) are a mirror of tilawa.dev/v6 (the Tilawa v6 models, engine 3.0.0) and are not committed here; the build at the repo root includes them.
 - `source/android/` — a minimal WebView shell (no Gradle: aapt2 → javac → d8 → apksigner, see `build.sh`; set `KS_PASS` and your own keystore).
 - The repository root is the website served by GitHub Pages; `app/` is the built web version. The Android APK is on the `downloads` branch.
 

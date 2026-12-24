@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     static void delTree(java.io.File f) { java.io.File[] k = f.listFiles(); if (k != null) for (java.io.File c : k) delTree(c); f.delete(); }
     /** what a file of the model must hash to, as the bundled engine manifest says */
     String shaOf(String rel) {
-        try (InputStream in = getAssets().open("www/v3/manifest.json")) {
+        try (InputStream in = getAssets().open("www/v6/manifest.json")) {
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
             while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
             org.json.JSONArray files = new org.json.JSONObject(b.toString("UTF-8")).getJSONArray("files");
@@ -102,6 +102,9 @@ public class MainActivity extends Activity {
         // the v2 full model (before 7.10) does not work with the v3 engine: its 68 MB are freed
         final java.io.File oldFull = new java.io.File(getFilesDir(), "full-model");
         if (oldFull.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull); } }).start();
+        // (7.50, engine 3.0.0 has one model: a v3 «full» model downloaded before is of no use, its 68 MB are freed)
+        final java.io.File oldFull3 = fullDir();
+        if (oldFull3.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull3); } }).start();
         checkFull();
         web = new WebView(this);
         setContentView(web);

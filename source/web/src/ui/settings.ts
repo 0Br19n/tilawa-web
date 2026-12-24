@@ -82,8 +82,6 @@ export function settingsSheet() {
     <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
     <div class="set"><span>التلقين: الآية الطويلة تُقسم عند الوقف</span>${sw("talqinWaqf", settings.talqinWaqf)}</div>
     <div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
-    <div class="set"><span>نموذج الاستماع<small id="tier-note">${tierNote()}</small></span>${seg("tier", [["auto", "تلقائي"], ["full", "كامل"], ["lite", "خفيف"]], settings.tier)}</div>
-    ${fullShell()?.fullState() === "ready" ? `<div class="btns"><button class="btn wide" id="full-rm">حذف النموذج الكامل من الجوال (٦٨ ميجا)</button></div>` : ""}
     <div class="btns"><button class="btn wide" id="wipe">مسح السجل والعلامات</button></div>
     <div class="btns"><button class="btn wide" id="errlog">نسخ تقرير الأعطال (${arNum(errCount())})</button></div>
     <p class="note">للدعم الفني: فتح التطبيق ${secs(bootMs)}${engineMs ? ` · تحميل نموذج الاستماع ${secs(engineMs)}` : ""}</p>

@@ -54,6 +54,8 @@ spawn();
 /** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
  *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
  *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
+// (7.50, engine 3.0.0: its new class «consonant_other», a letter said as another outside the pairs below, is left to
+// «التجويد» too: on the masters' correct recitations it was raised four times in eleven recordings.)
 // («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».)
 const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
   "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin",
@@ -79,26 +81,21 @@ export function freeModelCache() {
   caches.delete("tilawa-models").then(() => { try { localStorage.setItem("tasmee.modelCacheFreed", "1"); } catch {} }).catch(() => {});
 }
 export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullState() === "ready"; };
-const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
+// (7.50, engine 3.0.0: there is one model)
+const wantedTier = (): string => "lite";
 
 let loadSeq = 0;
-/** «مدقّق الكلمات»: the engine's second look at each finished word (its "word verifier", a 2.3 MB model that came
- *  with 2.5). Off unless the reciter turns it on in «وضع القراءة»: on correct recitation by the masters (المعيقلي،
- *  الحصري، العفاسي) it raised 4 to 7 false mistakes a passage (الغنّة، التفخيم، ترك الشدّة، a letter taken for
- *  another), where the engine without it raised none or one. The owner asked for the switch, and the note beside it. */
-let loadedVerifier = false;
 function loadTier(tier: string, threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: loadedVerifier });
+  void tier; worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, threads, local: inApp() });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
-  if (loadP && loadedTier === wantedTier() && loadedVerifier === settings.verifier) return loadP;
+  if (loadP && loadedTier === wantedTier()) return loadP;
   const tier = (loadedTier = wantedTier());
-  loadedVerifier = settings.verifier;
   const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   const p = (async () => {
@@ -108,8 +105,7 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
       // the choice changed while this was loading: whoever was waiting gets the model that was chosen last
       if (gen !== loadGen && loadP) return loadP;
       // "تلقائي" could not get the light model (never downloaded, and no connection now): the full one may be on the device
-      if ((e as { crash?: boolean }).crash || settings.tier !== "auto" || tier !== "lite" || !fullReady()) throw e;
-      got = await loadTier("full", threads);
+      throw e;
     }
     if (gen !== loadGen && loadP) return loadP;
     activeTier = got;
@@ -195,7 +191,9 @@ export class Live {
     this.native16 = prepared.context.sampleRate === 16000;
     try {
       await loadEngine(onProgress);
-      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
+      // (7.50, engine 3.0.0 `confirmOmission`: a word left out in a declared passage is confirmed once two words after
+      // it are heard right, where it used to wait for two ayahs)
+      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, confirmOmission: { afterWords: 2 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
       this.policy = policy;
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
