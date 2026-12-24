@@ -89,19 +89,23 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
 /**
  * The colours are those of مصحف التجويد (the colour coding of Dar al-Maʿrifa, which these fonts carry): reds for the
  * madd by its length, green for the ghunna, dark blue for tafkhim, light blue for qalqala, grey for what is written
- * and not pronounced. By day they are the font's own. The font's night palette departs from them (the natural madd
- * turns pink), so by night the same eight colours are set here, lightened to read on a dark page.
+ * and not pronounced.
+ * (7.46, the owner sent the printed mushaf itself, دار المعرفة's «مصحف التجويد الملوّن»: «حط هذي الالوان وخليها هي
+ * الاساسية») The day colours are that print's inks, measured on its scan (the key's eight dots and the letters of
+ * three pages) and brought back from the scan's fading (its black ink to black, its paper to white): deeper and
+ * calmer than the font's own (to which «واضحة» is the nearest). The print's dark blue is all but black; it is a
+ * little lighter here so that it is told from the text. By night the same eight, lightened to read on a dark page.
  * `i`: the font's palette entries that carry the rule.
  */
 export const TAJWEED: { i: number[]; light: string; dark: string; name: string; rule: string; note: string }[] = [
-  { i: [3], light: "#B50000", dark: "#E0444B", name: "أحمر غامق", rule: "مدّ لازم", note: "٦ حركات، مثل: ٱلضَّآلِّينَ" },
-  { i: [9], light: "#F40000", dark: "#FF6B6B", name: "أحمر", rule: "مدّ واجب", note: "٤ أو ٥ حركات، مثل: ٱلسَّمَآءِ" },
-  { i: [4], light: "#FF7B00", dark: "#FF9F45", name: "برتقالي", rule: "مدّ جائز", note: "٢ أو ٤ أو ٦ حركات: المنفصل والعارض للسكون" },
-  { i: [5], light: "#CE9E00", dark: "#E3BC4A", name: "كمّوني", rule: "مدّ طبيعي", note: "حركتان، مثل: قَالَ" },
-  { i: [6], light: "#09B000", dark: "#45C96F", name: "أخضر", rule: "غنّة وإخفاء", note: "حركتان: النون والميم المشددتان، والإخفاء، والإدغام بغنة، والإقلاب" },
-  { i: [7], light: "#3F48E6", dark: "#7B93FF", name: "أزرق غامق", rule: "تفخيم", note: "الراء المفخّمة" },
-  { i: [8], light: "#2FADFF", dark: "#55C8FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
-  { i: [1, 2, 15], light: "#A5A5A5", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، وهمزة الوصل، والحرف المدغم" },
+  { i: [3], light: "#7F2A38", dark: "#D0606E", name: "أحمر غامق", rule: "مدّ لازم", note: "٦ حركات، مثل: ٱلضَّآلِّينَ" },
+  { i: [9], light: "#E8323A", dark: "#FF6B6B", name: "أحمر", rule: "مدّ واجب", note: "٤ أو ٥ حركات، مثل: ٱلسَّمَآءِ" },
+  { i: [4], light: "#E9712F", dark: "#FF9A55", name: "برتقالي", rule: "مدّ جائز", note: "٢ أو ٤ أو ٦ حركات: المنفصل والعارض للسكون" },
+  { i: [5], light: "#A07628", dark: "#D2A65A", name: "كمّوني", rule: "مدّ طبيعي", note: "حركتان، مثل: قَالَ" },
+  { i: [6], light: "#2F6E48", dark: "#5DB683", name: "أخضر", rule: "غنّة وإخفاء", note: "حركتان: النون والميم المشددتان، والإخفاء، والإدغام بغنة، والإقلاب" },
+  { i: [7], light: "#1F4A85", dark: "#7C8FE0", name: "أزرق غامق", rule: "تفخيم", note: "الراء المفخّمة" },
+  { i: [8], light: "#2272D0", dark: "#55C0FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
+  { i: [1, 2, 15], light: "#8C8F93", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، وهمزة الوصل، والحرف المدغم" },
 ];
 /**
  * Other colours for the same rules, chosen in the settings (the owner: «أي مصحف تجويد يريد»). Only colours change:
