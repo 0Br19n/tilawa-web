@@ -313,7 +313,9 @@ class ElPlayer {
   get span(): [number, number] { return this.stopAt ? [this.id - this.from, this.stopAt - this.from + 1] : [0, 1]; }
 
   /** stopAt: last ayah id to play (0 = keep going) */
-  play(id: number, stopAt = 0, times = 0, rounds = 1) {
+  /** (the new player's: a part of an ayah's sound alone) */
+  readonly cuts: boolean = false;
+  play(id: number, stopAt = 0, times = 0, rounds = 1, _cut?: [number, number]) {
     this.id = id;
     this.from = id;
     this.stopAt = stopAt;
@@ -449,7 +451,7 @@ class ElPlayer {
  * to (`localStorage["tasmee.oldplayer"] = "1"`).
  */
 /** `lead`: seconds of silence before the voice; `trail`: after it (both as the file has them) */
-type Clip = { buf: AudioBuffer; lead: number; trail: number; local: boolean };
+type Clip = { buf: AudioBuffer; lead: number; trail: number; local: boolean; gaps: [number, number][] };
 /**
  * (7.42, the owner on 7.41: «للحين احس بنفس القطعة») Measured on the reciter's files: each ayah's file fades to
  * nothing after its last sound (his echo dying, half a second), and the next begins from nothing. Joined to the
@@ -502,7 +504,41 @@ async function clipFor(id: number): Promise<Clip> {
   const n = a.length, x = new Float32Array(n), ch = a.numberOfChannels;
   for (let c = 0; c < ch; c++) { const y = a.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (x[i] ?? 0) + (y[i] ?? 0) / ch; }
   const e = edges(x, a.sampleRate);
-  return { buf: mono(x, a.sampleRate), lead: e.lead, trail: e.trail, local };
+  return { buf: mono(x, a.sampleRate), lead: e.lead, trail: e.trail, local, gaps: gapsIn(x, a.sampleRate, e.lead, a.length / a.sampleRate - e.trail) };
+}
+/** the reciter's own pauses inside an ayah: a quarter of a second or more where his voice falls under an eighth of
+ *  its loudest (his echo fills what would be silence, so nothing quieter is asked), in seconds */
+function gapsIn(x: Float32Array, sr: number, from: number, to: number): [number, number][] {
+  const W = Math.max(1, Math.round(sr / 100)), r: number[] = [];
+  let pk = 0;
+  for (let i = 0; i + W <= x.length; i += W) { let s = 0; for (let j = i; j < i + W; j++) s += (x[j] ?? 0) ** 2; const v = Math.sqrt(s / W); r.push(v); if (v > pk) pk = v; }
+  const thr = pk * 0.125, out: [number, number][] = [];
+  let q = -1;
+  for (let i = Math.round(from * 100); i <= Math.min(r.length - 1, Math.round(to * 100)); i++) {
+    if ((r[i] ?? 0) <= thr) { if (q < 0) q = i; }
+    else { if (q >= 0 && i - q >= 25) out.push([q / 100, i / 100]); q = -1; }
+  }
+  return out;
+}
+/**
+ * (7.45, the owner: «الآيات الطويلة اللي فيها وقفات خليه يوقف على الوقفات») Where a long ayah may be taken in parts for
+ * التلقين. `row` is the app's own record for this reciter and ayah (public/v1/waqf/, made from quran.com's word times
+ * of the same recordings): the ms its last word ends, then for each stop mark the word it follows and the ms that
+ * word ends. A cut is made only where he does pause there: a pause of his in the file within a third of a second of
+ * that time; a mark he reads through is not a cut. And only if the file is that recording at all (its voice ends
+ * where the record says, within a second). → after which word, and the second in the file (the pause's middle).
+ */
+export async function pauseCuts(id: number, row: (number | number[])[]): Promise<{ w: number; t: number }[]> {
+  if (row.length < 2 || !Off() || typeof AudioBuffer !== "function") return [];
+  const c = await clipFor(id), total = Number(row[0]) / 1000;
+  if (Math.abs(c.buf.duration - c.trail - total) > 1) return [];
+  const out: { w: number; t: number }[] = [];
+  for (const x of row.slice(1)) {
+    if (!Array.isArray(x)) continue;
+    const t = Number(x[1]) / 1000, g = c.gaps.find(([a, b]) => a - 0.35 <= t && t <= b + 0.35);
+    if (g) out.push({ w: Number(x[0]), t: (g[0] + g[1]) / 2 });
+  }
+  return out;
 }
 function mono(x: Float32Array, rate: number) { const b = new AudioBuffer({ length: Math.max(1, x.length), numberOfChannels: 1, sampleRate: rate }); b.getChannelData(0).set(x); return b; }
 const shellFocus = (on: boolean) => { try { (window as unknown as { Shell?: { audioFocus?(on: boolean): void } }).Shell?.audioFocus?.(on); } catch {} };
@@ -561,6 +597,14 @@ class WaPlayer {
     const from = Math.max(0, c.lead - ONSET), soon = ctx.currentTime + (after ? 0.03 : 0.05);
     const breath = after ? Math.min(BREATH_MAX, Math.max(BREATH_MIN, (after.trail + c.lead) * BREATH_PART)) : 0;
     const when = after ? Math.max(soon, after.voiceEnd + breath - (c.lead - from)) : soon;
+    const cut = this.cut;
+    if (cut && !after) {
+      const a = Math.max(0, cut[0]), len = Math.max(0.05, Math.min(c.buf.duration, cut[1]) - a);
+      node.start(when, a, len);
+      const seg: Seg = { ...st, node, mark: null, at: when, voiceEnd: when + len, trail: 0, end: when + len, lead: a, dur: c.buf.duration };
+      node.onended = () => { try { node.disconnect(); } catch {} if (seg === this.cur) this.passed(seg); };
+      return seg;
+    }
     node.start(when, from);
     const seg: Seg = { ...st, node, mark: null, at: when, voiceEnd: when + Math.max(0.05, c.buf.duration - c.trail - from), trail: c.trail, end: when + c.buf.duration - from, lead: from, dur: c.buf.duration };
     // (its file's end: the listening's end, or the one after had not come in time)
@@ -674,8 +718,12 @@ class WaPlayer {
   get dur() { return this.cur?.dur ?? 0; }
   get span(): [number, number] { return this.stopAt ? [this.id - this.from, this.stopAt - this.from + 1] : [0, 1]; }
 
-  play(id: number, stopAt = 0, times = 0, rounds = 1) {
+  readonly cuts = true;
+  /** `cut`: of the one ayah `id`, only its sound between these two seconds (a part of a long ayah, in التلقين) */
+  private cut: [number, number] | null = null;
+  play(id: number, stopAt = 0, times = 0, rounds = 1, cut?: [number, number]) {
     this.from = id; this.stopAt = stopAt; this.times = times;
+    this.cut = cut && stopAt === id ? cut : null;
     this.rounds = stopAt ? rounds : 1;
     this.playing = true; this.byPhone = false;
     this.open(); shellFocus(true);

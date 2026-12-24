@@ -80,7 +80,7 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
 /** the reciter reads ayahs from..to once; resolves when it ends (or is stopped): true if his voice was really heard.
  *  (7.32) A sound that never starts (no connection, a line too weak) is given up after a while instead of being waited
  *  for without end. */
-export function listenOnce(from: number, to: number): Promise<boolean> {
+export function listenOnce(from: number, to: number, cut?: [number, number]): Promise<boolean> {
   return new Promise((resolve) => {
     const prev = player.onState;
     let begun = false, heard = false, over = false, still = 0, watch = 0;
@@ -91,7 +91,7 @@ export function listenOnce(from: number, to: number): Promise<boolean> {
       else if (begun || err) end();
     };
     document.body.classList.add("talqin");
-    player.play(from, to, 1);
+    player.play(from, to, 1, 1, cut);
     let last = -1;
     watch = window.setInterval(() => {
       const at = player.pos;

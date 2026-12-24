@@ -34,6 +34,8 @@ export interface Settings {
   autoBackup: boolean; // a backup file written once a week (Android)
   digits: "ar" | "en"; // the numerals of the interface: ١٢٣ or 123 (the mushaf's own are always ١٢٣)
   recordTakes: boolean; // each take's audio kept on the device, to share
+  talqinWaqf: boolean; // التلقين: a long ayah is taken in parts, at the stops where the reciter pauses
+  talqinLine: boolean; // التلقين: short ayahs are taken a line of the mushaf at a time, not one by one
   keepDays: 0 | 30 | 90 | 180 | 365; // السجل: takes and the wird's log older than this are deleted (0: kept always). Six months unless chosen; the first deletion is asked about (ui/app.ts autoPrune)
   pron: boolean; // فحص النطق والتجويد: the engine also judges makharij, harakat, shadda, madd and tajweed
   verifier: boolean; // «مدقّق الكلمات»: the engine's second look at each word (2.5); off unless the reciter turns it on in «وضع القراءة»
@@ -74,7 +76,7 @@ export function deleteSession(id: string) {
 const DEFAULTS: Settings = {
   theme: "dark", mushaf: "app", fontScale: 1, veil: false, blind: false, vibrate: true, confirm: "next-word",
   tier: "auto", listenBack: "wait", reciter: "Alafasy_128kbps", repeat: 1, segRep: 1, repInf: false, segInf: false, tjScheme: "classic", accent: "gold", nightBg: "deep", dayBg: "cream", dock: [...DOCK_KEYS], goal: 15, follow: true, jump: "hold", showMistakes: true, tafsir: "muyassar", hint: "word", autoHint: 0, heat: false, showSummary: true, plain: false, autoBackup: true,
- recordTakes: false, keepDays: 180, pron: false, verifier: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
+ recordTakes: false, talqinLine: true, talqinWaqf: true, keepDays: 180, pron: false, verifier: false, digits: "ar", widget: { ...WIDGET_DEFAULT } };
 
 function get<T>(k: string, d: T): T {
   try {
@@ -132,7 +134,7 @@ function cleanSettings(v: unknown): Settings {
   s.dock = Array.isArray(s.dock) && s.dock.length === 4 && DOCK_KEYS.every((k) => (s.dock as unknown[]).includes(k)) ? [...s.dock] : [...DOCK_KEYS];
   s.goal = Math.round(num(s.goal, 5, 120, DEFAULTS.goal));
   s.autoHint = Math.round(num(s.autoHint, 0, 60, DEFAULTS.autoHint));
-  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "pron", "verifier"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
+  for (const k of ["veil", "blind", "vibrate", "follow", "showMistakes", "heat", "showSummary", "plain", "autoBackup", "recordTakes", "talqinLine", "talqinWaqf", "pron", "verifier"] as const) if (typeof s[k] !== "boolean") s[k] = DEFAULTS[k];
   // «إظهار الأخطاء» turned off in an older version was the quiet reading: it is «قراءة فقط» now
   if (!s.showMistakes) { s.plain = true; s.showMistakes = true; }
   {

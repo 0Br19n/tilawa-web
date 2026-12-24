@@ -60,7 +60,7 @@ Notes from real use of this app are sent upstream: [#55](https://github.com/yazi
 
 - Recognition engine and listener models: [yazinsai/tilawa](https://github.com/yazinsai/tilawa) (code MIT; model weights CC BY 4.0). Training data and other attributions are listed in Tilawa's [NOTICE.md](https://github.com/yazinsai/tilawa/blob/main/NOTICE.md), which apply to the models shipped here.
 - Quran text: [Tanzil](https://tanzil.net) (Uthmani). Page layout and fonts of the printed mushafs: King Fahd Glorious Quran Printing Complex (QPC fonts), layout data via quran.com.
-- Tafsir: الميسر from Tanzil; others from [spa5k/tafsir_api](https://github.com/spa5k/tafsir_api). Recitations: [everyayah.com](https://everyayah.com).
+- Tafsir: الميسر from Tanzil; others from [spa5k/tafsir_api](https://github.com/spa5k/tafsir_api). Recitations: [everyayah.com](https://everyayah.com). Where a reciter pauses at the stop marks of long ayahs (`public/v1/waqf/`): derived from the word timings of [quran.com](https://quran.com)'s API.
 - Fonts: Amiri Quran, Readex Pro (OFL).
 - MP3 encoding of the takes' recordings: [lamejs](https://github.com/gideonstele/lamejs) (`@breezystack/lamejs`, LGPL-3.0), used unmodified as a separate worker file.
 
