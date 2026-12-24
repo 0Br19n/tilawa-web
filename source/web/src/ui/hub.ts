@@ -1,5 +1,4 @@
 // الأوراد: the list of today's wirds.
-import { talqinSheet } from "./talqin";
 import { syncLock } from "./lock";
 import { downloadsView, historyView, mapView, reviewView } from "./lazy";
 import { stats, state } from "../store";
@@ -7,7 +6,7 @@ import { ensureDay, loadPlan, dayProgress, pagesN, ofPages } from "../hifz";
 import { khatmToday, loadKhatm, khatmDay, khatmIds, khatmName, dropKhatm, addKhatm, useKhatm } from "../khatm";
 import { ICON, openSheet, toast, closeSheet, S, esc } from "./common";
 import { ensureThabit, loadThabit, thabitProgress, thabitIds, thabitName, dropThabit, addThabit, useThabit } from "../thabit";
-import { arNum, pageRange, pageOf } from "../data";
+import { arNum, pageRange, pageOf, ayahAt, surahName } from "../data";
 import { thabitLine, thabitSheet, startThabit } from "./thabit";
 import { plural } from "./shared";
 import { shell, loadRems, remSummary, remindersSheet, useWird } from "./widget";
@@ -25,6 +24,7 @@ export function hifzHub() {
   const st = stats();
   const plan = ensureDay(loadPlan());
   const hp = dayProgress(plan);
+  const last = lastRecited();
   // (7.31: several ورد تثبيت and ورد ختمة; one of the added ones left without being set up is cleared away)
   for (const id of thabitIds()) if (id && !loadThabit(id).enabled) dropThabit(id);
   for (const id of khatmIds()) if (id && !loadKhatm(id).enabled) dropKhatm(id);
@@ -49,11 +49,10 @@ export function hifzHub() {
     ${plan.enabled ? card("hifz", ICON.book, "ورد الحفظ", hDone, `أنجزت ${arNum(hp.total ? Math.round((hp.done / hp.total) * 100) : 0)}٪ من ورد اليوم`, hp.done, hp.total) : ""}
     ${ths.map((th) => { const tp = thabitProgress(th); return card(wk("thabit", th.id), ICON.layers, esc(thabitName(th)), tp.total > 0 && tp.done >= tp.total, thabitLine(th), tp.done, tp.total); }).join("")}
     ${ks.map((k) => { const kd = khatmDay(k); return card(wk("khatm", k.id), ICON.repeat, esc(khatmName(k)), kd.met, `${arNum(kd.read)} من ${ofPages(kd.goal)} · التالية ${arNum(k.pos)}`, kd.read, kd.goal); }).join("")}
-    <div class="wrow"><button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button>
-      ${lastRecited() ? `<button class="add-wird res" data-f="resume">${ICON.play} أكمل من حيث توقفت</button>` : ""}</div>
+    <div class="wrow"><button class="${kept ? "add-wird" : "btn primary wide"}" data-f="addwird">${ICON.plus} إضافة ورد</button></div>
     <h3 class="wh">أدوات</h3>
     <div class="wgrid">
-      ${tile("talqin", ICON.headph, "التلقين", "يقرأ القارئ وتعيد بعده")}
+      ${tile("resume", ICON.play, "أكمل تلاوتي", last ? `${surahName(ayahAt(last).s)} ${arNum(ayahAt(last).a)}` : "")}
       ${tile("quiz", ICON.target, "اختبرني")}
       ${tile("map", ICON.grid, "المحفوظ", plan.memorized.length ? pagesN(plan.memorized.length) : "")}
       ${tile("history", ICON.chart, "السجل", st.sessions ? `${plural(st.sessions, "تلاوة واحدة", "تلاوتان", "تلاوات", "تلاوة")}` : "")}
@@ -109,7 +108,6 @@ export function wireFeatureRows(body: HTMLElement) {
       if (live || starting) return void toast("أوقف التلاوة أولاً ثم استمع");
       closeSheet(); const [from, to] = pageRange(mushaf.page); player.play(from, to);
     }
-    else if (f === "talqin") talqinSheet();
     else if (f === "resume" && !last) toast("لا تلاوة سابقة بعد. اضغط المايك وابدأ من أي موضع", "", 3000);
     else if (f === "resume" && last) {
       const nx = Math.min(6236, last + 1);

@@ -40,15 +40,19 @@ async function open(settings = {}, page = 3) {
 }
 {
   const h = await open();
+  // (7.48, the owner: «التلقين مكانه يكون مع السماع»: chosen from the listening's options, once the passage and the
+  // reciter are; «أكمل تلاوتي» is back in its place in «أدوات»)
   await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450);
   const tiles = await h.p.evaluate(() => [...document.querySelectorAll("#sheet .wtile")].map((x) => x.querySelector("b").textContent));
-  ok(tiles.includes("التلقين") && !tiles.includes("أكمل تلاوتي"), "«أدوات»: التلقين in place of «أكمل تلاوتي»: " + tiles.join("، "));
-  await h.p.click('#sheet [data-f="talqin"]'); await h.p.waitForTimeout(450);
-  ok((await h.txt("#sheet-title")) === "التلقين" && await h.p.evaluate(() => document.querySelector("#tq-by .on").dataset.v === "range" && document.getElementById("tq-fa").value === "6" && document.getElementById("tq-ta").value === "16") && (await h.txt("#tq-each")) === "٣" && (await h.txt("#tq-whole")) === "١", "its sheet: the passage picked as in the listening options (the page in view), each ayah three times, the passage once");
+  ok(!tiles.includes("التلقين") && tiles.includes("أكمل تلاوتي"), "«أدوات»: «أكمل تلاوتي» again, and no التلقين: " + tiles.join("، "));
+  await h.p.evaluate(() => document.getElementById("sheet-x").click()); await h.p.waitForTimeout(300);
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
+  await h.p.selectOption("#ls-ta", "7"); await h.p.waitForTimeout(100);
+  await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
+  ok((await h.txt("#sheet-title")) === "التلقين" && (await h.txt("#tq-each")) === "٣" && (await h.txt("#tq-whole")) === "١", "«تلقين» in the listening's options opens what is left to choose: each part three times, the passage once");
   await h.p.screenshot({ path: "/tmp/talqin730-sheet.png" });
-  await h.p.selectOption("#tq-ta", "7"); await h.p.waitForTimeout(100);
   await h.p.click('[data-tq="each:-1"]'); await h.p.waitForTimeout(80);
-  ok((await h.txt("#tq-each")) === "٢" && /٦ إلى ٧ · آيتان/.test(await h.txt("#tq-what")), "two ayahs, each twice: " + (await h.txt("#tq-what")));
+  ok((await h.txt("#tq-each")) === "٢" && /٦ إلى ٧/.test(await h.txt("#tq-what")), "the passage chosen there is the one taken, each twice: " + (await h.txt("#tq-what")));
   for (let i = 0; i < 3; i++) await h.p.click('[data-tq="whole:-1"]');
   ok((await h.txt("#tq-whole")) === "بلا", "the passage's count goes down to none");
   await h.p.click('[data-tq="whole:1"]');
@@ -88,15 +92,15 @@ async function open(settings = {}, page = 3) {
   const tk = await h.takes();
   ok(tk.length === 1 && tk[0].kind === "talqin", "kept as a take named «تلقين»: " + JSON.stringify(tk));
   // the counts chosen are kept
-  await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450); await h.p.click('#sheet [data-f="talqin"]'); await h.p.waitForTimeout(450);
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
   ok((await h.txt("#tq-each")) === "٢" && (await h.txt("#tq-whole")) === "١", "the counts chosen last are kept");
   await h.close();
 }
 // one ayah; the microphone stopped while the reciter reads
 {
   const h = await open();
-  await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450); await h.p.click('#sheet [data-f="talqin"]'); await h.p.waitForTimeout(450);
-  await h.p.selectOption("#tq-ta", "6"); await h.p.waitForTimeout(100);
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
+  await h.p.selectOption("#ls-ta", "6"); await h.p.waitForTimeout(100); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   ok(await h.until(/استمع للقارئ.*٦ · ١ من ٣/), "one ayah, three times: " + (await h.cue()));
@@ -109,8 +113,8 @@ async function open(settings = {}, page = 3) {
 // with the ayahs hidden
 {
   const h = await open({ veil: true });
-  await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450); await h.p.click('#sheet [data-f="talqin"]'); await h.p.waitForTimeout(450);
-  await h.p.selectOption("#tq-ta", "6"); await h.p.waitForTimeout(100); await h.p.click('[data-tq="each:-1"]'); await h.p.click('[data-tq="each:-1"]');
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
+  await h.p.selectOption("#ls-ta", "6"); await h.p.waitForTimeout(100); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450); await h.p.click('[data-tq="each:-1"]'); await h.p.click('[data-tq="each:-1"]');
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   ok(await h.until(/أعد بعد القارئ/), "ayahs hidden: the same turns");

@@ -10,6 +10,7 @@ import { live, starting } from "./live";
 import { repHtml, repWire } from "./player";
 import { ayahSheet } from "./shared";
 import { rangePicker } from "./range";
+import { talqinSheet } from "./talqin";
 
 /** «خيارات التلاوة» for an ayah: this ayah alone, from it onward, or the passage options */
 export function listenSheet(id: number) {
@@ -49,7 +50,8 @@ export function listenMore(fromAyah?: number, back?: () => void) {
     <h3>التكرار</h3>
     ${repHtml("ls-seg", "تكرار المقطع")}
     ${repHtml("ls-rep", "تكرار الآية")}
-    <div class="btns"><button class="btn primary wide" id="ls-go">${ICON.play} استمع</button></div>`, back ? { back } : {});
+    <div class="btns"><button class="btn primary wide" id="ls-go">${ICON.play} استمع</button></div>
+    <div class="btns"><button class="btn wide" id="ls-tq">تلقين: يقرأ القارئ وتعيد بعده</button></div>`, back ? { back } : {});
   pick.wire(body);
   const sel = (id: string) => $<HTMLSelectElement>(id);
   sel("ls-rec").onchange = () => { settings.reciter = sel("ls-rec").value; saveSettings(); };
@@ -57,6 +59,8 @@ export function listenMore(fromAyah?: number, back?: () => void) {
   repWire("ls-seg", "segRep", "segInf");
   repWire("ls-rep", "repeat", "repInf");
   $("ls-go").onclick = () => { const [a, b] = pick.span(); closeSheet(); player.play(a, b, 0, settings.segInf ? 0 : settings.segRep); };
+  // (7.48, the owner: «التلقين مكانه يكون مع السماع… يحدد اللي يبي يسمعه كل شيء، بعدين يقدر يختار تلقين»)
+  $("ls-tq").onclick = () => { const [a, b] = pick.span(); talqinSheet(a, b, () => listenMore(a, back)); };
 }
 /** the reader's bookmarks, newest first (the third tab of the index) */
 export function bookmarksHtml(): string {

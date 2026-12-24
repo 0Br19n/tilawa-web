@@ -1089,6 +1089,9 @@ export function syncSeg() {
   if (!mushaf) return;
   mushaf.setSegEnd(null);
   const cue = $("cue");
+  // (التلقين, the reader's turn: «أعد السماع» is there)
+  document.body.classList.toggle("tq-turn", !!S.talqin && !!live && liveKind === "talqin" && !S.talqin.passed && !!S.talqin.again);
+  document.body.classList.toggle("tq-on", !!S.talqin && !!live && liveKind === "talqin");
   if (S.talqin && live && liveKind === "talqin") { mushaf.setPart(S.talqin.keys); cue.classList.remove("big"); cue.innerHTML = S.talqin.cue; cue.hidden = false; return; }
   const on = !!live && !plainTake && liveKind === "hifz";
   const dr = on ? drillOf(mushaf.page) : null;

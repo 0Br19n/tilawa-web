@@ -43,13 +43,16 @@ async function open(settings = {}, page = 3) {
   return h;
 }
 
-const start = async (h, fa, ta, each = 1, su = 0) => {
-  await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450);
-  await h.p.click('#sheet [data-f="talqin"]'); await h.p.waitForTimeout(450);
-  if (su) { await h.p.selectOption("#tq-fs", String(su)); await h.p.waitForTimeout(80); await h.p.selectOption("#tq-ts", String(su)); await h.p.waitForTimeout(80); }
-  if (fa) { await h.p.selectOption("#tq-ta", String(ta)); await h.p.waitForTimeout(80); await h.p.selectOption("#tq-fa", String(fa)); await h.p.waitForTimeout(80); await h.p.selectOption("#tq-ta", String(ta)); await h.p.waitForTimeout(80); }
+const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
+  // (7.48: from the listening's options, where the passage and the reciter are chosen)
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
+  if (su) { await h.p.selectOption("#ls-fs", String(su)); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-ts", String(su)); await h.p.waitForTimeout(80); }
+  if (fa) { await h.p.selectOption("#ls-ta", String(ta)); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-fa", String(fa)); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-ta", String(ta)); await h.p.waitForTimeout(80); }
+  if (rec) { await h.p.selectOption("#ls-rec", rec); await h.p.waitForTimeout(80); }
+  await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
   for (let i = 3; i > each; i--) await h.p.click('[data-tq="each:-1"]');
-  const note = await h.txt("#sheet .set small");
+  const note = await h.txt("#tq-size .on");
+  if (size) { await h.p.click(`#tq-size [data-v="${size}"]`); await h.p.waitForTimeout(80); }
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   return note;
@@ -58,9 +61,24 @@ const start = async (h, fa, ta, each = 1, su = 0) => {
 {
   const h = await open({}, 593);
   const note = await start(h, 1, 14, 1, 89);
-  ok(/سطراً سطراً/.test(note), "the sheet says so: " + note);
+  ok(note === "سطر", "«مقدار كل مرة» is «سطر» unless chosen otherwise: " + note);
   ok(await h.until(/استمع للقارئ.*الفَجر ١ إلى ٤/), "it begins with the first four ayahs together (the mushaf's first line of الفجر): " + (await h.cue()));
   ok(await h.until(/أعد بعد القارئ.*١ إلى ٤/, 20000), "then the reader's turn, the same four");
+  // (7.47) «أعد السماع» in the reader's turn: the reciter once more, then the turn again; not counted
+  const vis = () => h.p.evaluate(() => { const e = document.getElementById("tq-again"), c = getComputedStyle(e); return c.visibility !== "hidden" && getComputedStyle(e.parentElement).display !== "none"; });
+  ok(await vis(), "«أعد السماع» is there in the reader's turn");
+  const n0 = await h.p.evaluate(() => window.__st.length);
+  await h.p.click("#tq-again");
+  ok(await h.until(/استمع للقارئ.*١ إلى ٤/, 4000) && !(await vis()), "pressed: the reciter reads the same again, and the button goes while he does: " + (await h.cue()));
+  ok(await h.until(/أعد بعد القارئ.*١ إلى ٤/, 20000) && (await h.p.evaluate(() => window.__st.length)) >= n0 + 4, "then the reader's turn again: " + (await h.cue()));
+  // (7.48) the part after and the part before
+  await h.p.click("#tq-next");
+  ok(await h.until(/استمع للقارئ.*الفَجر ٥ إلى ٦/, 5000), "«التالي»: the next part, with no reading: " + (await h.cue()));
+  await h.p.waitForTimeout(700);
+  await h.p.click("#tq-prev");
+  ok(await h.until(/استمع للقارئ.*الفَجر ١ إلى ٤/, 5000), "«السابق» while the reciter reads: back to the part before, from its start: " + (await h.cue()));
+  ok(await h.isLive(), "and the تلقين goes on");
+  ok(await h.until(/أعد بعد القارئ.*١ إلى ٤/, 20000), "to the reader's turn");
   ok(["089001", "089002", "089003", "089004"].every((x) => h.asked.slice(0, 8).includes(x)), "the reciter read the four: " + h.asked.slice(0, 6).join(" "));
   const k = []; for (let a = 1; a <= 4; a++) k.push(...(await h.keys(89, a)));
   await h.p.waitForTimeout(1500);
@@ -69,11 +87,36 @@ const start = async (h, fa, ta, each = 1, su = 0) => {
   await h.p.click("#mic"); await h.p.waitForTimeout(1500);
   await h.close();
 }
+// 1b. «قصير»: an ayah at a time; «أطول»: two lines
+{
+  const h = await open({}, 593);
+  await start(h, 1, 14, 1, 89, "s");
+  ok(await h.until(/استمع للقارئ.*الفَجر ١( |$)/) && !/إلى/.test(await h.cue()), "«قصير»: the first ayah alone: " + (await h.cue()));
+  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.close();
+  const g = await open({}, 593);
+  await start(g, 1, 14, 1, 89, "l");
+  ok(await g.until(/استمع للقارئ.*الفَجر ١ إلى [٦-٩]/), "«أطول»: two lines of it together: " + (await g.cue()));
+  await g.p.click("#mic"); await g.p.waitForTimeout(1500);
+  await g.close();
+}
+// 1c. the reciter chosen in the sheet itself
+{
+  const h = await open({}, 604);
+  const all = [];
+  h.p.on("request", (r) => { if (/everyayah/.test(r.url())) all.push(r.url()); });
+  await start(h, 0, 0, 1, 0, "", "Husary_128kbps");
+  ok(await h.until(/استمع للقارئ/), "started with the reciter chosen in the listening's options");
+  await h.p.waitForTimeout(800);
+  ok(all.length > 0 && all.every((u) => /Husary_128kbps/.test(u)) && (await h.p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).reciter)) === "Husary_128kbps", "his files are the ones asked for, and he is the listening's reciter too: " + all[0]?.split("/").slice(-2).join("/"));
+  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.close();
+}
 // 2. turned off: an ayah at a time, as before
 {
   const h = await open({ talqinLine: false }, 593);
   await start(h, 1, 14, 1, 89);
-  ok(await h.until(/استمع للقارئ.*الفَجر ١( |$)/) && !/إلى/.test(await h.cue()), "«سطراً سطراً» off: the first ayah alone: " + (await h.cue()));
+  ok(await h.until(/استمع للقارئ.*الفَجر ١( |$)/) && !/إلى/.test(await h.cue()), "one who had turned «سطراً سطراً» off in 7.45 begins at «قصير»: the first ayah alone: " + (await h.cue()));
   await h.p.click("#mic"); await h.p.waitForTimeout(1500);
   await h.close();
 }
@@ -90,7 +133,7 @@ if (fs.existsSync("/tmp/ay2/Alafasy_128kbps_002255.mp3")) {
   const h = await open({}, 42);
   await start(h, 255, 255);
   ok(await h.until(/استمع للقارئ.*البَقَرَة ٢٥٥ · جزء ١ من ٦/, 20000), "آية الكرسي in six parts: " + (await h.cue()));
-  await h.p.waitForTimeout(1200);
+  await h.p.waitForTimeout(3000);
   const s1 = (await h.p.evaluate(() => window.__st)).at(-1);
   ok(s1 && s1.o === 0 && Math.abs(s1.d - 7.9) < 0.4, "the reciter reads the first part alone, to his pause after «القيوم»: " + JSON.stringify(s1));
   ok(await h.until(/أعد بعد القارئ.*جزء ١ من ٦/, 15000), "then the reader's turn");
@@ -99,11 +142,19 @@ if (fs.existsSync("/tmp/ay2/Alafasy_128kbps_002255.mp3")) {
   await h.p.waitForTimeout(1500);
   await h.read(k.slice(0, 7), 900);
   ok(await h.until(/استمع للقارئ.*جزء ٢ من ٦/), "read to «القيوم»: the second part (" + lit + " words were lit): " + (await h.cue()));
-  await h.p.waitForTimeout(600);
+  await h.p.waitForTimeout(3000);
   const s2 = (await h.p.evaluate(() => window.__st)).at(-1);
   ok(s2 && Math.abs(s2.o - 7.9) < 0.4 && Math.abs(s2.o + s2.d - 13.7) < 0.4, "the reciter reads from that pause to the next (after «ولا نوم»): " + JSON.stringify(s2));
   await h.p.click("#mic"); await h.p.waitForTimeout(1500);
   await h.close();
+  // «قصير»: at every pause of his, a stop mark or not
+  const s = await open({}, 42);
+  await start(s, 255, 255, 1, 0, "s");
+  ok(await s.until(/استمع للقارئ.*البَقَرَة ٢٥٥ · جزء ١ من/, 20000), "«قصير»: " + (await s.cue()));
+  const parts = "٠١٢٣٤٥٦٧٨٩".indexOf(((await s.cue()).match(/من ([٠-٩]+)/) ?? [])[1] ?? "");
+  ok(parts >= 7, "more parts than «سطر»'s six: " + parts);
+  await s.p.click("#mic"); await s.p.waitForTimeout(1500);
+  await s.close();
   // turned off: the ayah whole
   const g = await open({ talqinWaqf: false }, 42);
   await start(g, 255, 255);

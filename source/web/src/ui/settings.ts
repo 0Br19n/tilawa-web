@@ -80,7 +80,6 @@ export function settingsSheet() {
     <div class="set"><span>تقليب الصفحات مع التلاوة</span>${sw("follow", settings.follow)}</div>
     <div class="set"><span>نتيجة التلاوة بعد الانتهاء</span>${sw("showSummary", settings.showSummary)}</div>
     <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
-    <div class="set"><span>التلقين: الآيات القصيرة سطراً سطراً</span>${sw("talqinLine", settings.talqinLine)}</div>
     <div class="set"><span>التلقين: الآية الطويلة تُقسم عند الوقف</span>${sw("talqinWaqf", settings.talqinWaqf)}</div>
     <div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
     <div class="set"><span>نموذج الاستماع<small id="tier-note">${tierNote()}</small></span>${seg("tier", [["auto", "تلقائي"], ["full", "كامل"], ["lite", "خفيف"]], settings.tier)}</div>

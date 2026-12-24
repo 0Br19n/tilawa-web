@@ -521,22 +521,28 @@ function gapsIn(x: Float32Array, sr: number, from: number, to: number): [number,
   return out;
 }
 /**
- * (7.45, the owner: «الآيات الطويلة اللي فيها وقفات خليه يوقف على الوقفات») Where a long ayah may be taken in parts for
- * التلقين. `row` is the app's own record for this reciter and ayah (public/v1/waqf/, made from quran.com's word times
- * of the same recordings): the ms its last word ends, then for each stop mark the word it follows and the ms that
- * word ends. A cut is made only where he does pause there: a pause of his in the file within a third of a second of
- * that time; a mark he reads through is not a cut. And only if the file is that recording at all (its voice ends
- * where the record says, within a second). → after which word, and the second in the file (the pause's middle).
+ * (7.45, the owner: «الآيات الطويلة اللي فيها وقفات خليه يوقف على الوقفات»; 7.48: «القصير خليه يقسم الآيات») Where an
+ * ayah may be taken in parts for التلقين: where this reciter pauses in it. Each ayah is one file, so the words a
+ * pause falls between are known from the app's own record for this reciter (public/v1/waqf/<reciter>.json, made from
+ * quran.com's word times of the same recordings): `ends`, the tenth of a second each word of the ayah ends at.
+ * A cut is a pause of his in the file (see `gapsIn`) with a word ending within a third of a second of it; with
+ * `stops` (after which words the mushaf has a stop mark), only at those. The sound is never cut where he does not
+ * pause. And only if the file is that recording at all: its voice ends where the record says, within a second.
+ * → after which word (from 1), and the second in the file (the pause's middle).
  */
-export async function pauseCuts(id: number, row: (number | number[])[]): Promise<{ w: number; t: number }[]> {
-  if (row.length < 2 || !Off() || typeof AudioBuffer !== "function") return [];
-  const c = await clipFor(id), total = Number(row[0]) / 1000;
+export async function pauseCuts(id: number, ends: number[], stops: number[] | null): Promise<{ w: number; t: number }[]> {
+  if (ends.length < 2 || !Off() || typeof AudioBuffer !== "function") return [];
+  const c = await clipFor(id), total = (ends[ends.length - 1] ?? 0) / 10;
   if (Math.abs(c.buf.duration - c.trail - total) > 1) return [];
   const out: { w: number; t: number }[] = [];
-  for (const x of row.slice(1)) {
-    if (!Array.isArray(x)) continue;
-    const t = Number(x[1]) / 1000, g = c.gaps.find(([a, b]) => a - 0.35 <= t && t <= b + 0.35);
-    if (g) out.push({ w: Number(x[0]), t: (g[0] + g[1]) / 2 });
+  let from = 0;
+  for (const [a, b] of c.gaps) {
+    // (the word that ends at this pause: the one whose end is nearest to where the pause begins)
+    let best = -1, bd = Infinity;
+    for (let k = from; k < ends.length - 1; k++) { const t = ends[k]! / 10; if (t > b + 0.35) break; if (t < a - 0.35) continue; const d = Math.abs(t - a); if (d < bd) { bd = d; best = k; } }
+    if (best < 0) continue;
+    from = best + 1;
+    if (!stops || stops.includes(best + 1)) out.push({ w: best + 1, t: (a + b) / 2 });
   }
   return out;
 }

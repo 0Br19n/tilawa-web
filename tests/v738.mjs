@@ -119,10 +119,11 @@ if (on(3)) {
 // ---------- 4. التلقين: two surahs, and «أعده» ----------
 if (on(4)) {
   const h = await open({ "tasmee.talqin": { each: 1, whole: 1 } }, {}, { page: 604, secs: 1 });
-  await h.c('[data-open="hifzhub"]'); await h.c('#sheet [data-f="talqin"]', 600);
+  await h.c('#dock [data-open="listen"]', 600);
   // from the last ayah of الفلق to the first of الناس
-  await h.p.selectOption("#tq-fs", "113"); await h.p.waitForTimeout(80); await h.p.selectOption("#tq-fa", "5"); await h.p.waitForTimeout(80);
-  await h.p.selectOption("#tq-ts", "114"); await h.p.waitForTimeout(80); await h.p.selectOption("#tq-ta", "1"); await h.p.waitForTimeout(80);
+  await h.p.selectOption("#ls-fs", "113"); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-fa", "5"); await h.p.waitForTimeout(80);
+  await h.p.selectOption("#ls-ts", "114"); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-ta", "1"); await h.p.waitForTimeout(80);
+  await h.c("#ls-tq", 500);
   const what = await h.p.textContent("#tq-what");
   await h.c("#tq-go"); await h.live();
   const f5 = await h.words(113, 5), n1 = await h.words(114, 1);
@@ -525,12 +526,13 @@ if (on(27)) {
 if (on(26)) {
   const T = Date.now() - 3600000;
   const e = await open({ "tasmee.hifz": plan }); await e.c('[data-open="hifzhub"]', 500);
-  ok(!(await e.p.evaluate(() => !!document.querySelector('#sheet [data-f="resume"]'))), "الأوراد, nothing recited yet: no «أكمل من حيث توقفت»");
+  // (7.48, the owner: «مكان التلقين ذاك حط أكمل القراءة مثل ما كان قبل»: the card in «أدوات» again, and the small button gone)
+  ok(await e.p.evaluate(() => !document.querySelector('#sheet .add-wird.res') && !!document.querySelector('#sheet .wtile[data-f="resume"]')), "الأوراد: «أكمل تلاوتي» is a card in «أدوات» again, not a small button");
   await e.close();
   const h = await open({ "tasmee.hifz": plan, "tasmee.sessions": [{ id: "1", start: T, ms: 60000, mode: "free", kind: "tasmee", ayahs: [2140, 2141, 2142], mistakes: [] }] });
   await h.c('[data-open="hifzhub"]', 500);
-  const b0 = await h.p.evaluate(() => { const r = document.querySelector('#sheet [data-f="resume"]'), a = document.querySelector('#sheet [data-f="addwird"]'), x = r?.getBoundingClientRect(), y = a?.getBoundingClientRect(); return r ? { txt: r.textContent.trim(), sameRow: Math.abs(x.top - y.top) < 6, h: Math.round(x.height), fits: x.left >= 0 && x.right <= innerWidth } : null; });
-  ok(b0 && /أكمل من حيث توقفت/.test(b0.txt) && b0.sameRow && b0.h < 40 && b0.fits, "after a recitation: a small «أكمل من حيث توقفت» beside «إضافة ورد»: " + JSON.stringify(b0));
+  const b0 = await h.p.evaluate(() => document.querySelector('#sheet .wtile[data-f="resume"]')?.textContent.replace(/\s+/g, " ").trim() ?? "");
+  ok(/أكمل تلاوتي.*الكَهف|أكمل تلاوتي.*الكهف/.test(b0), "after a recitation: the card says where it goes on from: " + b0);
   await h.c('#sheet [data-f="resume"]', 900);
   const at = await h.p.evaluate(() => ({ sheet: !document.getElementById("sheet").hidden, page: +document.querySelector("#pager .slide.on, #pager .slide[aria-current]")?.dataset.p || 0 }));
   const pg = await h.p.evaluate(() => { for (let n = 280; n < 320; n++) if (window.pageKeys(n).some((k) => k.startsWith("18:3:"))) return n; return 0; });

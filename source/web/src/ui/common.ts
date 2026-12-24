@@ -54,7 +54,7 @@ export const S: {
   wird: { kind: "hifz" | "thabit" | "khatm"; pages: number[]; part?: "new" | "near" | "far" | "must"; id?: string; done?: number[] } | null;
   /** (7.30) التلقين (ui/talqin.ts): the stretch to repeat after the reciter now, its last word, the line shown above, and
    *  what happens when its end is read. `passed`: its end was read (or the reciter is still reading: nothing counts) */
-  talqin: { keys: string[]; end: { id: number; w: number }; cue: string; passed: boolean; onEnd: () => void } | null;
+  talqin: { keys: string[]; end: { id: number; w: number }; cue: string; passed: boolean; onEnd: () => void; again?: () => void; go?: (d: number) => void } | null;
 } = {
   sheetClose: null,
   sheetStep: null,

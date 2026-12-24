@@ -15,7 +15,8 @@ const hub = async () => { await p.evaluate(() => { document.getElementById("ask"
 
 // (7.30: «أكمل تلاوتي» gave its place in «أدوات» to «التلقين»)
 await hub();
-ok(await p.evaluate(() => !document.querySelector('#sheet [data-f="resume"]') && !!document.querySelector('#sheet [data-f="talqin"]')), "«أدوات»: التلقين, and no «أكمل تلاوتي»");
+// (7.48: back again; التلقين is in the listening's options)
+ok(await p.evaluate(() => !!document.querySelector('#sheet [data-f="resume"]') && !document.querySelector('#sheet [data-f="talqin"]')), "«أدوات»: «أكمل تلاوتي», and no التلقين");
 // the wizard: the sheet's own back arrow goes one step back
 await p.click('[data-f="addwird"]'); await p.waitForTimeout(300); await p.click('[data-f="hifz"]'); await p.waitForTimeout(400);
 await p.click("#wz-next"); await p.waitForTimeout(200); await p.click("#wz-next"); await p.waitForTimeout(200);

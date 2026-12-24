@@ -1020,3 +1020,11 @@ body.lite .w { transition: background .2s; }
 .wrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .wrow .btn.wide { flex: 1 1 100%; }
 .add-wird.res { border-style: solid; color: var(--gilt); }
+
+/* (7.47–7.48) التلقين: the part before and the part after, and in the reader's turn the reciter once more */
+#tq-bar { display: none; position: fixed; inset-inline: 0; margin-inline: auto; width: max-content; bottom: calc(env(safe-area-inset-bottom) + 124px); z-index: 7; gap: 8px; align-items: center; }
+body.live.tq-on #tq-bar { display: flex; }
+#tq-bar button { padding: 9px 18px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); background: color-mix(in srgb, var(--gilt) 20%, var(--paper)); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; }
+#tq-prev, #tq-next { padding-inline: 15px !important; font-size: 18px !important; line-height: 1; }
+#tq-again { visibility: hidden; }
+body.tq-turn #tq-again { visibility: visible; }

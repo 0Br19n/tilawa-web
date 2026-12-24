@@ -63,7 +63,7 @@ await act("  → أخطائي", () => c('[data-f="review"]'));
 await act("  ← back", () => c("#sheet-back"));
 await act("  → اختبرني", () => c('[data-f="quiz"]'));
 await act("  ← back", () => c("#sheet-back"));
-await act("  → التلقين", () => c('[data-f="talqin"]'));
+await act("  → أكمل تلاوتي", () => c('[data-f="resume"]'));
 await act("close", x);
 await act("open الإعدادات", () => c("#set-top"));
 await act("  → المظهر", () => c("#look-open"));
