@@ -2,7 +2,7 @@
 import { juzFirstPage, rubFirstPage, pageRange, juzOf, rubOf, arNum, TOTAL_PAGES, ayahAt, rubFirstAyah, surahName, pageOf, pageNames } from "../data";
 import { RUB_AR } from "../mushaf";
 import { live, starting, syncSeg } from "./live";
-import { toast, $, S } from "./common";
+import { toast, $, S, undoToast } from "./common";
 import { mushaf } from "./app";
 import { settings, state, holdVeil, saveSettings } from "../store";
 import { syncVeil } from "./veil";
@@ -105,9 +105,12 @@ export function init() {
     const p = mushaf.page;
     let b = state.bookmarks;
     const had = b.some((id) => pageOf(id) === p);
+    const was = b, gone = b.filter((id) => pageOf(id) === p).length;
     b = had ? b.filter((id) => pageOf(id) !== p) : [...b, pageRange(p)[0]];
     state.bookmarks = b;
     onPage(p);
+    // (review 12-24: one press took every mark on the page, those put on its ayahs too, with no way back)
+    if (gone > 1) undoToast(`حُذفت ${arNum(gone)} علامات من الصفحة`, () => { state.bookmarks = was; onPage(mushaf.page); });
   };
   // three steps: shown → hidden (the page stays, words appear as you recite) → بلا مصحف (no page at all) → shown
   $("veil").onclick = () => {

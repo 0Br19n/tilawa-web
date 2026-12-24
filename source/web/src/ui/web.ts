@@ -12,11 +12,11 @@ export async function checkVersion() {
   try {
     const last = Number(localStorage.getItem("tasmee.verCheck") || 0);
     if (Date.now() - last < 12 * 3600000) return;
-    localStorage.setItem("tasmee.verCheck", String(Date.now()));
     const android = !!shell();
     const url = android ? "https://0br19n.github.io/tilawa-web/app/version.json" : new URL("version.json", location.href).href;
     const r = await fetch(url, { cache: "no-store" });
     if (!r.ok) return;
+    localStorage.setItem("tasmee.verCheck", String(Date.now())); // (once it answered: a line that failed asks again next time)
     const v = (await r.json()) as { version?: string; apk?: string };
     if (!v.version || !(parseFloat(v.version) > parseFloat(__APP_VERSION__))) return;
     const ar = (x: string) => x.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d));

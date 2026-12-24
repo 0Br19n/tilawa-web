@@ -134,7 +134,7 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
       <button class="btn" id="a-rep">${ICON.repeat} كرّر هذه الآية</button>
       <button class="btn" id="a-bm">${ICON.bm} ${isBm ? "إزالة العلامة" : "علامة مرجعية"}</button>
       <button class="btn" id="a-copy">${ICON.copy} نسخ الآية</button>
-      ${wk && !mushaf.marks.has(wk) ? `<button class="btn wide" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «${esc(ay.w[word - 1] ?? "")}» خطأ</button>` : ""}
+      ${wk && !mushaf.marks.has(wk) ? `<button class="btn wide" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «<span class="qw">${esc(ay.w[word - 1] ?? "")}</span>» خطأ</button>` : ""}
     </div>
     <h3>التفسير</h3>
     <div class="tabs" id="tf-tabs">${TAFSIRS.map((t) => `<button data-tf="${t.id}">${t.name}</button>`).join("")}</div>

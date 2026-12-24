@@ -1,5 +1,5 @@
 // The Android shell bridge, reminders, and the home-screen widget's rows and its «أتممت».
-import { logW, quietly, WLOG, WDAYS } from "../wlog";
+import { logW, quietly, lookAhead, WLOG, WDAYS } from "../wlog";
 import { ayahAt, pageRange, surahName, arNum, TOTAL_PAGES, pageNames, pageHead, pageSurahs, onDay, dayNow } from "../data";
 import { esc, toast, ask, undoToast, $, openSheet, timeName, pickTime } from "./common";
 import { loadPlan, ensureDay, dayProgress, summaryLine, nextDaySummary, pagesN, todayKey, target, nearPages, readDone, savePlan, needTest, markTested, setMustRead, mustRead, bumpReview, tasmeeOf, hasQuiz, quizOk, quizPassed, releaseHeld, halfName, revCount } from "../hifz";
@@ -230,7 +230,7 @@ export function widgetAfter(rows: WRow[]) {
   // a line for every page of الجوار and المراجعة not yet read («قراءة المراجعة · صفحة…», never read), and the day
   // shown as it would be after «أتممت»
   const keys = ["tasmee.hifz", "tasmee.thabit", "tasmee.khatm", "tasmee.thabits", "tasmee.khatms", WLOG, WDAYS];
-  quietly(() => keepWirds(() => {
+  lookAhead(() => quietly(() => keepWirds(() => {
   for (const row of rows) {
     if (!row.x) continue;
     const before = keys.map((k) => localStorage.getItem(k)), d0 = kindDone(row.k);
@@ -241,7 +241,7 @@ export function widgetAfter(rows: WRow[]) {
       if (r2) { row.r = { s: r2.s, n: r2.n, a: r2.a, done: r2.done }; row.dd = kindDone(row.k) - d0; }
     } catch {} finally { keys.forEach((k, i) => { try { if (before[i] == null) localStorage.removeItem(k); else if (localStorage.getItem(k) !== before[i]) localStorage.setItem(k, before[i]!); } catch { /* full: left as it is */ } }); }
   }
-  }));
+  })));
 }
 /** today's rows of every wird kept */
 export function allRows(plan: ReturnType<typeof loadPlan>): WRow[] {

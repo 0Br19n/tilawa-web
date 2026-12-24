@@ -223,6 +223,7 @@ export class Live {
       } as unknown as TilawaSession;
       this.started = Date.now();
       this.mic = await startMicrophone(bridge, { onLevel, prepared });
+      for (const t of (await prepared.stream).getAudioTracks()) t.addEventListener("ended", () => { if (this.off) onCrash?.("انقطع المايك، فتوقفت التلاوة. ما قرأته محفوظ."); });
     } catch (e) {
       prepared.release();
       if (this.off) listeners.delete(this.off);

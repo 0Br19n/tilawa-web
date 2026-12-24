@@ -1,3 +1,4 @@
+import { isFull, FULL_MSG } from "./full";
 import { ayahAt, itemAt, surahAt } from "./data";
 import { settings } from "./store";
 
@@ -55,11 +56,16 @@ export function download(rec: string, list: number[]) {
     emit();
     return;
   }
+  // (review 12-24: another reciter's download in the middle of this one ended it for good, without a word. It waits
+  // now, and goes on by itself when the new one is done)
+  if (job && !job.cancelled && !job.error && job.queue.length) held.push({ rec: job.rec, list: [...job.queue] });
   if (job) job.cancelled = true;
   job = { rec, queue: [...want], done: 0, total: want.reduce((n, s) => n + surahAt(s).n, 0), current: itemAt(want, 0), cancelled: false };
   run(job);
 }
-export function cancelDownload() { if (job) { job.cancelled = true; job = null; emit(); } }
+const held: { rec: string; list: number[] }[] = [];
+export function cancelDownload() { held.length = 0; if (job) { job.cancelled = true; job = null; emit(); } }
+
 
 async function run(j: Job) {
   const cache = await caches.open(cacheName(j.rec));
@@ -68,7 +74,7 @@ async function run(j: Job) {
     j.current = s;
     emit();
     const n = surahAt(s).n;
-    let bytes = 0, ok = true;
+    let bytes = 0, ok = true, noRoom = false;
     let next = 1;
     const worker = async () => {
       while (next <= n && !j.cancelled) {
@@ -87,9 +93,9 @@ async function run(j: Job) {
               await cache.put(url, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }));
               r = res;
               break;
-            } catch { await new Promise((z) => setTimeout(z, 800 * (tries + 1))); }
+            } catch (e) { if (isFull(e)) { noRoom = true; break; } await new Promise((z) => setTimeout(z, 800 * (tries + 1))); }
           }
-          if (!r) { ok = false; j.cancelled = true; j.error = "انقطع الاتصال أثناء التحميل. تأكد من الإنترنت ثم أكمل التحميل."; }
+          if (!r) { ok = false; j.cancelled = true; j.error = noRoom ? FULL_MSG : "انقطع الاتصال أثناء التحميل. تأكد من الإنترنت ثم أكمل التحميل."; }
         }
         j.done++;
         emit();
@@ -103,11 +109,17 @@ async function run(j: Job) {
     dlPut(j.rec, st);
     j.queue.shift();
   }
-  if (job === j) { if (!j.error) job = null; emit(); }
+  if (job === j) {
+    if (!j.error) job = null;
+    emit();
+    const h = j.error ? undefined : held.pop();
+    if (h) download(h.rec, h.list);
+  }
 }
 
 export async function removeDownloads(rec: string) {
-  if (job?.rec === rec) cancelDownload();
+  for (let i = held.length - 1; i >= 0; i--) if (held[i]!.rec === rec) held.splice(i, 1);
+  if (job?.rec === rec) { const rest = held.splice(0); cancelDownload(); const h = rest.pop(); held.push(...rest); if (h) download(h.rec, h.list); }
   await caches.delete(cacheName(rec));
   dlPut(rec, { surahs: [], bytes: 0 });
   emit();
@@ -396,6 +408,7 @@ class ElPlayer {
     this.load(this.id, early);
   }
 
+  repeatChanged() { if (this.id && !this.times) this.left = this.each(); }
   /** (the new player's, for a call on the phone; here the phone pauses the sound itself) */
   phone(_pause: boolean) {}
   toggle() {
@@ -453,6 +466,20 @@ type OffCtx = new (c: number, n: number, r: number) => Dec;
 const Off = (): OffCtx | undefined => (globalThis as unknown as { OfflineAudioContext?: OffCtx; webkitOfflineAudioContext?: OffCtx }).OfflineAudioContext;
 const Ctx = (): typeof AudioContext | undefined => (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
 const decs = new Map<number, Dec>();
+/** a file from the line, given up when nothing has come for a while */
+async function fetchBlob(url: string, quiet = 12000): Promise<Blob> {
+  const c = new AbortController(); let t = 0;
+  const arm = () => { clearTimeout(t); t = window.setTimeout(() => c.abort(), quiet); }; // (since the last byte came: a slow line is not cut)
+  arm();
+  try {
+    const r = await fetch(url, { signal: c.signal });
+    if (!r.ok) throw new Error(String(r.status));
+    if (!r.body) return await r.blob();
+    const parts: BlobPart[] = [], rd = r.body.getReader();
+    for (;;) { arm(); const { done, value } = await rd.read(); if (done) break; parts.push(value as BlobPart); }
+    return new Blob(parts, { type: "audio/mpeg" });
+  } finally { clearTimeout(t); }
+}
 /** the ayah's sound, whole: from what was fetched ahead, from the downloads, or from the line (tried three times) */
 async function blobFor(id: number): Promise<{ blob: Blob; local: boolean }> {
   const a = ayahAt(id), url = urlFor(settings.reciter, a.s, a.a);
@@ -460,7 +487,7 @@ async function blobFor(id: number): Promise<{ blob: Blob; local: boolean }> {
   if (m) return { blob: m, local: true };
   try { const r = await (await caches.open(cacheName(settings.reciter))).match(url); if (r) return { blob: await r.blob(), local: true }; } catch {}
   for (let n = 0; ; n++) {
-    try { const r = await fetch(url); if (r.ok) return { blob: await r.blob(), local: false }; if (r.status === 404) throw new Error("404"); } catch (e) { if (n >= 2 || (e as Error).message === "404") throw e; }
+    try { return { blob: await fetchBlob(url), local: false }; } catch (e) { if (n >= 2 || (e as Error).message === "404") throw e; }
     if (n >= 2) throw new Error("fetch");
     await new Promise((z) => setTimeout(z, 1500 * (n + 1)));
   }
@@ -587,6 +614,14 @@ class WaPlayer {
     if (n) { keep.add(tkey(n.id)); const m = this.step(n); if (m) keep.add(tkey(m.id)); }
     for (const k of [...this.clips.keys()]) if (!keep.has(k)) this.clips.delete(k);
   }
+  /** the repeat was changed while an ayah sounds: it is that ayah's from now, and what was put on the clock after it goes */
+  repeatChanged() {
+    const c = this.cur;
+    if (!c || this.times) return;
+    c.left = this.left = this.each();
+    if (this.nxt) { this.off(this.nxt.node); this.off(this.nxt.mark); this.nxt = null; }
+    void this.ahead();
+  }
   /** an ayah's sound reached its end */
   private passed(seg: Seg) {
     if (seg !== this.cur) return;
@@ -629,7 +664,7 @@ class WaPlayer {
   }
   private unwatch() { clearInterval(this.stillT); this.stillT = 0; }
   private giveUp(msg: string) {
-    this.gen++; this.kill();
+    this.gen++; this.kill(); this.clips.clear(); // (a request that never answers is not waited for again: «تشغيل» asks anew)
     this.ctx?.suspend().catch(() => {});
     this.playing = false; this.unwatch();
     this.onState(false, msg);

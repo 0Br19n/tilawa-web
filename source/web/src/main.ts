@@ -1,4 +1,5 @@
 // تلاوة: the screen is split by part in ./ui; each part's init() runs here in the order the parts had when this was one file.
+(window as unknown as { __read?: boolean }).__read = true; // (index.html: this script was read, the browser is not too old)
 import { init as init_common } from "./ui/common";
 import { init as init_scrub } from "./ui/scrub";
 import { init as init_veil } from "./ui/veil";

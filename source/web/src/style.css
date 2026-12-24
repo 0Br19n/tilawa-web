@@ -199,6 +199,8 @@ body.has-player:not(.talqin):has(#player:not(.mini):not([hidden])) #dock { visib
 .row .main small { color: var(--soft); font-size: 12.5px; }
 .row .aside { color: var(--soft); font-size: 12.5px; }
 .qtxt { font-family: Quran; font-size: 18px; line-height: 1.9; display: block; }
+/* (review 12-24) a word of the mushaf inside a message or a button: the interface font lacks some of its marks */
+.qw { font-family: Quran; font-weight: normal; font-size: 1.12em; }
 .qtxt mark { background: var(--gilt-wash); color: inherit; border-radius: 4px; }
 .empty { color: var(--soft); text-align: center; padding: 26px 10px; line-height: 1.8; }
 

@@ -13,6 +13,19 @@
 </head>
 <body>
 <div id="splash"><img src="/icon.svg?v=2" alt="" width="104" height="104" /><p>تلاوة</p></div>
+<script>
+// (review 12-24) A browser too old to read the app's script at all stayed on this screen for ever, with no word.
+// Written in the oldest syntax on purpose. The app's own script sets window.__read as its first act.
+// (After the page's «load», by which a script that could be read has run: a slow line alone never shows this.)
+window.addEventListener("load", function () { setTimeout(function () {
+  var sp = document.getElementById("splash");
+  if (!sp || window.__read) return;
+  var p = document.createElement("p");
+  p.style.cssText = "font:15px/1.9 sans-serif;max-width:300px;text-align:center;margin:18px auto 0;padding:0 16px";
+  p.textContent = "لم يفتح التطبيق: متصفح النظام على هذا الجهاز قديم. حدّث «Android System WebView» و«Chrome» من متجر Play ثم افتح التطبيق من جديد.";
+  sp.appendChild(p);
+}, 3000); });
+</script>
 
 <header id="top">
   <span class="tops"><button id="bm" class="icon" aria-label="علامة على هذه الصفحة">

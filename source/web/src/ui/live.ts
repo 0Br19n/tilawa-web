@@ -113,7 +113,7 @@ export function liveCount() {
   if (live && (S.exam || liveKind === "hifz")) setTimeout(syncSeg, 0); // (the cue shows the mistakes so far)
   blindDirty();
   const n = new Set([...[...S.confirmed.values()].map((e) => wkey(e.location.surah, e.location.ayah, e.location.word)), ...extra.keys()]).size;
-  $("live-count").textContent = n ? `${arNum(n)} ${n === 1 ? "خطأ" : n === 2 ? "خطآن" : few(n) ? "أخطاء" : "خطأ"}` : "";
+  $("live-count").textContent = n ? (n === 2 ? "خطآن" : `${arNum(n)} ${n === 1 ? "خطأ" : few(n) ? "أخطاء" : "خطأ"}`) : "";
 }
 export function markOwnMistake(k: string) {
   if (mushaf.marks.has(k)) return;
@@ -316,7 +316,7 @@ export async function stopLive(review = false) {
   if (quiet || review) { /* the next page starts by itself; or the caller's own window follows */ }
   else if (plainTake) { if (recited.length) toast(`انتهت القراءة · ${pagesN(new Set(recited.map(pageOf)).size)}`, "", 2500); }
   else if (settings.showSummary) summarySheet(recited, ms2, ms);
-  else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${arNum(ms2.length)} ${ms2.length === 1 ? "خطأ" : "أخطاء"}` : "انتهت التلاوة", "", 2500);
+  else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${ms2.length === 1 ? "خطأ واحد" : ms2.length === 2 ? "خطآن" : `${arNum(ms2.length)} ${few(ms2.length) ? "أخطاء" : "خطأ"}`}` : "انتهت التلاوة", "", 2500);
   if (cut) toast(cut.quiz && cut.i > 0 ? `أُوقف ${cut.title}. ما أنهيته من الأسئلة محفوظ (${arNum(cut.i)} من ${arNum(cut.parts.length)})، وتكمل من السؤال الذي وقفت عنده` : `أُوقف ${cut.title} قبل نهايته، فلم يُحسب. أعده من ورده متى شئت`, "", 4600);
   dropDraft();
   if (!quiet) newDay(); // (it went on past midnight)
@@ -798,7 +798,7 @@ export function onPosition(e: PositionEvent) {
         const [a, b, c] = unkey(k);
         extra.set(k, mistakeOf(k, "wrong_word")); mushaf.setMark(k, "wrong_word"); liveCount();
         if (settings.vibrate) navigator.vibrate?.(25);
-        toast(`${CLASS_AR.wrong_word ?? "خطأ"}: <b>${esc(ayahOr(ayahId(a, b))?.w[c - 1] ?? "")}</b>`, "", 2400);
+        toast(`${CLASS_AR.wrong_word ?? "خطأ"}: <b class="qw">${esc(ayahOr(ayahId(a, b))?.w[c - 1] ?? "")}</b>`, "", 2400);
         noteSimilar(lastPos, heard);
       }
     }
@@ -1162,7 +1162,7 @@ export function init() {
   $("mic").onclick = () => {
     if (live) return void stopLive();
     if (stopping) return void toast("لحظة، أُنهي التلاوة السابقة…", "", 1500);
-    if (starting) { S.cancelStart = true; micUI("idle"); return; }
+    if (starting) { S.cancelStart = !S.cancelStart; micUI(S.cancelStart ? "idle" : "loading"); return; }
     // (the mushaf locked to a wird: the take is the wird's, from the page in view)
     if (lockedMic()) return;
     // just chose "continue from the last recitation": the engine knows where it picks up (to the end of that surah)

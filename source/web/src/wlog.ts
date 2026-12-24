@@ -52,7 +52,12 @@ export function logW(x: string, o: { ok?: boolean; by?: "sheikh" | "hand"; day?:
   // (two years of a busy wird at most; the oldest go first)
   safeSet(WLOG, JSON.stringify(all.slice(-4000)));
 }
+let looking = 0;
+/** a look ahead whose records are all put back (ui/widget.ts `widgetAfter`): the days are not read and written for it.
+ *  Not `quietly`'s own flag: a real «أتممت» goes through that one, and its day is to be kept */
+export function lookAhead<T>(f: () => T): T { looking++; try { return f(); } finally { looking--; } }
 export function snapDay(s: WDay) {
+  if (looking) return;
   const all = wdays();
   const prev = all[s.key];
   if (prev && JSON.stringify(prev) === JSON.stringify(s)) return;

@@ -76,8 +76,8 @@ export function addWird() {
 }
 /** the furthest ayah of the last recitation that was heard (a mistake marked by hand has no recitation) */
 export function lastRecited() {
-  const last = [...state.sessions].reverse().find((s) => s.ayahs.length);
-  return last ? Math.max(...last.ayahs) : 0;
+  const last = [...state.sessions].reverse().find((s) => s.ayahs.length && s.kind !== "quiz");
+  return last?.ayahs[last.ayahs.length - 1] ?? 0;
 }
 export function wireFeatureRows(body: HTMLElement) {
   const last = lastRecited();

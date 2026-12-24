@@ -205,7 +205,7 @@ public class Wird extends AppWidgetProvider {
         v.setOnClickPendingIntent(id(c, "head"), open(c, 299, "all"));
         if (n == 0 || left == 0) {
             JSONObject r = new JSONObject();
-            try { r.put("t", n == 0 ? "لا ورد بعد" : "أتممت أورادك اليوم").put("s", n == 0 ? "أضف ورداً من التطبيق" : "تقبّل الله منك").put("done", n > 0).put("go", "all").put("a", ""); } catch (Exception e) { }
+            try { r.put("t", n == 0 ? "لا ورد بعد" : "أتممت أورادك اليوم").put("s", n == 0 ? "أضف ورداً من التطبيق" : "").put("done", n > 0).put("go", "all").put("a", ""); } catch (Exception e) { }
             bind(c, v, r, true, false, false, st);
             v.setViewVisibility(id(c, "c"), n == 0 ? View.GONE : View.VISIBLE);
             v.setTextViewText(id(c, "pct"), n == 0 ? "" : "تمّ ✓");

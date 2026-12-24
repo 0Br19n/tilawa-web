@@ -1,4 +1,5 @@
 import { ASSET_BASE, surahs } from "./data";
+import { isFull, FULL_MSG } from "./full";
 
 export const TAFSIRS: { id: string; name: string; slug?: string }[] = [
   { id: "muyassar", name: "الميسر" }, // bundled
@@ -24,7 +25,8 @@ async function surahFile(slug: string, s: number) {
     await cache.put(url(slug, s), res.clone());
     r = res;
   }
-  const rows = ((await r.json()) as { ayah: number; text: string }[]).sort((a, b) => a.ayah - b.ayah);
+  let rows: { ayah: number; text: string }[];
+  try { rows = ((await r.json()) as typeof rows).sort((a, b) => a.ayah - b.ayah); } catch (e) { await cache.delete(url(slug, s)); throw e; }
   mem.clear(); // keep one surah in memory: these files are large
   mem.set(k, rows);
   return rows;
@@ -59,8 +61,9 @@ export async function downloadTafsir(id: string, onProgress: (done: number) => v
         for (let tries = 0; tries < 3 && !ok; tries++) {
           try {
             const res = await fetch(url(t.slug, s), { mode: "cors" });
-            if (res.ok) { await cache.put(url(t.slug, s), res); ok = true; }
-          } catch { await new Promise((z) => setTimeout(z, 1000 * (tries + 1))); }
+            // (a page of a hotel's network answers 200 too: only what reads as the tafsir is kept)
+            if (res.ok && Array.isArray(await res.clone().json())) { await cache.put(url(t.slug, s), res); ok = true; }
+          } catch (e) { if (isFull(e)) throw new Error(FULL_MSG); await new Promise((z) => setTimeout(z, 1000 * (tries + 1))); }
         }
         if (!ok) throw new Error("انقطع الاتصال أثناء تحميل التفسير. أكمل التحميل عند توفر الإنترنت.");
       }

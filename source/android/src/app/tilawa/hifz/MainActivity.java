@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
                     pendingBackup = json;
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
-                    startActivityForResult(i, SAVE_REQ);
+                    try { startActivityForResult(i, SAVE_REQ); } catch (Exception e) { pendingBackup = null; }
                 }});
             }
             /** a take's summary sent on (WhatsApp, a message…) through the phone's own share sheet */
@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
             public void share(final String text) {
                 runOnUiThread(new Runnable() { public void run() {
                     Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
-                    startActivity(Intent.createChooser(i, "مشاركة"));
+                    try { startActivity(Intent.createChooser(i, "مشاركة")); } catch (Exception e) { }
                 }});
             }
             /** the full listening model: "ready", "none", "dl:<percent>" or "err:<reason>" */
@@ -310,7 +310,7 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, text)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     i.setClipData(android.content.ClipData.newRawUri("", u));
-                    startActivity(Intent.createChooser(i, "مشاركة").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    try { startActivity(Intent.createChooser(i, "مشاركة").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception e) { }
                 }});
             }
             /** the weekly backup, written quietly to Download/Tilawa (replacing the last one); where it went, or "" */
@@ -324,10 +324,36 @@ public class MainActivity extends Activity {
                         Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                         String dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/Tilawa/";
                         Uri uri = null;
-                        try (android.database.Cursor q = cr.query(col, new String[]{ android.provider.MediaStore.MediaColumns._ID },
+                        long had = 0;
+                        try (android.database.Cursor q = cr.query(col, new String[]{ android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.SIZE },
                                 android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?",
                                 new String[]{ name, dir }, null)) {
-                            if (q != null && q.moveToFirst()) uri = android.content.ContentUris.withAppendedId(col, q.getLong(0));
+                            if (q != null && q.moveToFirst()) { uri = android.content.ContentUris.withAppendedId(col, q.getLong(0)); had = q.getLong(1); }
+                        }
+                        // (review 12-24) The copy about to be written over is more than twice this one: the app's data
+                        // was most likely cleared, and that copy is the good one. It is kept beside the new, under
+                        // another name (one such copy: a later large one replaces it).
+                        if (uri != null && had > 4096 && had > 2L * bytes.length) {
+                            try {
+                                String old = "tilawa-backup-previous.json";
+                                Uri ou = null;
+                                try (android.database.Cursor q = cr.query(col, new String[]{ android.provider.MediaStore.MediaColumns._ID },
+                                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                                        new String[]{ old, dir }, null)) {
+                                    if (q != null && q.moveToFirst()) ou = android.content.ContentUris.withAppendedId(col, q.getLong(0));
+                                }
+                                if (ou == null) {
+                                    android.content.ContentValues v = new android.content.ContentValues();
+                                    v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, old);
+                                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                                    v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir);
+                                    ou = cr.insert(col, v);
+                                }
+                                if (ou != null) try (java.io.InputStream in = cr.openInputStream(uri); OutputStream o = cr.openOutputStream(ou, "wt")) {
+                                    byte[] buf = new byte[65536]; int n;
+                                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                                }
+                            } catch (Exception e) { /* the backup itself goes on */ }
                         }
                         if (uri == null) {
                             android.content.ContentValues v = new android.content.ContentValues();
@@ -341,6 +367,10 @@ public class MainActivity extends Activity {
                         return "Download/Tilawa/" + name;
                     }
                     java.io.File f = new java.io.File(getExternalFilesDir(null), name);
+                    if (f.isFile() && f.length() > 4096 && f.length() > 2L * bytes.length) {
+                        java.io.File old = new java.io.File(getExternalFilesDir(null), "tilawa-backup-previous.json");
+                        old.delete(); f.renameTo(old);
+                    }
                     try (OutputStream o = new java.io.FileOutputStream(f)) { o.write(bytes); }
                     return f.getAbsolutePath();
                 } catch (Exception e) { return ""; }
@@ -349,7 +379,7 @@ public class MainActivity extends Activity {
             public void openBackup() {
                 runOnUiThread(new Runnable() { public void run() {
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                    startActivityForResult(i, OPEN_REQ);
+                    try { startActivityForResult(i, OPEN_REQ); } catch (Exception e) { }
                 }});
             }
         }, "Shell");

@@ -60,7 +60,7 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   const s0 = itemAt(steps, i), st = heard ? { ...s0, listen: false } : s0;
   const [fs, fa, fw] = unkey(itemAt(st.keys, 0));
   const first = ayahAt(ayahId(fs, fa)).w.slice(fw - 1, fw + 2).join(" ");
-  if (!st.listen) { if (back) toast(`ابدأ من «${esc(first)}»`, "", 2400); return; }
+  if (!st.listen) { if (back) toast(`ابدأ من «<span class="qw">${esc(first)}</span>»`, "", 2400); return; }
   // تلقين: the engine hears nothing while the reciter's voice plays, then the reciter repeats it
   const [ls, la] = unkey(itemAt(st.keys, st.keys.length - 1));
   const l = live;
@@ -69,7 +69,8 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   l.muted = true;
   await new Promise<void>((res) => setTimeout(res, back ? 1100 : 300));
   if (live !== l) { S.cueSay = null; syncSeg(); return; } // (stopped in the meantime: the reciter does not start)
-  await listenOnce(ayahId(fs, fa), ayahId(ls, la));
+  const said = await listenOnce(ayahId(fs, fa), ayahId(ls, la));
+  if (!said && live === l) toast("تعذّر تشغيل صوت القارئ<br><small>كرّر الجزء من المصحف، أو حمّل السورة للاستماع بلا إنترنت</small>", "", 4000);
   S.cueSay = null;
   if (live !== l) { syncSeg(); return; }
   l.muted = false;

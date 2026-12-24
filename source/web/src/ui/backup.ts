@@ -22,7 +22,11 @@ export function autoBackup(force = false) {
   if (!settings.autoBackup || !sh?.autoBackup) return;
   const last = lastAuto();
   if (!force && last && Date.now() - last < 7 * 86400000) return;
-  const where = sh.autoBackup(backupJson());
+  const json = backupJson(), d = (JSON.parse(json) as { data: Record<string, unknown> }).data;
+  const some = (v: unknown) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === "object" && Object.keys(v).length > 0);
+  // (nothing of his in the app yet, as after its data was cleared: the last good copy is not written over)
+  if (!some((d.hifz as { memorized?: unknown } | undefined)?.memorized) && !["sessions", "bookmarks", "khatms", "thabits", "wlog", "wdays"].some((k) => some(d[k])) && !["hifz", "khatm", "thabit"].some((k) => (d[k] as { enabled?: boolean } | undefined)?.enabled)) return;
+  const where = sh.autoBackup(json);
   if (where) localStorage.setItem(AB_KEY, JSON.stringify({ t: Date.now(), where }));
 }
 export function autoBackupNote() {

@@ -2,7 +2,7 @@
 import { hifzSetup, mapView } from "./lazy";
 import { markTested, quizPassed, ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
-import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
+import { toast, closeSheet, S, $, ICON, openSheet, undoToast, ask } from "./common";
 import { mushaf } from "./app";
 import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage, surahAt, itemAt } from "../data";
 import { startLive, pagePassage, live, starting, syncSeg, wirdSegment } from "./live";
@@ -262,7 +262,6 @@ async function sheikhDone(k: "new" | "near" | "far") {
   const pl0 = ensureDay(loadPlan());
   const quiz = k !== "new" && hasQuiz(pl0, k) && !quizOk(pl0, k);
   const what = quiz ? `اختبار ${name}` : `تسميع ${name}`;
-  const { ask } = await import("./common");
   if (!(await ask(`سمّعت ${name} عند شيخ؟`, `يُحسب <strong>${what}</strong> مجتازاً اليوم، ويُكتب في سجل الأوراد أنه عند شيخ.`, "نعم، اجتزته", { no: "لا" }))) return;
   const keys = ["tasmee.hifz", WLOG, WDAYS], before = keys.map((x) => localStorage.getItem(x));
   const pl = ensureDay(loadPlan()), d = pl.day!;

@@ -1,6 +1,7 @@
 // المصاحف المطبوعة: مصحف المدينة (مجمع الملك فهد، طبعة ١٤٢١هـ) بخطوط الصفحات (QPC V2)، ونسخته الملوّنة بأحكام التجويد (V4).
 // كل صفحة خط مستقل؛ كل كلمة فيه حرف واحد، فتبقى المتابعة كلمة كلمة كما هي.
 import { ASSET_BASE } from "./data";
+import { isFull, FULL_MSG } from "./full";
 
 export type MushafKind = "app" | "madina" | "tajweed";
 export const MUSHAFS: { id: Exclude<MushafKind, "app">; name: string; sub: string; size: string; url: (p: number) => string }[] = [
@@ -144,7 +145,7 @@ export async function downloadMushaf(k: MushafKind, onProgress: (done: number) =
   const info = mushafInfo(k)!;
   const cache = await caches.open(cacheName(k));
   const have = new Set((await cache.keys()).map((r) => r.url));
-  let done = 0, next = 1, failed = 0;
+  let done = 0, next = 1, failed = 0, noRoom = false;
   const worker = async () => {
     while (next <= 604 && !signal.cancelled) {
       const p = next++;
@@ -155,7 +156,7 @@ export async function downloadMushaf(k: MushafKind, onProgress: (done: number) =
           try {
             const res = await fetch(url, { mode: "cors" });
             if (res.ok) { await cache.put(url, res); ok = true; }
-          } catch { await new Promise((z) => setTimeout(z, 1000 * (t + 1))); }
+          } catch (e) { if (isFull(e)) { noRoom = true; signal.cancelled = true; break; } await new Promise((z) => setTimeout(z, 1000 * (t + 1))); }
         }
         if (!ok) failed++;
       }
@@ -163,6 +164,7 @@ export async function downloadMushaf(k: MushafKind, onProgress: (done: number) =
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (noRoom) throw new Error(FULL_MSG);
   if (failed && !signal.cancelled) throw new Error("انقطع الاتصال أثناء تحميل المصحف. أكمل التحميل عند توفر الإنترنت.");
 }
 export async function removeMushaf(k: MushafKind) {

@@ -91,7 +91,7 @@ export function safeSet(key: string, value: string): boolean {
   try { localStorage.setItem(key, value); return true; } catch {}
   try {
     const ss = JSON.parse(localStorage.getItem("tasmee.sessions") || "[]");
-    if (Array.isArray(ss) && ss.length > 80) localStorage.setItem("tasmee.sessions", JSON.stringify(ss.slice(-80)));
+    if (Array.isArray(ss) && ss.length > 80) localStorage.setItem("tasmee.sessions", JSON.stringify(capped(ss as SessionRec[], 80)));
     localStorage.setItem(key, value);
     return true;
   } catch {}
@@ -196,7 +196,7 @@ export const state = {
     }
     return sessKept.map((s) => ({ ...s, ayahs: s.ayahs.slice(), mistakes: s.mistakes.map((m) => ({ ...m })) }));
   },
-  set sessions(s: SessionRec[]) { put("sessions", s.slice(-400)); },
+  set sessions(s: SessionRec[]) { put("sessions", capped(s)); },
   get covered() { return ids(get<unknown>("covered", [])); }, // ayah ids ever recited
   set covered(c: number[]) { put("covered", c); },
   /** word key → 1..5: how strongly that word is a weak spot */
@@ -225,6 +225,19 @@ export function ensureScores(ayahWords: (id: number) => string[]) {
   state.wscore = w;
 }
 
+// (review 12-24: the cut at 400 broke «الأيام المتتالية» for one who recites many times a day. 1500 takes is about
+// a megabyte of the five the page has; what is cut still adds its days in a row)
+const CAP = 1500;
+/** the log kept to its size, with the days in a row the dropped takes added remembered (as prune.ts does) */
+function capped(all: SessionRec[], cap = CAP): SessionRec[] {
+  if (all.length <= cap) return all;
+  const before = stats(all).streak, kept = all.slice(-cap);
+  try { localStorage.removeItem("tasmee.streak0"); } catch {}
+  const now = stats(kept);
+  // (not through safeSet: this is also what safeSet itself does when the storage is full)
+  if (before > now.streak && now.streakFrom) try { localStorage.setItem("tasmee.streak0", JSON.stringify({ day: now.streakFrom, n: before - now.streak })); } catch {}
+  return kept;
+}
 export function addSession(rec: SessionRec) {
   const all = state.sessions;
   all.push(rec);
@@ -236,7 +249,7 @@ export function addSession(rec: SessionRec) {
 
 /** "مسح سجل التقدّم والعلامات": history, bookmarks and searches only — settings and downloaded audio stay. */
 export function clearAll() {
-  for (const k of ["sessions", "covered", "bookmarks", "recent", "wscore", "wlog", "wdays", "streak0"]) localStorage.removeItem("tasmee." + k);
+  for (const k of ["sessions", "covered", "bookmarks", "recent", "wscore", "wlog", "wdays", "streak0", "similar"]) localStorage.removeItem("tasmee." + k);
 }
 
 // ---------- stats ----------
@@ -301,6 +314,7 @@ export function forgetMistake(s0: number, a: number, w: number) {
 export function forgetAllMistakes() {
   state.sessions = state.sessions.map((s) => ({ ...s, mistakes: [] }));
   state.wscore = {};
+  try { localStorage.removeItem("tasmee.similar"); } catch {} // (المتشابهات are made of mistakes: they go with them)
 }
 
 // ---------- backup ----------

@@ -19,8 +19,8 @@ $BT/d8 --release --min-api 26 --lib "$JAR" --output build/dex $(find build/class
 cp build/base.apk build/unsigned.apk
 (cd build/dex && zip -q -0 ../unsigned.apk classes.dex)
 $BT/zipalign -f -p 4 build/unsigned.apk build/aligned.apk
-[ -f tilawa.jks ] || keytool -genkeypair -keystore tilawa.jks -storepass ${KS_PASS:?set KS_PASS} -keypass ${KS_PASS:?set KS_PASS} \
-  -alias tilawa -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tilawa, O=Tilawa" 2>/dev/null
+# (review 12-24) No key: stop. A new key made here in silence gives an APK that no phone installs over the app it has.
+[ -f tilawa.jks ] || { echo "tilawa.jks is missing: the app's own signing key is needed (a new one cannot update installed copies)" >&2; exit 1; }
 $BT/apksigner sign --ks tilawa.jks --ks-pass pass:${KS_PASS:?set KS_PASS} --out build/tasmee.apk build/aligned.apk
 $BT/apksigner verify --print-certs build/tasmee.apk | head -3
 ls -la build/tasmee.apk

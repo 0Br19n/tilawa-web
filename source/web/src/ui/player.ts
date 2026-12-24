@@ -179,7 +179,7 @@ export function init() {
     if (settings.repInf) { settings.repInf = false; settings.repeat = 1; }
     else if (settings.repeat >= 10) settings.repInf = true;
     else settings.repeat++;
-    saveSettings(); repLabel();
+    saveSettings(); repLabel(); player.repeatChanged();
   };
 }
 
@@ -190,7 +190,7 @@ function repPop() {
   pop.id = "rep-pop";
   pop.innerHTML = `<div class="rep-card">${repHtml("rp", "تكرار الآية")}<button class="btn" type="button" id="rp-ok">تم</button></div>`;
   document.body.appendChild(pop);
-  repWire("rp", "repeat", "repInf");
+  repWire("rp", "repeat", "repInf", () => player.repeatChanged());
   const close = () => pop.remove();
   $("rp-ok").onclick = close;
   pop.addEventListener("click", (e) => { if (e.target === pop) close(); });
