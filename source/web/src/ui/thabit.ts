@@ -57,7 +57,7 @@ export function startThabit() {
   const owed = thabitOwes(t)[0];
   if (!next && owed !== undefined) return thabitTasmee(owed);
   if (!next && thabitQuizOwed(t)) return thabitQuiz();
-  if (!next) return toast("أتممت ورد التثبيت اليوم، بارك الله فيك ✓");
+  if (!next) return toast("أتممت ورد التثبيت اليوم ✓");
   closeSheet();
   lockWird("thabit", undefined, next);
   mushaf.go(next, false);

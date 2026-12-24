@@ -8,7 +8,11 @@ export const TAFSIRS: { id: string; name: string; slug?: string }[] = [
   { id: "tabari", name: "الطبري", slug: "ar-tafsir-al-tabari" },
 ];
 const CACHE = "tafsir-v1";
+// (7.44, the review) `url` is the name a surah's tafsir is kept under on the phone, as it always was (so what is
+// downloaded stays). It is asked for from `src`: the same files at one fixed state of that project (12-24), where
+// `@main` gave whatever it holds on the day, changed or broken.
 const url = (slug: string, s: number) => `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/${slug}/${s}.json`;
+const src = (slug: string, s: number) => `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@311a038bf532fa84566ca1bb2cdbeb210da3d5ed/tafsir/${slug}/${s}.json`;
 
 let muyassar: string[] | null = null;
 const mem = new Map<string, { ayah: number; text: string }[]>();
@@ -20,7 +24,7 @@ async function surahFile(slug: string, s: number) {
   const cache = await caches.open(CACHE);
   let r = await cache.match(url(slug, s));
   if (!r) {
-    const res = await fetch(url(slug, s), { mode: "cors" });
+    const res = await fetch(src(slug, s), { mode: "cors" });
     if (!res.ok) throw new Error(String(res.status));
     await cache.put(url(slug, s), res.clone());
     r = res;
@@ -60,7 +64,7 @@ export async function downloadTafsir(id: string, onProgress: (done: number) => v
         let ok = false;
         for (let tries = 0; tries < 3 && !ok; tries++) {
           try {
-            const res = await fetch(url(t.slug, s), { mode: "cors" });
+            const res = await fetch(src(t.slug, s), { mode: "cors" });
             // (a page of a hotel's network answers 200 too: only what reads as the tafsir is kept)
             if (res.ok && Array.isArray(await res.clone().json())) { await cache.put(url(t.slug, s), res); ok = true; }
           } catch (e) { if (isFull(e)) throw new Error(FULL_MSG); await new Promise((z) => setTimeout(z, 1000 * (tries + 1))); }

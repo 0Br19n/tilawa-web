@@ -34,7 +34,7 @@ export function startWird(only?: "new" | "near" | "far") {
   const next = plan.day.newPages.find((p) => (plan.day!.reps[p] ?? 0) < t)
     ?? revNext(plan, "near") ?? revNext(plan, "far");
   if (!next) { const ex = nextExam(plan); if (ex) return ex(); }
-  if (!next) return toast("أتممت ورد اليوم، بارك الله فيك ✓");
+  if (!next) return toast("أتممت ورد اليوم ✓");
   readWird(plan, next);
 }
 /** a take of the wird's reading, from this page */
@@ -121,7 +121,7 @@ export function hifzSheet() {
       const seg = sp ? (d.half === 1 ? `من أول الصفحة إلى آية ${arNum(ayahAt(sp.id).a)}` : `من بعد آية ${arNum(ayahAt(sp.id).a)} إلى آخر الصفحة`) : "";
       return `<div class="newcard ${n >= t ? "done" : ""}"><button class="nc-main" data-page="${p}"><span class="nc-pg">صفحة ${arNum(p)}${d.half ? ` · ${halfName(d.half)}` : ""}</span><span class="qtxt">${d.half === 2 && sp ? wordsAfter(sp) : pageFirstWords(p)}…</span><small>${seg || pageLabel(p)}</small>${(() => { const dr = drillOf(p); return dr ? `<small class="nc-drill">بالربط: ${dr.step.label} · ${arNum(dr.at.s + 1)} من ${arNum(dr.steps.length)} خطوات</small>` : ""; })()}${n >= t ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
         <div class="nc-count"><button data-rep="-1:${p}" aria-label="أنقص">−</button><output>${arNum(Math.min(n, t))}<small>/${arNum(t)}</small></output><button data-rep="1:${p}" aria-label="زد">+</button></div></div>`;
-    }).join("") : d.heldPages?.length ? `<p class="note held">بقي من مراجعة يومٍ سابق شيء، فالجديد (${d.half ? `${halfName(d.half)} من ` : ""}صفحة ${d.heldPages.map(arNum).join(" و")}) ينتظر حتى تتمّ الجوار والمراجعة، كما اخترت في إعدادات الخطة.</p>` : `<p class="note">${plan.memorized.length >= TOTAL_PAGES ? "أتممت حفظ القرآن كله، بارك الله لك. بقي لك الجوار والمراجعة." : "لا جديد اليوم."}</p>`;
+    }).join("") : d.heldPages?.length ? `<p class="note held">بقي من مراجعة يومٍ سابق شيء، فالجديد (${d.half ? `${halfName(d.half)} من ` : ""}صفحة ${d.heldPages.map(arNum).join(" و")}) ينتظر حتى تتمّ الجوار والمراجعة، كما اخترت في إعدادات الخطة.</p>` : `<p class="note">${plan.memorized.length >= TOTAL_PAGES ? "أتممت حفظ القرآن كله، بقي لك الجوار والمراجعة." : "لا جديد اليوم."}</p>`;
       const part = (k: "new" | "near" | "far", icon: string, name: string, manual: string) => {
         const r = wr.find((x) => x.go === `go:${k}`);
         if (!r) return "";

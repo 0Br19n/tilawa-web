@@ -17,8 +17,14 @@ const dur = await p.evaluate(async () => { const a = document.querySelector(".hs
 ok(dur > 15 && dur < 30, "the take's recording plays in the history: " + dur.toFixed(1) + " s");
 await p.screenshot({ path: "/tmp/r1.png" });
 await p.click("[data-share]"); await p.waitForTimeout(1500);
-const sh = await p.evaluate(() => window.__shared.map((x) => ({ n: x.n, len: x.b.length, m: x.m, t: (x.t ?? "").slice(0, 40), head: atob(x.b.slice(0, 16)).slice(0, 4) })));
-ok(sh.length === 1 && sh[0].head === "RIFF" && sh[0].m === "audio/wav" && sh[0].len > 400000, "shared as a WAV file with the summary: " + JSON.stringify(sh));
+const sh = await p.evaluate(() => window.__shared.map((x) => ({ n: x.n, len: x.b.length, m: x.m, t: (x.t ?? "").slice(0, 40), b: x.b })));
+// (7.44: the recording is an MP3, a quarter of a megabyte a minute where WAV was two; the file itself is read back)
+const fsm = await import("fs"), cp = await import("child_process");
+fsm.writeFileSync("/tmp/shared-take.mp3", Buffer.from(sh[0]?.b ?? "", "base64"));
+let probe = ""; try { probe = cp.execSync("ffprobe -v error -show_entries stream=codec_name,sample_rate,channels:format=duration -of csv=p=0 /tmp/shared-take.mp3").toString().trim().replace(/\n/g, " "); } catch (e) { probe = "ffprobe failed"; }
+const secs = Number(probe.split(" ").at(-1));
+ok(sh.length === 1 && /\.mp3$/.test(sh[0].n) && sh[0].m === "audio/mpeg" && sh[0].len > 60000 && sh[0].len < 200000, "shared as an MP3 file with the summary: " + JSON.stringify({ n: sh[0]?.n, m: sh[0]?.m, len: sh[0]?.len }));
+ok(/^mp3,16000,1/.test(probe) && Math.abs(secs - dur) < 0.5, "the file is a sound MP3 of the take's length: " + probe);
 // turning it off asks, and «أوقف واحذف» clears them
 await p.evaluate(() => document.getElementById("sheet-x").click()); await p.click("[data-open=settings]"); await p.waitForTimeout(400);
 await p.click('[data-sw="recordTakes"]'); await p.waitForTimeout(400); await p.click('#ask [data-a="yes"]'); await p.waitForTimeout(600);

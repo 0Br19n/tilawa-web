@@ -62,6 +62,7 @@ Notes from real use of this app are sent upstream: [#55](https://github.com/yazi
 - Quran text: [Tanzil](https://tanzil.net) (Uthmani). Page layout and fonts of the printed mushafs: King Fahd Glorious Quran Printing Complex (QPC fonts), layout data via quran.com.
 - Tafsir: الميسر from Tanzil; others from [spa5k/tafsir_api](https://github.com/spa5k/tafsir_api). Recitations: [everyayah.com](https://everyayah.com).
 - Fonts: Amiri Quran, Readex Pro (OFL).
+- MP3 encoding of the takes' recordings: [lamejs](https://github.com/gideonstele/lamejs) (`@breezystack/lamejs`, LGPL-3.0), used unmodified as a separate worker file.
 
 ## Licence
 

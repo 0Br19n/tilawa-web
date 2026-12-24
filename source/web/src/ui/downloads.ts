@@ -1,5 +1,5 @@
 // التحميلات: mushafs, tafsirs and reciters to download (loaded the first time it is opened).
-import { toast, openSheet, ICON, $, esc } from "./common";
+import { toast, openSheet, ICON, $, esc, ask } from "./common";
 import { RECITERS, downloaded, reciterBytes, onJob, job, cancelDownload, download, reciterName, removeDownloads } from "../audio";
 import { settings, saveSettings } from "../store";
 import { fmtMB } from "./shared";
@@ -8,6 +8,18 @@ import { surahName, arNum, surahs, ayahsN } from "../data";
 import { settingsSheet, offerMushaf, tajweedKey } from "./settings";
 import { MUSHAFS, isBundled, downloadedPages, downloadMushaf, removeMushaf, type MushafKind } from "../qpc";
 import { TAFSIRS, tafsirDownloaded, downloadTafsir, removeTafsir } from "../tafsir";
+/** (7.44, the review) Before a large download: is there room for it? Asked only when what the browser says is free
+ *  is under what it needs; where the browser does not say, the download goes on as before. */
+async function roomOk(need: number): Promise<boolean> {
+  try {
+    const e = await navigator.storage?.estimate?.();
+    if (!e?.quota) return true;
+    const free = Math.max(0, e.quota - (e.usage ?? 0));
+    if (free >= need * 1.1) return true;
+    return await ask("المساحة قد لا تكفي", `التحميل يحتاج قرابة ${fmtMB(need)}، والمتاح للتطبيق قرابة ${fmtMB(free)}. قد يتوقف قبل أن يكتمل.`, "حمّل على أي حال");
+  } catch { return true; }
+}
+
 export let unJob: (() => void) | null = null;
 export let dlBack: () => void = () => settingsSheet();
 export function downloadsView(back?: () => void) {
@@ -54,8 +66,9 @@ export async function drawMushafList() {
   const ul = document.getElementById("ms-list");
   if (!ul || my !== msSeq) return; // closed meanwhile, or a newer state is already being drawn
   ul.innerHTML = rows.join("");
-  ul.querySelectorAll<HTMLElement>("[data-msg]").forEach((b) => (b.onclick = () => {
+  ul.querySelectorAll<HTMLElement>("[data-msg]").forEach((b) => (b.onclick = async () => {
     const id = b.dataset.msg as MushafKind;
+    if (!(await roomOk(id === "tajweed" ? 51e6 : 98e6))) return;
     const j: DlJob = { done: 0, sig: { cancelled: false } };
     msJobs.set(id, j); drawMushafList();
     downloadMushaf(id, (n) => { j.done = n; if (msJobs.get(id) === j) setSub("ms-list", id, loadingText(n, 604)); }, j.sig)
@@ -141,7 +154,7 @@ export function reciterDownloads(rec: string, back?: () => void) {
       download(rec, [Number(b.dataset.s)]);
       b.classList.add("q"); b.innerHTML = '<span class="pill">في الانتظار</span>';
     }));
-    $("d-all").onclick = () => { download(rec, surahs.map((_, i) => i + 1)); toast("بدأ التحميل، يمكنك متابعة القراءة"); };
+    $("d-all").onclick = async () => { if (!(await roomOk(reciterBytes(rec)))) return; download(rec, surahs.map((_, i) => i + 1)); toast("بدأ التحميل، يمكنك متابعة القراءة"); };
     $("d-use").onclick = () => { settings.reciter = rec; saveSettings(); render(); };
     const del = document.getElementById("d-del");
     if (del) del.onclick = async () => {

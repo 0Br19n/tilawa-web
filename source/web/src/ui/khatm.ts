@@ -25,7 +25,7 @@ export function khatmReached(p: number) {
     if (!r) continue;
     any = true;
     if (r === "khatm") toast(`<b>ختمت القرآن</b><br><small>${k.name ? `${k.name}: ` : ""}هذه ختمتك رقم ${arNum(k.done)}، وتبدأ الختمة التالية من الفاتحة</small>`, "", 6000);
-    else if (!before && khatmDay(k).met) toast(`أتممت ${khatmName(k)} لليوم، بارك الله فيك ✓`, "", 3000);
+    else if (!before && khatmDay(k).met) toast(`أتممت ${khatmName(k)} لليوم ✓`, "", 3000);
   }
   if (any) { syncReminder(); lockDone("khatm"); } // (the day's pages read: the lock ends, and the reading may go on)
 }

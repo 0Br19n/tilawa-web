@@ -68,7 +68,7 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     const head = !settings.showMistakes
       ? `<div class="result-head"><div class="big">${arNum(recited.length)}</div><div>آية تلوتها</div></div>`
       : `<div class="result-head ${list.length ? "bad" : ""}"><div class="big">${list.length ? arNum(list.length) : "✓"}</div>
-        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : isFew(list.length) ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء، بارك الله فيك"}</div></div>`;
+        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : isFew(list.length) ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء"}</div></div>`;
     const body = openSheet("نتيجة التلاوة", `
       ${head}${prog && prog.total ? `<p class="meta-line" style="margin-bottom:6px">ورد اليوم: ${arNum(Math.round((prog.done / prog.total) * 100))}٪</p>` : ""}
       ${S.hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${S.hintsUsed === 1 ? "مرة واحدة" : S.hintsUsed === 2 ? "مرتين" : isFew(S.hintsUsed) ? `${arNum(S.hintsUsed)} مرات` : `${arNum(S.hintsUsed)} مرة`}</p>` : ""}

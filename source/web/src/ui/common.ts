@@ -30,7 +30,7 @@ export const S: {
   /** the ayahs hidden for a recital from memory, and shown again when the take ends */
   veilWas: { veil: boolean; blind: boolean } | null;
   /** The last take, kept until the reciter has looked at its mistakes (and removed false ones). */
-  pending: { rec?: Blob; times?: Record<number, [number, number]>; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
+  pending: { rec?: Blob | Promise<Blob | undefined>; times?: Record<number, [number, number]>; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
   resumeAt: number;
   /** `origin`: where the engine's evidence began when the stop was made (still the same there = the reciter never went back) */
   held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string; far: boolean } | null;

@@ -191,16 +191,17 @@ export async function shareTake(s: SessionRec) {
   const sh = shell();
   const rec = await getRec(s.start);
   if (rec) {
-    const name = `tilawa-${new Date(s.start).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.wav`;
+    const mp3 = rec.type === "audio/mpeg", type = mp3 ? "audio/mpeg" : "audio/wav"; // (7.44: MP3 from now; older takes are WAV)
+    const name = `tilawa-${new Date(s.start).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.${mp3 ? "mp3" : "wav"}`;
     if (sh?.shareFile) {
       // the file goes to the app in pieces (the bridge carries text), and the app shares it with the summary
       const b64 = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] ?? ""); r.readAsDataURL(rec); });
       const CH = 1 << 20;
       sh.fileBegin!(name);
       for (let i = 0; i < b64.length; i += CH) sh.fileChunk!(b64.slice(i, i + CH));
-      return sh.shareFile(text, "audio/wav");
+      return sh.shareFile(text, type);
     }
-    const file = new File([rec], name, { type: "audio/wav" });
+    const file = new File([rec], name, { type });
     if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], text }).catch(() => {}); return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
     toast("نُزّل التسجيل");

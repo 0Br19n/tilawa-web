@@ -303,7 +303,7 @@ export async function stopLive(review = false) {
   }));
   for (const [k, m] of extra) if (!ms2.some((x) => wkey(x.s, x.a, x.w) === k)) ms2.push(m);
   ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
-  S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.wav() : undefined, times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
+  S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.file() : (l.rec?.close(), undefined), times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
   const quiet = S.goingOn; S.goingOn = false;
   if (review) { /* kept in hand for the caller's window */ }
   else if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
