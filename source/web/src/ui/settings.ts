@@ -1,13 +1,13 @@
 // الإعدادات, and choosing a mushaf.
+import { ADDS, addsNow, addOn, setAdd, type AddKey } from "../adds";
 import { lookSheet, ACCENTS } from "./look";
 import { KEEP_DAYS, keepName, staleTakes, pruneLogs, KEEP_OK } from "../prune";
 import { plural } from "./shared";
 import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
-import { fullShell, loadEngine, autoTier } from "../engine";
 import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errList, S, closeSheet } from "./common";
 import { live, starting } from "./live";
-import { modeSheet } from "./mode";
+import { modeSheet, syncMode } from "./mode";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
 import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
 import { Recorder, clearRecs } from "../rec";
@@ -19,29 +19,26 @@ import { onPage } from "./scrub";
 import { syncHeat } from "./veil";
 
 // ---------- settings ----------
-/** what the chosen listening model means on this device */
-/** the full model in the app: downloaded on request, its progress shown in the note */
-export let fullPoll = 0;
-export function watchFull() {
-  clearInterval(fullPoll);
-  fullPoll = window.setInterval(() => {
-    const st = fullShell()?.fullState() ?? "ready", el = document.getElementById("tier-note");
-    if (el) el.textContent = tierNote();
-    if (st.startsWith("dl:")) return;
-    clearInterval(fullPoll);
-    if (st === "ready") { toast("اكتمل تحميل النموذج الكامل"); if (!live && !starting) loadEngine().catch(() => {}); }
-    else if (st.startsWith("err:")) toast("تعذّر تحميل النموذج الكامل. تأكد من الإنترنت ثم أعد المحاولة");
-  }, 700);
+/**
+ * (7.51) «إضافات التطبيق على المحرك»: what the app lays over the engine's own judgement (src/adds.ts), a switch each,
+ * all off as the app comes. A trial screen for the owner, who decides which of them stay: under «إعدادات متقدمة».
+ * A take reads them once, as it begins: they are not changed under one.
+ */
+export function addsSheet() {
+  const now = addsNow();
+  const body = openSheet("إضافات التطبيق على المحرك", `
+    <p class="note">بلا إضافات: المحرك كما هو. وما تشغّله منها يسري من التلاوة التالية.</p>
+    ${ADDS.map(([k, t, d]) => `<div class="set"><span>${t}<small>${d}</small></span><button class="sw ${now[k] ? "on" : ""}" data-add="${k}" role="switch" aria-checked="${now[k]}" aria-label="${t}"></button></div>`).join("")}`, { tall: true, back: settingsSheet });
+  body.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => (b.onclick = () => {
+    if (live || starting) return void toast("أوقف التلاوة أولاً");
+    const k = b.dataset.add as AddKey;
+    setAdd(k, !addOn(k));
+    // (stopping at a word left out goes with the stop at a reading from elsewhere: one may move the other)
+    const a = addsNow();
+    body.querySelectorAll<HTMLElement>("[data-add]").forEach((x) => { const on = a[x.dataset.add as AddKey]; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); });
+    syncMode();
+  }));
 }
-export const tierNote = () => {
-  const sh = fullShell(), st = sh?.fullState() ?? "ready";
-  if (sh && st.startsWith("dl:")) return `جارٍ تحميل النموذج الكامل… ${arNum(Number(st.slice(3)))}٪`;
-  if (sh && settings.tier === "full" && st !== "ready") return "الكامل غير محمّل (٦٨ ميجا): يُستعمل الخفيف";
-  return tierNoteBase();
-};
-export const tierNoteBase = () => settings.tier === "auto"
-  ? `يختار لجهازك: ${autoTier() === "full" ? "الكامل" : "الخفيف"}`
-  : settings.tier === "full" ? "أدق قليلاً وأثقل على الجوال" : "أسرع وأخف، ودقته قريبة";
 export function settingsSheet() {
   const seg = (name: string, opts: [string, string][], val: string) =>
     `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -81,7 +78,8 @@ export function settingsSheet() {
     <div class="set"><span>نتيجة التلاوة بعد الانتهاء</span>${sw("showSummary", settings.showSummary)}</div>
     <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
     <div class="set"><span>التلقين: الآية الطويلة تُقسم عند الوقف</span>${sw("talqinWaqf", settings.talqinWaqf)}</div>
-    <div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>
+    ${addOn("confirm") ? `<div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>` : ""}
+    <div class="set"><span>إضافات التطبيق على المحرك</span><button class="linkbtn" id="adds-open" type="button">افتح</button></div>
     <div class="btns"><button class="btn wide" id="wipe">مسح السجل والعلامات</button></div>
     <div class="btns"><button class="btn wide" id="errlog">نسخ تقرير الأعطال (${arNum(errCount())})</button></div>
     <p class="note">للدعم الفني: فتح التطبيق ${secs(bootMs)}${engineMs ? ` · تحميل نموذج الاستماع ${secs(engineMs)}` : ""}</p>
@@ -97,7 +95,7 @@ export function settingsSheet() {
 
     <div class="btns" style="margin-top:14px"><button class="btn wide" id="tour">التعليمات الكاملة</button></div>
     <details class="more"><summary>عن التطبيق</summary>
-    <p class="note">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة». محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p></details>
+    <p class="note">يتعرّف «تلاوة» على قراءتك على جهازك دون إنترنت، ولا يخرج صوتك من الجوال. ${addOn("lahn") ? "يكشف أخطاء الحفظ والحركات والشدّة والمخارج برواية حفص، وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة»." : "يكشف أخطاء الحفظ برواية حفص، وأخطاء الحركات والمخارج وأحكام التجويد إن فعّلت «التجويد» من «وضع القراءة»."} محرك الاستماع من مشروع Tilawa مفتوح المصدر، والنص القرآني من Tanzil، والتلاوات من EveryAyah، وصفحات مصحف المدينة بخطوط مجمع الملك فهد (QPC) عبر Quran Foundation، والتفاسير من مشروع tafsir_api.</p></details>
     <p class="note ver">${__APP_VERSION__ ? `الإصدار ${__APP_VERSION__.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩".charAt(+d))}` : ""}</p>
   `, { tall: true });
   body.querySelectorAll<HTMLElement>("[data-seg]").forEach((g) => g.querySelectorAll<HTMLElement>("button").forEach((b) => (b.onclick = () => {
@@ -105,18 +103,12 @@ export function settingsSheet() {
     // (the numerals open the app anew: a take running would be lost with it)
     if (k === "digits" && (live || starting)) return void toast("أوقف التلاوة أولاً");
     g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-    if (k === "tier" && v === "full" && fullShell() && fullShell()!.fullState() !== "ready") {
-      const sh = fullShell()!;
-      if (!sh.fullState().startsWith("dl:")) ask("النموذج الكامل", "أدق قليلاً من الخفيف وأثقل على الجوال. يحتاج تحميله مرة واحدة: <strong>قرابة ٦٨ ميجا</strong>. وحتى يكتمل يُستعمل الخفيف.", "حمّله الآن", { no: "لاحقاً" })
-        .then((yes) => { if (yes) { sh.fullDownload(); watchFull(); } const el = document.getElementById("tier-note"); if (el) el.textContent = tierNote(); });
-    }
     if (k === "repeat" || k === "autoHint") (settings as unknown as Record<string, number>)[k] = +v; else (settings as unknown as Record<string, string>)[k] = v;
     saveSettings();
     if (k === "digits") return location.reload(); // (every screen is drawn again in the chosen numerals)
     if (k === "theme" || k === "accent") applyTheme();
     if (k === "tjScheme") setTjScheme(settings.tjScheme);
     if (k === "repeat") repLabel();
-    if (k === "tier") { $("tier-note").textContent = tierNote(); if (!live && !starting) loadEngine().catch(() => {}); }
   })));
   body.querySelectorAll<HTMLElement>("[data-sw]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.sw as "follow" | "vibrate" | "showSummary" | "autoBackup" | "recordTakes";
@@ -142,6 +134,7 @@ export function settingsSheet() {
   $("dl-open").onclick = () => downloadsView(settingsSheet);
   $("look-open").onclick = () => lookSheet(settingsSheet);
   $("mode-open").onclick = () => modeSheet();
+  $("adds-open").onclick = () => addsSheet();
   $<HTMLSelectElement>("lback").onchange = (e) => { const v = (e.target as HTMLSelectElement).value; settings.listenBack = v === "now" || v === "never" ? v : "wait"; saveSettings(); };
   $<HTMLSelectElement>("keep").onchange = async (e) => {
     const el = e.target as HTMLSelectElement, d = Number(el.value) as (typeof KEEP_DAYS)[number];
@@ -162,14 +155,6 @@ export function settingsSheet() {
     if (k === "tajweed" && settings.mushaf === "tajweed" && !localStorage.getItem("tasmee.tjKey")) { localStorage.setItem("tasmee.tjKey", "1"); return tajweedKey(settingsSheet); }
     settingsSheet();
   };
-  document.getElementById("full-rm")?.addEventListener("click", async () => {
-    if (live || starting) return void toast("أوقف التلاوة أولاً");
-    if (!(await ask("حذف النموذج الكامل", "يُحذف من الجوال ويُستعمل النموذج الخفيف. وتقدر تحمّله من جديد متى شئت.", "احذفه", { danger: true }))) return;
-    fullShell()?.fullRemove();
-    if (settings.tier === "full") { settings.tier = "auto"; saveSettings(); }
-    loadEngine().catch(() => {});
-    settingsSheet();
-  });
   // the widget's look: each choice is saved and the widget drawn again at once
   const wlDraw = () => body.querySelectorAll<HTMLElement>("[data-wl]").forEach((g) => { const k = g.dataset.wl as keyof typeof settings.widget, cur = settings.widget[k]; g.querySelectorAll<HTMLElement>("button").forEach((x) => x.classList.toggle("on", x.dataset.v === (typeof cur === "boolean" ? (cur ? "1" : "0") : String(cur)))); });
   body.querySelectorAll<HTMLElement>("[data-wl] button").forEach((b) => (b.onclick = () => {

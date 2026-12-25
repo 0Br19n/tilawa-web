@@ -1,3 +1,4 @@
+import { addsNow } from "./adds";
 import type { PronunciationErrorClass } from "@tilawa/core";
 import { prepareMicrophone, startMicrophone } from "@tilawa/core/web";
 import { Recorder } from "./rec";
@@ -45,14 +46,8 @@ let progressCb: ((f: number) => void) | null = null;
 export let activeTier = "";
 spawn();
 
-/**
- * "تلقائي": pick the model for this device, the way the engine itself recommends: the light model on phones and
- * tablets (the engine runs on the processor, where the full model is slow and heavy for a phone; their accuracy is
- * almost the same), the full one on computers with enough memory. Whoever wants the full model on a phone can choose
- * it in the settings. A computer that proves too slow for the full model is remembered (tasmee.autoTier).
- */
 /** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
- *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
+ *  memorization mistakes, as a teacher would (the owner's decision, 7.12; since 7.51 one of the additions, `lahn`). The rules of tajweed (madd, ghunna,
  *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
 // (7.50, engine 3.0.0: its new class «consonant_other», a letter said as another outside the pairs below, is left to
 // «التجويد» too: on the masters' correct recitations it was raised four times in eleven recordings.)
@@ -61,17 +56,6 @@ const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "c
   "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin",
   // (from the engine's 2.5: a long vowel said as another, and three more pairs of letters)
   "long_vowel", "consonant_zha_dhal", "consonant_kha_ha", "consonant_shin_sin"] as const satisfies readonly PronunciationErrorClass[];
-export function autoTier(): "full" | "lite" {
-  try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
-  const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
-  if (typeof nav.deviceMemory === "number" && nav.deviceMemory < 4) return "lite";
-  // an iPad says it is a Mac: a "Mac" with a touch screen is one
-  if (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "lite";
-  return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
-}
-export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }
-/** In the Android app the full model is not shipped: it is used once downloaded (the lite one until then). */
-export const fullShell = () => (window as unknown as { Shell?: { fullState?(): string; fullDownload?(): void; fullRemove?(): void } }).Shell?.fullState ? (window as unknown as { Shell: { fullState(): string; fullDownload(): void; fullRemove(): void } }).Shell : null;
 /** the Android app: its pages and the engine's files are served from the phone itself */
 export const inApp = () => !!(window as unknown as { Shell?: unknown }).Shell;
 /** what older versions of the app kept of the models in the browser's cache (a second copy of each): freed once */
@@ -80,31 +64,29 @@ export function freeModelCache() {
   try { if (localStorage.getItem("tasmee.modelCacheFreed")) return; } catch { return; }
   caches.delete("tilawa-models").then(() => { try { localStorage.setItem("tasmee.modelCacheFreed", "1"); } catch {} }).catch(() => {});
 }
-export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullState() === "ready"; };
-// (7.50, engine 3.0.0: there is one model)
+// (7.50, engine 3.0.0: there is one model, «lite». Until then the app chose between a light and a full one.)
 const wantedTier = (): string => "lite";
 
 let loadSeq = 0;
-function loadTier(tier: string, threads: number): Promise<string> {
+function loadModel(threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  void tier; worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, threads, local: inApp() });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, threads, local: inApp() });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
   if (loadP && loadedTier === wantedTier()) return loadP;
-  const tier = (loadedTier = wantedTier());
+  loadedTier = wantedTier();
   const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   const p = (async () => {
     let got: string;
-    try { got = await loadTier(tier, threads); }
+    try { got = await loadModel(threads); }
     catch (e) {
-      // the choice changed while this was loading: whoever was waiting gets the model that was chosen last
+      // another load began while this one was going: whoever was waiting gets that one
       if (gen !== loadGen && loadP) return loadP;
-      // "تلقائي" could not get the light model (never downloaded, and no connection now): the full one may be on the device
       throw e;
     }
     if (gen !== loadGen && loadP) return loadP;
@@ -191,9 +173,15 @@ export class Live {
     this.native16 = prepared.context.sampleRate === 16000;
     try {
       await loadEngine(onProgress);
-      // (7.50, engine 3.0.0 `confirmOmission`: a word left out in a declared passage is confirmed once two words after
-      // it are heard right, where it used to wait for two ayahs)
-      const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, confirmOmission: { afterWords: 2 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
+      // (7.51) The engine's own policy, and over it only the additions in use (src/adds.ts). With none: mistakes are
+      // confirmed 2.5 s after them, a word left out after two ayahs, and pronunciation is judged only when «التجويد»
+      // asks for it. `confirm`: the app's «متى يُحسب الخطأ». `confirmOmit` (3.0.0's `confirmOmission`): a word left out
+      // in a declared passage is confirmed once two words after it are heard right. `lahn`: see LAHN_CLASSES.
+      const add = addsNow();
+      const policy: Record<string, unknown> = {};
+      if (add.confirm) policy.confirm = settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 };
+      if (add.confirmOmit) policy.confirmOmission = { afterWords: 2 };
+      if (settings.pron) policy.pronunciation = true; else if (add.lahn) policy.pronunciation = { classes: LAHN_CLASSES };
       this.policy = policy;
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });

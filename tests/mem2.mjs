@@ -5,13 +5,15 @@ const errs = []; p.on("pageerror", e => errs.push(e.message));
 await p.addInitScript(() => {
   if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
   localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
-  const now = Date.now(), H = 3600000, D = 86400000;
+  // (7.51: by the day and not by hours back from now: run in the first two hours after midnight, «26 hours ago» was the
+  // day before yesterday and the grouping «اليوم | أمس» failed)
+  const now = Date.now(), H = 3600000, D = 86400000, day0 = new Date(now).setHours(0, 0, 0, 0);
   const m = (s, a, w, text, cls = "wrong_word") => ({ s, a, w, text, cls });
   localStorage.setItem("tasmee.sessions", JSON.stringify([
-    { id: "a", start: now - 2 * D, ms: 420000, mode: "free", ayahs: [8, 9, 10, 11, 12], mistakes: [], kind: "read" },
-    { id: "b", start: now - D - 2 * H, ms: 900000, mode: "free", ayahs: [8, 9, 10], mistakes: [m(2, 2, 3, "رَيْبَ")], kind: "hifz", passes: 3, hints: 1 },
-    { id: "c", start: now - H, ms: 300000, mode: "free", ayahs: [5700, 5701], mistakes: [m(78, 12, 2, "فَوْقَكُمْ", "omitted_word"), m(78, 13, 1, "وَجَعَلْنَا")], kind: "quiz" },
-    { id: "d", start: now - 600000, ms: 0, mode: "free", ayahs: [], mistakes: [m(1, 2, 1, "ٱلْحَمْدُ")] },
+    { id: "a", start: day0 - 2 * D + 10 * H, ms: 420000, mode: "free", ayahs: [8, 9, 10, 11, 12], mistakes: [], kind: "read" },
+    { id: "b", start: day0 - D + 10 * H, ms: 900000, mode: "free", ayahs: [8, 9, 10], mistakes: [m(2, 2, 3, "رَيْبَ")], kind: "hifz", passes: 3, hints: 1 },
+    { id: "c", start: Math.max(day0 + 1000, now - H), ms: 300000, mode: "free", ayahs: [5700, 5701], mistakes: [m(78, 12, 2, "فَوْقَكُمْ", "omitted_word"), m(78, 13, 1, "وَجَعَلْنَا")], kind: "quiz" },
+    { id: "d", start: Math.max(day0 + 2000, now - 600000), ms: 0, mode: "free", ayahs: [], mistakes: [m(1, 2, 1, "ٱلْحَمْدُ")] },
   ]));
 });
 await p.goto(`http://127.0.0.1:8766/`); await p.waitForTimeout(2500);
