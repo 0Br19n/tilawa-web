@@ -165,8 +165,10 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
   if (!l) return;
   $("tq-rec").textContent = RECITERS.find(([v]) => v === settings.reciter)?.[1] ?? "";
   $("tq-stop").onclick = () => $("mic").click();
-  // (the dock is under this bar: its «إخفاء» is reached from here, to repeat after the reciter with the ayahs hidden)
-  $("tq-veil").onclick = () => $("veil").click();
+  // (7.52, the owner: «خل فيه خيار للرجوع مثل شريط السماع») «رجوع»: the bar put away for the dock (its «إخفاء», its
+  // «وضع القراءة»); the dock's «السماع» brings it back (ui/backup.ts). Each التلقين begins with its bar.
+  document.body.classList.remove("tq-mini");
+  $("tq-min").onclick = () => document.body.classList.add("tq-mini");
   $("tq-again").onclick = () => S.talqin?.again?.();
   $("tq-prev").onclick = () => S.talqin?.go?.(-1);
   $("tq-next").onclick = () => S.talqin?.go?.(1);

@@ -75,7 +75,7 @@ export function init() {
   w0.onBackupSaved = (ok) => toast(ok ? "حُفظت النسخة الاحتياطية" : "لم تُحفظ النسخة", ok ? "" : "err");
   document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => {
     const k = b.dataset.open;
-    if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "hifzhub") hifzHub(); else if (k === "listen") { if (player.id) playerMini(!$("player").classList.contains("mini")); else listenMore(); } else settingsSheet();
+    if (k === "index") indexSheet(); else if (k === "search") searchSheet(); else if (k === "hifzhub") hifzHub(); else if (k === "listen") { if (document.body.classList.contains("tq-on")) document.body.classList.toggle("tq-mini"); else if (player.id) playerMini(!$("player").classList.contains("mini")); else listenMore(); } else settingsSheet();
   }));
   $("where").onclick = () => indexSheet();
   $("search-top").onclick = () => searchSheet();

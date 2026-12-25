@@ -65,13 +65,20 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   ok(await h.until(/استمع للقارئ.*الفَجر ١ إلى ٤/), "it begins with the first four ayahs together (the mushaf's first line of الفجر): " + (await h.cue()));
   ok(await h.until(/أعد بعد القارئ.*١ إلى ٤/, 20000), "then the reader's turn, the same four");
   // (7.47) «أعد السماع» in the reader's turn: the reciter once more, then the turn again; not counted
-  const vis = () => h.p.evaluate(() => { const e = document.getElementById("tq-again"), c = getComputedStyle(e); return c.visibility !== "hidden" && getComputedStyle(e.parentElement).display !== "none"; });
+  const vis = () => h.p.evaluate(() => { const e = document.getElementById("tq-again"), c = getComputedStyle(e); return c.pointerEvents !== "none" && +c.opacity === 1 && getComputedStyle(e.parentElement).display !== "none"; });
   ok(await vis(), "«أعد السماع» is there in the reader's turn");
   const n0 = await h.p.evaluate(() => window.__st.length);
   await h.p.click("#tq-again");
   ok(await h.until(/استمع للقارئ.*١ إلى ٤/, 4000) && !(await vis()), "pressed: the reciter reads the same again, and the button goes while he does: " + (await h.cue()));
   ok(await h.until(/أعد بعد القارئ.*١ إلى ٤/, 20000) && (await h.p.evaluate(() => window.__st.length)) >= n0 + 4, "then the reader's turn again: " + (await h.cue()));
   // (7.48) the part after and the part before
+  // (7.53: «رجوع» puts the bar away for the dock, as the listening's does; the dock's «السماع» brings it back)
+  const bars = () => h.p.evaluate(() => [getComputedStyle(document.getElementById("tq-bar")).display !== "none", getComputedStyle(document.getElementById("dock")).visibility !== "hidden"].join());
+  const b0 = await bars();
+  await h.p.click("#tq-min"); await h.p.waitForTimeout(350); const b1 = await bars();
+  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(350); const b2 = await bars();
+  ok(b0 === "true,false" && b1 === "false,true" && b2 === "true,false" && !(await h.p.$("#sheet:not([hidden])")), "the bar in the dock's place; «رجوع» gives the dock back; its «السماع» brings the bar again (no sheet opened): " + [b0, b1, b2].join(" → "));
+  await h.p.screenshot({ path: "/tmp/talqin753-bar.png" });
   await h.p.click("#tq-next");
   ok(await h.until(/استمع للقارئ.*الفَجر ٥ إلى ٦/, 5000), "«التالي»: the next part, with no reading: " + (await h.cue()));
   await h.p.waitForTimeout(700);
