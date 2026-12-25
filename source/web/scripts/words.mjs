@@ -6,12 +6,8 @@
 // together), one string an ayah: "surah|ayah|word word word".
 import fs from "node:fs";
 const root = new URL("..", import.meta.url).pathname;
-// (7.50, engine 3.0.0) The reference is packed: `dict`, every word once (its text first), and `packedAyahs`, each
-// ayah as [surah, ayah, the indexes of its words in `dict`, …]. The words are the same Tanzil text as before; the
-// file made here keeps its name.
-const src = root + "public/v6/reference/ref-v6-45.json", out = root + "public/v1/words-v3.json";
-const packed = JSON.parse(fs.readFileSync(src, "utf8"));
-const ref = { version: "ref-v3", ayahs: Array.isArray(packed.packedAyahs) && Array.isArray(packed.dict) ? packed.packedAyahs.map((x) => ({ s: x[0], a: x[1], w: x[2].map((i) => packed.dict[i][0]) })) : null };
+const src = root + "public/v3/reference/ref-v3.json", out = root + "public/v1/words-v3.json";
+const ref = JSON.parse(fs.readFileSync(src, "utf8"));
 const madina = (w) => w
   .replace(/\u0652/g, "\u06E1")
   .replace(/\u06DF/g, "\u0652")

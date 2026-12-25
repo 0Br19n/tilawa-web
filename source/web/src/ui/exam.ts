@@ -63,7 +63,7 @@ export const partNow = (e: Exam) => itemAt(e.parts, e.i);
 /** the first and the last word of a stretch (never empty) */
 const firstLast = (keys: string[]) => [unkey(itemAt(keys, 0)), unkey(itemAt(keys, keys.length - 1))] as const;
 /** what the engine is told a part is: as the wird's reading does, only when the part starts at an ayah's first word
- *  (else it finds the place by itself). (7.52) A part that goes on into the next surah is declared as a range. */
+ *  (else it finds the place by itself); a part that goes on into the next surah is not declared (`declared`). */
 export function examPassage(pt: ExamPart): Passage | null {
   const [[fs, , fw], [ls]] = firstLast(pt.keys);
   return fw !== 1 ? null : fs === ls ? passageFrom(pt.from) : declared(pt.from, pt.end.id);

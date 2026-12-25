@@ -2,9 +2,8 @@
 globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
 const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
-import { refOf } from "./ref.mjs";
 import fs from "fs";
-globalThis.fetch = async (u) => ({ ok: true, json: async () => refOf() });
+globalThis.fetch = async (u) => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
 const { hifz: H, data: D } = await import("./bundle.mjs");
 await D.loadData();
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL:", m); } else console.log("ok  :", m); };

@@ -89,8 +89,7 @@ const mem = Array.from({ length: 20 }, (_, i) => 562 + i);
   const h = await open({});
   await h.p.click("#pron"); await h.p.waitForTimeout(450);
   const note = await h.p.evaluate(() => [...document.querySelectorAll("#sheet .set")].find((x) => /مدقّق الكلمات/.test(x.textContent))?.querySelector("small")?.textContent ?? "");
-  // (7.50: engine 3.0.0 has no switch for it; its verifier is always on)
-  ok(note === "", "«مدقّق الكلمات» is gone from «وضع القراءة» (the engine's verifier is always on)");
+  ok(note.length > 0 && note.length <= 45 && !/القياس|المشايخ/.test(note), `«مدقّق الكلمات»: one short line: «${note}»`);
   await h.p.screenshot({ path: "/tmp/v732-mode.png" });
   await h.close();
 }

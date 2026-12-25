@@ -2,7 +2,6 @@
 // 12-22: «صمم لي بطاقات من الصفر… المستخدم يوم يشوفها يفهم الأشياء المهمة وكيف يستعملها، ويكون بسيط عليه»). All the
 // rest is a plain list, «التعليمات» in the settings, read when wanted.
 import { $, closeSheet, openSheet, ICON, esc } from "./common";
-import { addOn } from "../adds";
 import { askMadina } from "./app";
 import { ayahAt, dg, itemAt } from "../data";
 
@@ -34,14 +33,10 @@ const CARDS: [string, string][] = [
 ];
 
 /** everything else, for whoever wants it: a title and a few lines each, closed until tapped */
-// (7.51: what is said of the stop at a reading from elsewhere, of «التنقّل» and of what «التجويد» adds goes by the
-// additions in use, src/adds.ts: read as the sheet is drawn)
-const guide = (): [string, string][] => [
+const GUIDE: [string, string][] = [
   ["التسميع", "اضغط المايك واقرأ من أي موضع، فيعرف مكانك من أول كلمات. الكلمة الخاطئة أو الناقصة تتلوّن مكانها. واضغط المايك مرة أخرى لتنهي التلاوة وترى أخطاءها."],
-  addOn("stopJump")
-    ? ["إذا قرأت من غير موضعك", "يقف التتبّع عند الكلمة المنتظَرة حتى تقرأها، ويُحسب خطأً واحداً، ولا يكشف ما تجاوزته. والكلمة والكلمتان والثلاث ينبّهك عليها فقط."]
-    : ["إذا قرأت من غير موضعك", "يتبعك التتبّع أينما قرأت. وما تتركه من كلمة أو مقطع يتلوّن خطأً في مكانه."],
-  ["وضع القراءة", `زر في الشريط السفلي فيه مفاتيح: «الأخطاء» (أطفئه لقراءة بلا تنبيه)، و«التجويد» لكشف ${addOn("lahn") ? "أخطاء أحكامه" : "أخطاء الحركات والمخارج وأحكام التجويد"}${addOn("stopJump") ? "، و«التنقّل» ليتابعك أينما قرأت بدل أن يبقى عند موضعك" : ""}.`],
+  ["إذا قرأت من غير موضعك", "يقف التتبّع عند الكلمة المنتظَرة حتى تقرأها، ويُحسب خطأً واحداً، ولا يكشف ما تجاوزته. والكلمة والكلمتان والثلاث ينبّهك عليها فقط."],
+  ["وضع القراءة", "زر في الشريط السفلي فيه مفاتيح: «الأخطاء» (أطفئه لقراءة بلا تنبيه)، و«التجويد» لكشف أخطاء أحكامه، و«التنقّل» ليتابعك أينما قرأت بدل أن يبقى عند موضعك."],
   ["إخفاء الآيات وبلا مصحف", "زر العين يخفي الآيات فتظهر كلماتها مع قراءتك. وحين تختفي يظهر اختيار «بلا مصحف»: يختفي شكل الصفحة كله للتسميع. وإن علقت فاضغط «افتح عليّ»: كلمة أو آية."],
   ["الصفحة", "ضغطة عليها تخفي الأشرطة فوق وتحت. والجزء والربع ورقم الصفحة في زواياها تحت: اضغط أحدها يظهر شريط تنتقل به."],
   ["الضغط المطوّل على كلمة", "يفتح آيتها: التفسير والاستماع والنسخ. وأثناء التلاوة يسجّل خطأً بنفسك، وإن حذفت شيئاً بالخطأ فاضغط «تراجع»."],
@@ -58,7 +53,7 @@ export function tourSheet(back?: () => void) {
   if (!back) return cards();
   const body = openSheet("التعليمات", `
     <div class="btns" style="margin:0 0 14px"><button class="btn wide" id="tour-again">${ICON.repeat} شاهد بطاقات البداية</button></div>
-    ${guide().map(([t, d]) => `<details class="guide"><summary>${t}</summary><p>${d}</p></details>`).join("")}`, { back, tall: true });
+    ${GUIDE.map(([t, d]) => `<details class="guide"><summary>${t}</summary><p>${d}</p></details>`).join("")}`, { back, tall: true });
   // (one open at a time: the list stays short)
   body.querySelectorAll<HTMLDetailsElement>("details.guide").forEach((d) => d.addEventListener("toggle", () => { if (d.open) body.querySelectorAll<HTMLDetailsElement>("details.guide[open]").forEach((o) => { if (o !== d) o.open = false; }); }));
   $("tour-again").onclick = () => { closeSheet(); cards(() => tourSheet(back)); };

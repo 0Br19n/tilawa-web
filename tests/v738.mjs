@@ -135,14 +135,13 @@ if (on(4)) {
   await h.p.waitForTimeout(1300); await h.read(n1);
   ok(await h.until(/أعد بعد القارئ.*المقطع كاملا/, 15000), "then the passage as a whole, over two surahs: " + (await h.cue()));
   r = (await h.sent()).filter((x) => x[0] === "restart");
-  // (7.52: declared as a range over the two surahs, the engine's 3.0.0; until then it was left to find the place)
-  ok(r.length === 1 && r[0][1]?.from?.surah === 113 && r[0][1].from.ayah === 5 && r[0][1].to?.surah === 114 && r[0][1].to.ayah === 6, "the passage goes on into the next surah: declared as a range over the two: " + JSON.stringify(r));
+  ok(r.length === 1 && r[0][1] === null, "the passage goes on into the next surah: the engine is not tied to the first: " + JSON.stringify(r));
   // read in part only (its second ayah): «لم أسمعه كاملاً، أعده»
   await h.p.waitForTimeout(1300); await h.read(n1, 200);
   ok(/لم أسمعه كاملاً/.test(await h.toast()), "only its second ayah read: «لم أسمعه كاملاً، أعده»: " + (await h.toast()));
   await h.p.waitForTimeout(1700);
   r = (await h.sent()).filter((x) => x[0] === "restart");
-  ok(r.length === 1 && r[0][1]?.from?.surah === 113 && r[0][1].from.ayah === 5 && r[0][1].to?.surah === 114 && r[0][1].to.ayah === 6 && /أعد بعد القارئ/.test(await h.cue()), "…and the engine begins again for it: " + JSON.stringify(r));
+  ok(r.length === 1 && r[0][1] === null && /أعد بعد القارئ/.test(await h.cue()), "…and the engine begins again for it: " + JSON.stringify(r));
   await h.p.waitForTimeout(1500); await h.read([...f5, ...n1]);
   await h.idle(); await h.p.waitForTimeout(300);
   ok(/أتممت التلقين/.test(await h.toast()), "read to its end: «أتممت التلقين»");

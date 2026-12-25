@@ -5,9 +5,8 @@ const store = {};
 // ran past the runner's limit without anyone noticing; the plan's rules below do not read it)
 const NOLOG = new Set(["tasmee.wlog", "tasmee.wdays"]);
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { if (!NOLOG.has(k)) store[k] = String(v); }, removeItem: (k) => delete store[k] };
-import { refOf } from "./ref.mjs";
 import fs from "fs";
-globalThis.fetch = async () => ({ ok: true, json: async () => refOf() });
+globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
 const { hifz: H, thabit: T, data: D } = await import("./bundle.mjs");
 await D.loadData();
 let now = new Date(2026, 0, 1, 10).getTime(); Date.now = () => now; const RealDate = Date;

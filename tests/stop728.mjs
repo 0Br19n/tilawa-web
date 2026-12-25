@@ -182,12 +182,14 @@ const other = ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2", "36:4:3", "36:5
   ok((await h.p.textContent("#pron")).includes("وضع القراءة") && (await h.p.getAttribute("#pron", "aria-pressed")) === "false" && await h.p.locator("#mode-tag").isHidden(), "the bar's button is «وضع القراءة»; nothing on the microphone in the usual mode");
   await h.p.click("#pron"); await h.p.waitForTimeout(300);
   const sw = () => h.p.evaluate(() => [...document.querySelectorAll("#sheet [data-md]")].map((b) => b.dataset.md + "=" + b.getAttribute("aria-checked")).join(" "));
-  ok((await h.p.textContent("#sheet-title")) === "وضع القراءة" && (await sw()) === "mistakes=true pron=false roam=false", "its switches, as the owner set them: " + (await sw()));
-  // (7.50: «مدقّق الكلمات» is gone with the engine's 3.0.0, where the verifier is always part of it)
-  ok(!/مدقّق/.test(await h.p.textContent("#sheet")), "no «مدقّق الكلمات» (the engine's verifier is always on since its 3.0.0)");
+  ok((await h.p.textContent("#sheet-title")) === "وضع القراءة" && (await sw()) === "mistakes=true pron=false roam=false verifier=false", "its switches, as the owner set them (and «مدقّق الكلمات» off): " + (await sw()));
+  ok(/قد يخطّئ الصحيح/.test(await h.p.textContent("#sheet")), "«مدقّق الكلمات» carries its one-line note (7.32: shortened)");
+  await h.p.click('#sheet [data-md="verifier"]'); await h.p.waitForTimeout(150);
+  ok((await h.settings()).verifier === true, "«مدقّق الكلمات» can be turned on from here");
+  await h.p.click('#sheet [data-md="verifier"]'); await h.p.waitForTimeout(150);
   await h.p.click('#sheet [data-md="mistakes"]'); await h.p.click('#sheet [data-md="roam"]'); await h.p.waitForTimeout(200);
   const st = await h.settings();
-  ok(st.plain === true && st.jump === "follow" && (await sw()) === "mistakes=false pron=false roam=true", "turned and kept: " + (await sw()));
+  ok(st.plain === true && st.jump === "follow" && st.verifier === false && (await sw()) === "mistakes=false pron=false roam=true verifier=false", "turned and kept: " + (await sw()));
   await h.p.click("#sheet-x"); await h.p.waitForTimeout(300);
   ok((await h.p.textContent("#mode-tag")) === "قراءة حرّة" && (await h.p.getAttribute("#pron", "aria-pressed")) === "true", "a word on the microphone says the mode is not the usual one: " + (await h.p.textContent("#mode-tag")));
   // a long press on the microphone changes nothing now

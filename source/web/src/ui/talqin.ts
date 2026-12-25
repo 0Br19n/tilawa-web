@@ -211,7 +211,7 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
     l.muted = true;
     // (the engine begins again at the stretch's first ayah: it does not follow a reading that goes back. Not for the
     // very first stretch, where the take itself has just begun there)
-    // (7.52: a stretch that goes on into the next surah is declared too, as a range. Until then: a passage is one surah's, and the reading past its
+    // (a stretch that goes on into the next surah is not declared: a passage is one surah's, and the reading past its
     // end was not followed)
     const hear = async (anew: boolean) => {
       const again = anew ? l.reanchor(declared(st.from, st.to)) : null;

@@ -4,9 +4,8 @@ const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, 
 globalThis.caches = { open: async () => ({ match: async () => undefined }) };
 class FakeAudio { constructor() { this.ls = {}; this.currentTime = 0; } addEventListener(t, f) { this.ls[t] = f; } play() { return Promise.resolve(); } pause() {} load() {} removeAttribute() {} end() { this.ls.ended?.(); } }
 globalThis.Audio = FakeAudio;
-import { refOf } from "./ref.mjs";
 import fs from "fs";
-globalThis.fetch = async () => ({ ok: true, json: async () => refOf() });
+globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v3/reference/ref-v3.json", "utf8")) });
 const { data: D, store: St, audio: A } = await import("./bundle.mjs");
 await D.loadData();
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL:", m); } else console.log("ok  :", m); };

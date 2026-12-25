@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { A, wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -197,16 +197,16 @@ export function onChecker(e: CheckerEvent) {
   // says in that gap is not about the reciter's reading; a mistake it had already raised before the gap is.
   if ((e.state === "suspected" || e.state === "confirmed") && !seenIds.has(e.id)) {
     seenIds.add(e.id);
-    if (A.seam && lastPos && surahEnding(lastPos) && typeof e.timeMs === "number" && e.timeMs - lastPosMs > 1500) { ignored.add(e.id); return; }
+    if (lastPos && surahEnding(lastPos) && typeof e.timeMs === "number" && e.timeMs - lastPosMs > 1500) { ignored.add(e.id); return; }
     // (and the basmala itself given as the wrong word or the added one at a surah's opening: «بسم الله» for «حمٓ»)
-    if (A.seam && (e.errorClass === "wrong_word" || e.errorClass === "added_word") && l.ayah === 1 && l.word <= 3 && l.surah !== 1 && BASMALA.test(e.observed ?? "")) { ignored.add(e.id); return; }
+    if ((e.errorClass === "wrong_word" || e.errorClass === "added_word") && l.ayah === 1 && l.word <= 3 && l.surah !== 1 && BASMALA.test(e.observed ?? "")) { ignored.add(e.id); return; }
   }
   // starting a page over (repetitions) looks to the engine like a jump: its reaction there is not the reciter's mistake
   if (e.state === "suspected" || e.state === "confirmed") {
     if (ignored.has(e.id) || Date.now() < S.quietUntil || (repeatPage && pageOf(ayahId(l.surah, l.ayah)) !== repeatPage)) { ignored.add(e.id); return; }
     // a word the reciter has not reached, or a place the follow refused to move to: what the engine thinks of it is not their mistake
     const at = { id: ayahId(l.surah, l.ayah), w: l.word };
-    if (A.ignore && lastPos && (S.held || run >= SETTLED) && (ord(at) > ord(lastPos) + 6 || halfOf(at) < halfOf(back(lastPos, 2)) - 1)) { ignored.add(e.id); return; }
+    if (lastPos && (S.held || run >= SETTLED) && (ord(at) > ord(lastPos) + 6 || halfOf(at) < halfOf(back(lastPos, 2)) - 1)) { ignored.add(e.id); return; }
   }
   const k = wkey(l.surah, l.ayah, l.word);
   // (a quiz: only its question is judged; what the engine thinks of another place is not the reciter's)
@@ -216,7 +216,7 @@ export function onChecker(e: CheckerEvent) {
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
-    if (A.stopOmit && (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage")) { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
+    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
     return;
   }
   if (omitted.delete(e.id) && e.state !== "confirmed") flushPend(); // (taken back: what waited behind it was read)
@@ -229,7 +229,7 @@ export function onChecker(e: CheckerEvent) {
     const from0 = { id: ayahId(l.surah, l.ayah), w: l.word };
     const skip = e.errorClass === "skipped_passage";
     // (التنقّل: the reciter goes where they like, and nothing is counted for what lies between)
-    if (skip && roam() && A.stopJump) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; }
+    if (skip && roam()) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; }
     // the engine can take a while to be sure of a skip. If the reciter was already stopped for it (and may have gone
     // back for it since), it has been announced and dealt with
     const known = skip && stops.some((o) => Math.abs(o - ord(from0)) <= 3);
@@ -240,7 +240,7 @@ export function onChecker(e: CheckerEvent) {
       if (j) ks = [...wordsBetween(from0, back(j.to, 1))];
     }
     const at = back(from0, 1);
-    if (A.stopOmit && skip && !known && ks.length > SKIP_OK && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
+    if (skip && !known && ks.length > SKIP_OK && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
       // more than a few words were left out and the follow had gone along: stop until the reciter goes back for them
       S.heldBy = e.id; hold("forgot", lastPos, at);
     } else if (!known) {

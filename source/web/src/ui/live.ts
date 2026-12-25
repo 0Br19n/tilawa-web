@@ -1,7 +1,6 @@
 // Live recitation: starting and stopping a take, the engine's events, mistakes, and following the reciter's place (jumps, forgetting, moving).
-import { addsNow, type Adds } from "../adds";
-import { Live, mic16Take, type Passage } from "../engine";
-import { settings, holdVeil, state, updateScores, addSession, forgetMistake, forgetTakeMistake, safeSet, okTime, type Mistake, type TakeKind, type SessionRec } from "../store";
+import { Live, activeTier, rememberTooSlow, mic16Take, type Passage } from "../engine";
+import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, safeSet, okTime, type Mistake, type TakeKind, type SessionRec } from "../store";
 import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt, few, holdDayBy } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
 import { blindDirty, syncHint, syncVeil } from "./veil";
@@ -22,8 +21,6 @@ import { loadThabit } from "../thabit";
 import { lockedMic, lockedOut, unlockWird } from "./lock";
 
 // ---------- live recitation ----------
-/** (7.51) the app's additions over the engine's judgement (src/adds.ts), as they stood when the take began */
-export let A: Adds = addsNow();
 export let live: Live | null = null;
 export let starting = false;
 export let stopping = false;
@@ -64,7 +61,7 @@ export function flushPend() {
 const INSIST = 4;
 let insisted = 0;
 export function stopForOmitted() {
-  if (!A.stopOmit || !omitted.size || !live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return;
+  if (!omitted.size || !live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return;
   for (const [id, at] of omitted) {
     const a = ayahOr(at.id); if (!a) { omitted.delete(id); continue; }
     const k = wkey(a.s, a.a, at.w);
@@ -144,20 +141,18 @@ export function micUI(mode: "idle" | "loading" | "live") {
   syncHint();
   try { dispatchEvent(new Event("tasmee-mic")); } catch { /* (the screen's lock follows the microphone: ui/player.ts) */ }
 }
-/**
- * Telling the engine where a recitation starts lets it check from the very first word. For a stretch after the
- * reciter leaves what was declared it cannot be sure of any mistake. So: declare to the end of the surah.
- * (7.52) What is about to be read goes on into the next surah (a page of جزء عمّ, a quiz's question, a stretch of
- * التلقين): until the engine's 3.0.0 a passage was one surah's and such a reading was left to find its place itself,
- * where the engine catches far less. Now it is declared as a range, to the end of its last surah (the owner's
- * request to the engine's author, #62; `declared`).
- */
+/** what the engine is told is about to be read, from an ayah to an ayah: inside one surah, that surah to its end;
+ *  across surahs nothing (this engine's passage is one surah's: the reading finds its place itself) */
 export function declared(from: number, to: number): Passage | null {
   const a = ayahOr(from), b = ayahOr(to);
-  if (!a || !b || to < from) return null;
-  if (a.s === b.s) return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
-  return { from: { surah: a.s, ayah: a.a }, to: { surah: b.s, ayah: surahAt(b.s).n } };
+  if (!a || !b || to < from || a.s !== b.s) return null;
+  return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
 }
+/**
+ * Telling the engine where a recitation starts lets it check from the very first word. It takes one surah only, and
+ * for a stretch after the reciter leaves what was declared it cannot be sure of any mistake. So: declare to the end of
+ * the surah, and only when what is about to be read stays inside that surah; otherwise let it find the place itself.
+ */
 export function pagePassage(pg: number, half?: number): Passage | null {
   let [from, to] = pageRange(pg);
   const sp = half ? pageSplit(pg) : null;
@@ -166,18 +161,17 @@ export function pagePassage(pg: number, half?: number): Passage | null {
     if (sp.w < ayahAt(sp.id).w.length) return null; // the second half starts inside an ayah: nothing to anchor on
     from = sp.id + 1;
   }
-  return declared(from, to);
+  const a = ayahOr(from), b = ayahOr(to);
+  if (!a || !b || a.s !== b.s) return null;
+  return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
 }
-/** Continuing from an ayah: its surah to the end. (7.52) With little of the surah left, the surah after it too: until
- *  then such a reading was not declared at all, the unsure stretch after the surah's end being most of it. */
+/** Continuing from an ayah: declared when enough of its surah is left to be worth the unsure stretch after the surah ends. */
 export function passageFrom(id: number): Passage | null {
   const a = ayahOr(id);
   if (!a) return null;
   let left = 0;
   for (let i = id; left < 40 && ayahOr(i)?.s === a.s; i++) left += ayahAt(i).w.length;
-  if (left >= 40) return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
-  const next = a.s < 114 ? surahAt(a.s + 1) : null;
-  return next ? { from: { surah: a.s, ayah: a.a }, to: { surah: a.s + 1, ayah: next.n } } : null;
+  return left >= 40 ? { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n } : null;
 }
 /** this take is with الأخطاء off («وضع القراءة»): followed, with no mistakes or alerts */
 export let plainTake = false;
@@ -190,9 +184,6 @@ let judgedTake = false;
 /** التنقّل (in «وضع القراءة»): the reading is followed wherever it goes, and nothing is counted for what lies between.
  *  Off, the follow keeps to where the reciter is: half a page either way (`reach`), and no further. */
 export const roam = () => settings.jump === "follow" && !judgedTake;
-/** the follow goes wherever the reading goes: «التنقّل», or the stop at a reading from elsewhere not being one of the
- *  additions in use (7.51). Never in a quiz, whose place is its question. */
-export const freeFollow = () => (settings.jump === "follow" || !A.stopJump) && !judgedTake;
 const reachOf = new Map<number, number>();
 /** half the page the reciter is on, in words: how far from where they are a reading is still followed with التنقّل
  *  off, ahead or back (the owner: by where one is, not by the page's own halves, so a place near a half's edge is
@@ -220,7 +211,6 @@ export async function startLive(passage: Passage | null = null, check = false, j
     try { for (let i = 0; stopping && i < 100; i++) await new Promise((r) => setTimeout(r, 80)); } finally { queued = false; }
     if (starting || live) return;
   }
-  A = addsNow();
   plainTake = settings.plain && !judged; // (الأخطاء off; a quiz is judged whatever the choice)
   liveKind = S.nextKind ?? (plainTake ? "read" : "tasmee"); S.nextKind = null; S.passes = 0;
   checkTake = check; judgedTake = judged;
@@ -324,6 +314,11 @@ export async function stopLive(review = false) {
   const quiet = S.goingOn; S.goingOn = false;
   if (review) { /* kept in hand for the caller's window */ }
   else if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
+  // the phone could not keep up with the full model: use the light one next time
+  if (l.maxLag > 3000 && settings.tier !== "lite" && activeTier !== "lite") {
+    if (settings.tier === "auto") rememberTooSlow(); else { settings.tier = "lite"; saveSettings(); }
+    toast("جهازك كان يتأخر في المتابعة بالنموذج الكامل، فسأستعمل الخفيف من المرة القادمة.", "", 4500);
+  }
   blindDirty();
   if (quiet || review) { /* the next page starts by itself; or the caller's own window follows */ }
   else if (plainTake) { if (recited.length) toast(`انتهت القراءة · ${pagesN(new Set(recited.map(pageOf)).size)}`, "", 2500); }
@@ -487,9 +482,9 @@ export function onEvent(e: EngineEvent) {
   if (!live && !starting) return;
   if (e.type === "position") onPosition(e);
   else if (e.type === "checker") {
-    // (kept out of the take's end too: until 7.51 the engine's own list at the end brought it back, not being among
-    // the ignored)
-    if (A.ignore && impossible(e)) ignored.add(e.id); else onChecker(e);
+    // (7.54: kept out of the take's end too: the engine's own list at the end brought it back, not being among the
+    // ignored)
+    if (impossible(e)) ignored.add(e.id); else onChecker(e);
   }
 }
 /** a note the word itself rules out: «ترك الشدّة» on a word written with no shadda. (Engine 2.4.0 gave one on
@@ -699,10 +694,7 @@ function seamBasmala(id: number): boolean {
 export function onPosition(e: PositionEvent) {
   // (التلقين: while the reciter reads, or between two stretches, nothing heard is taken for the reader's)
   if (liveKind === "talqin" && S.talqin?.passed) return;
-  // (the wait for a page's end ends when a place is heard. Only a place the engine is sure of: its 3.0.0 gives an
-  // «ambiguous» guess for any sound, a hum too, and until 7.51 each one ended the wait, so the page never turned.
-  // The wait itself goes on only while the place has not moved.)
-  if (!synth && e.state === "locked") clearTimeout(endT);
+  if (!synth) clearTimeout(endT);
   $("live-chip").classList.toggle("locked", e.state === "locked");
   // the engine took back words it had shown (the reciter started at another ayah than the declared one)
   if (e.withdrawn?.length) {
@@ -713,21 +705,17 @@ export function onPosition(e: PositionEvent) {
     if (!S.held) { lastPos = null; lastOrigin = ""; cand = null; run = 0; }
   }
   const w = e.observed[0]?.word;
-  // (7.51: while the follow is stopped, or the reading is outside the wird, the chip says where to go on from, and
-  // the engine not being sure of a place does not take that away. Its 3.0.0 gives an «ambiguous» guess for any sound,
-  // and each one wrote «يتحقق من الموضع…» over «أكمل من…».)
-  const say = (t: string) => { if (!S.held && !outsideWird) $("live-txt").textContent = t; };
-  if (!w || e.state === "lost" || e.state === "acquiring") { say(ST[e.state] ?? ""); return; }
+  if (!w || e.state === "lost" || e.state === "acquiring") { $("live-txt").textContent = ST[e.state] ?? ""; return; }
   const id = ayahId(w.surah, w.ayah);
   // A quiz's question is the only place its reading can be: a like phrase elsewhere in the mushaf («وهو الذي ينزّل
   // الغيث» heard for «هو الذي ينزّل على عبده») is not gone to, and its words are not shown as read.
   const examPart = S.exam && !S.goingOn ? S.exam.parts[S.exam.i] ?? null : null;
   if (examPart && e.state === "locked" && !examPart.keys.includes(wkey(w.surah, w.ayah, w.word))) return;
-  if (A.seam && !S.held && !examPart && isBasmala(w) && seamBasmala(id)) { basmalaAt = id; return; }
+  if (!S.held && !examPart && isBasmala(w) && seamBasmala(id)) { basmalaAt = id; return; }
   // The last word of a page passed over on the way into the next one (the engine reported the next page's first
   // word in its place, or two words at once): the page's end is reached first, so its reading is counted and the
   // page turns, in the wird too, where the next page may not be one to read on into.
-  if (A.pageEnd && e.state === "locked" && lastPos && !S.held && !synth && !examPart) {
+  if (e.state === "locked" && lastPos && !S.held && !synth && !examPart) {
     const lp = pageOf(lastPos.id);
     if (advancedFrom !== lp && pageOf(id) === lp + 1) {
       const end = pageEndOf(lp);
@@ -751,18 +739,10 @@ export function onPosition(e: PositionEvent) {
     const t = ayahTimes.get(id);
     if (!t) ayahTimes.set(id, [e.timeMs, e.timeMs]); else { t[0] = Math.min(t[0], e.timeMs); t[1] = Math.max(t[1], e.timeMs); }
   }
-  // (back in the wird: at a place the engine is sure of)
-  if (outsideWird && e.state === "locked") { outsideWird = false; $("live-chip").classList.remove("out"); if (!S.held) $("live-chip").classList.remove("held"); }
-  // التنقّل: the reading is followed wherever it goes (never in a quiz, whose place is always kept)
-  const follow = freeFollow();
-  // (7.51) with nothing of the app's laid over it, the place is the engine's own: where it is locked, at once.
-  // (The stop at a reading from elsewhere needs the place made sure of before it stops: a far place's second word.)
-  const settle = A.settle || !follow;
+  if (outsideWird) { outsideWird = false; $("live-chip").classList.remove("out"); if (!S.held) $("live-chip").classList.remove("held"); }
   if (e.state !== "locked") {
-    // (a place the engine is not yet sure of is shown when it is by the place before it, or on the open page: one
-    // of the additions. The engine's 3.0.0 gives such a guess for any sound.)
-    const near = A.settle && (lastPos ? Math.abs(id - lastPos.id) <= 1 : pageOf(id) === mushaf.page);
-    if (!near) { say(ST[e.state] ?? ""); return; }
+    const near = lastPos ? Math.abs(id - lastPos.id) <= 1 : pageOf(id) === mushaf.page;
+    if (!near) { $("live-txt").textContent = ST[e.state] ?? ""; return; }
   }
   // the engine's first lock is somewhere else altogether than the guess shown before it: the guess was wrong, and
   // its words were not read
@@ -787,6 +767,8 @@ export function onPosition(e: PositionEvent) {
   const fresh = !!okey && okey !== (S.held ? S.held.origin : lastOrigin);
   let caughtUp = false, released = false;
   let arrived: Pos | null = null; // followed to another place: the word that first showed it
+  // التنقّل: the reading is followed wherever it goes (never in a quiz, whose place is always kept)
+  const follow = roam();
   if (S.held && follow) unhold(true); // (التنقّل was turned on mid-take: the reciter meant to be where they are)
   if (S.held) {
     // Back at the stop: a word near it, or evidence that began there after the stop (not the far place they were
@@ -807,14 +789,11 @@ export function onPosition(e: PositionEvent) {
     }
     unhold(false); released = true;
     document.querySelectorAll("#toast .t.act").forEach((t) => t.remove()); // the stop's message has had its answer
-  } else if (settle && lastPos && run >= (examPart ? 2 : SETTLED) && e.state === "locked" && !(repeatPage && Date.now() < S.quietUntil)) {
+  } else if (lastPos && run >= (examPart ? 2 : SETTLED) && e.state === "locked" && !(repeatPage && Date.now() < S.quietUntil)) {
     // (a quiz's question says where the reading is from its first words: its place is fixed after three of them)
     // Back in an earlier ayah (where going back to repeat is allowed): followed only once three words in a row
     // are heard there. One or two can be a like phrase said in place of this one («لا يعلمون» for «لا يؤمنون» took
     // the page back to the ayah that has it), or the engine's own slip.
-    // (7.52: this wait goes with the stop itself: without it one or two words of a like phrase took the place back,
-    // and reading on was then stopped as words left out. What is made of it below, a «كلمة خاطئة» of the app's own
-    // making, stays with the addition `settle`, which is off.)
     if (here.id < lastPos.id && ord(lastPos) - ord(here) > 6 && nearAnchor(lastPos, here, fresh)) {
       if (backCand && ord(here) > ord(backCand.last) && ord(here) - ord(backCand.last) <= 2) { backCand.last = here; backCand.n++; }
       else if (!backCand || ord(here) !== ord(backCand.last)) backCand = { last: here, n: 1 };
@@ -826,7 +805,7 @@ export function onPosition(e: PositionEvent) {
       const missed = ord(here) - ord(lastPos) >= 2 && ord(here) - ord(lastPos) <= 4 ? [...wordsBetween(lastPos, here)].slice(1, -1) : [];
       const txt = (p: Pos) => ayahAt(p.id).w[p.w - 1] ?? "";
       const k = missed.find((x) => { const [a, b, c] = unkey(x); return (ayahOr(ayahId(a, b))?.w[c - 1] ?? "") !== txt(heard) && !mushaf.marks.has(x); });
-      if (k && A.settle && settings.showMistakes && !plainTake) {
+      if (k && settings.showMistakes && !plainTake) {
         const [a, b, c] = unkey(k);
         extra.set(k, mistakeOf(k, "wrong_word")); mushaf.setMark(k, "wrong_word"); liveCount();
         if (settings.vibrate) navigator.vibrate?.(25);
@@ -915,11 +894,8 @@ export function onPosition(e: PositionEvent) {
       if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
     }
   }
-  // (7.52: read on from a basmala taken for one said between surahs, with the follow free and no second word waited
-  // for: it was the ayah itself, and counts as read)
-  if (basmalaAt && lastPos && !arrived && id === basmalaAt + 1 && ord(cur) < ord(lastPos)) fill = [...wordsBetween(basmalaFrom(basmalaAt), cur)];
   basmalaAt = 0;
-  const waits = A.stopOmit && !examPart && !plainTake && settings.showMistakes && !follow && !released && !caughtUp && !arrived && !!lastPos && run >= SETTLED
+  const waits = !examPart && !plainTake && settings.showMistakes && !follow && !released && !caughtUp && !arrived && !!lastPos && run >= SETTLED
     && (!!pend || ord(cur) - ord(lastPos) >= 2 || suspectedNear(cur));
   if (waits) { (pend ??= []).push(...fill); if (!pendT) pendT = setTimeout(pendTick, 600); }
   else { flushPend(); mushaf.markSaid(fill); }
@@ -952,7 +928,7 @@ export function onPosition(e: PositionEvent) {
     const ends: [Pos, () => boolean][] = tq0 ? [[tq0.end, () => S.talqin !== tq0 || tq0.passed]] : dEnd ? [[dEnd, () => !drillOf(p) || drillPassed === `${p}:${d0!.at.s}:${d0!.at.n}`]]
       : [...(seg && !seg.pageEnd ? [[seg.end, () => segPassed === `${p}`] as [Pos, () => boolean]] : []), [pageEndOf(p), () => advancedFrom === p]];
     const hit = ends.find(([x, done]) => ord(x) - ord(cur) >= 1 && ord(x) - ord(cur) <= 2 && !done());
-    if (hit && A.pageEnd) armEnd(cur, hit[0], e, hit[1]);
+    if (hit) armEnd(cur, hit[0], e, hit[1]);
   }
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k)).length / Math.max(1, keys.length);
   const stayInWird = (pg: number) => !S.exam && !S.meQuiz && (S.wird ? pg >= TOTAL_PAGES || lockedOut(pg + 1) : liveKind === "hifz" && (pg >= TOTAL_PAGES || !inWird(pg + 1)));
@@ -978,8 +954,8 @@ export function onPosition(e: PositionEvent) {
         if (S.talqin !== tq || !live) return;
         // (read again from its start: the engine begins again there, as at each repetition (ui/talqin.ts); it does not
         // follow a reading that goes back, and until 7.37 this one was left to it)
-        const l = live, [fs, fa] = unkey(itemAt(tq.keys, 0)), [ls, la] = unkey(itemAt(tq.keys, tq.keys.length - 1));
-        void l.reanchor(declared(ayahId(fs, fa), ayahId(ls, la))).then(() => {
+        const l = live, [fs, fa] = unkey(itemAt(tq.keys, 0)), ls = unkey(itemAt(tq.keys, tq.keys.length - 1))[0];
+        void l.reanchor(fs === ls ? { surah: fs, fromAyah: fa, toAyah: surahAt(fs).n } : null).then(() => {
           if (S.talqin !== tq || live !== l) return;
           restartKeys(tq.keys, pageOf(ayahId(fs, fa))); tq.passed = false;
         });

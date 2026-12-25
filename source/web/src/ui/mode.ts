@@ -5,13 +5,12 @@
 //   التجويد (off): the engine also judges the rules of tajweed.
 //   التنقّل (off): off, the follow keeps to where the reciter is, half a page either way, and a reading from
 //                  elsewhere stops it until the word waited for is read; on, it goes wherever the reading goes.
-//                  (7.51: shown only where that stop, one of the app's additions over the engine, is in use.)
-//   («مدقّق الكلمات», the fourth, went with 7.50: in the engine's 3.0.0 the verifier is always part of it.)
-// Kept in the settings under their older names: `plain` (الأخطاء off), `pron`, `jump: "follow"` (التنقّل on).
+//   مدقّق الكلمات (off): the engine's word verifier (2.5), with the note of what it did in the measurement
+//                  (the owner, 12-21: «خليه خيار في إعدادات القراءة، وحط الملحوظة هناك»).
+// Kept in the settings under their older names: `plain` (الأخطاء off), `pron`, `jump: "follow"` (التنقّل on), `verifier`.
 import { settings, saveSettings } from "../store";
 import { $, openSheet, ask, toast } from "./common";
 import { live, starting } from "./live";
-import { addOn } from "../adds";
 
 const roamNote = () => settings.jump === "follow"
   ? "يتبعك أينما قرأت"
@@ -19,10 +18,8 @@ const roamNote = () => settings.jump === "follow"
 /** the bar's button lit and a word on the microphone, when the mode is not the usual one */
 export function syncMode() {
   // (a word or two that fit on the microphone: with الأخطاء off, التجويد has nothing to show)
-  // (7.51: «التنقّل» is a choice only where the stop at a reading from elsewhere is in use; without it the follow
-  // goes along always, and that is not a mode to name. 7.50: the word verifier is the engine's own, no «مدقّق».)
-  const roam = settings.jump === "follow" && addOn("stopJump");
-  const all = settings.plain ? [roam ? "قراءة حرّة" : "بلا أخطاء"] : [roam ? "تنقّل" : "", settings.pron ? "تجويد" : ""].filter(Boolean);
+  const roam = settings.jump === "follow";
+  const all = settings.plain ? [roam ? "قراءة حرّة" : "بلا أخطاء"] : [roam ? "تنقّل" : "", settings.pron ? "تجويد" : "", settings.verifier ? "مدقّق" : ""].filter(Boolean);
   const tags = all.length > 2 ? [all[0], all[1] + " +"] : all;
   document.body.classList.toggle("plain", settings.plain);
   const t = $("mode-tag");
@@ -32,28 +29,28 @@ export function syncMode() {
 }
 export function modeSheet() {
   const sw = (name: string, on: boolean) => `<button class="sw ${on ? "on" : ""}" data-md="${name}" role="switch" aria-checked="${on}"></button>`;
-  // (7.51) «التنقّل» turns off the stop at a reading from elsewhere: shown where that stop is in use
-  const stop = addOn("stopJump");
   const body = openSheet("وضع القراءة", `
     <div class="set"><span>الأخطاء<small>مطفأ: يتابع قراءتك بلا حساب أخطاء</small></span>${sw("mistakes", !settings.plain)}</div>
-    <div class="set"><span>التجويد<small>${addOn("lahn") ? "المدّ والغنّة والقلقلة والتفخيم (تجريبي)" : "الحركات والمخارج وأحكام التجويد (تجريبي)"}</small></span>${sw("pron", settings.pron)}</div>
-    ${stop ? `<div class="set"><span>التنقّل<small id="md-roam">${roamNote()}</small></span>${sw("roam", settings.jump === "follow")}</div>` : ""}
-    <p class="md-note" id="md-live"${live ? "" : " hidden"}>${stop ? "الأخطاء والتجويد تسري من التلاوة التالية، والتنقّل من الآن." : "تسري من التلاوة التالية."}</p>`);
+    <div class="set"><span>التجويد<small>المدّ والغنّة والقلقلة والتفخيم (تجريبي)</small></span>${sw("pron", settings.pron)}</div>
+    <div class="set"><span>التنقّل<small id="md-roam">${roamNote()}</small></span>${sw("roam", settings.jump === "follow")}</div>
+    <div class="set"><span>مدقّق الكلمات<small>فحص ثانٍ لكل كلمة (تجريبي)، قد يخطّئ الصحيح</small></span>${sw("verifier", settings.verifier)}</div>
+    <p class="md-note" id="md-live"${live ? "" : " hidden"}>الأخطاء والتجويد والمدقّق تسري من التلاوة التالية، والتنقّل من الآن.</p>`);
   const set = (b: HTMLElement, on: boolean) => { b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); };
   body.querySelectorAll<HTMLElement>("[data-md]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.md;
     if (k === "mistakes") settings.plain = !settings.plain;
     else if (k === "roam") settings.jump = settings.jump === "follow" ? "hold" : "follow";
+    else if (k === "verifier") settings.verifier = !settings.verifier;
     else {
       // the first time: what it checks, and that it is still being tuned
       if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
-        if (!(await ask("كشف أخطاء التجويد (تجريبي)", `يكشف أخطاء أحكام التجويد: المدّ الواجب والغنّة والقلقلة والتفخيم. ${addOn("lahn") ? "أخطاء الحركات والمخارج تُكشف دائماً بدونه." : "ويكشف معها أخطاء الحركات والمخارج."} قد يخطئ أحياناً لأنه ما زال يُضبط.`, "شغّله", { no: "لاحقاً" }))) return;
+        if (!(await ask("كشف أخطاء التجويد (تجريبي)", "يكشف أخطاء أحكام التجويد: المدّ الواجب والغنّة والقلقلة والتفخيم. أخطاء الحركات والمخارج تُكشف دائماً بدونه. قد يخطئ أحياناً لأنه ما زال يُضبط.", "شغّله", { no: "لاحقاً" }))) return;
         localStorage.setItem("tasmee.pronAsked", "1");
       }
       settings.pron = !settings.pron;
     }
     saveSettings(); syncMode();
-    set(b, k === "mistakes" ? !settings.plain : k === "roam" ? settings.jump === "follow" : settings.pron);
+    set(b, k === "mistakes" ? !settings.plain : k === "roam" ? settings.jump === "follow" : k === "verifier" ? settings.verifier : settings.pron);
     const note = document.getElementById("md-roam");
     if (note) note.textContent = roamNote();
   }));
@@ -72,7 +69,7 @@ export function init() {
   syncMode();
   $("pron").onclick = modeSheet;
   if (tell) setTimeout(() => {
-    toast(`«قراءة فقط» صارت في <b>وضع القراءة</b>: الأخطاء مطفأة${addOn("stopJump") ? " والتنقّل مفعّل" : ""}<br><button class="linkbtn" data-mode>افتح وضع القراءة</button>`, "act", 9000);
+    toast(`«قراءة فقط» صارت في <b>وضع القراءة</b>: الأخطاء مطفأة والتنقّل مفعّل<br><button class="linkbtn" data-mode>افتح وضع القراءة</button>`, "act", 9000);
     document.querySelectorAll<HTMLElement>("#toast [data-mode]").forEach((x) => (x.onclick = () => { x.closest(".t")?.remove(); modeSheet(); }));
   }, 2500);
 }

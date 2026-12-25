@@ -31,9 +31,7 @@ let wanted = 0;
 /** In the Android app the models and the reference are the app's own files (served from the phone itself): they are
  *  read from there each time, never copied into the browser's cache as well (that would hold every model twice). */
 const noStore = { get: async () => null, put: async () => {}, delete: async () => {}, keys: async () => [] as string[] };
-// (7.50, engine 3.0.0: one model, «lite», and its verifier always with it; the «full» model and the switch for the
-// word verifier are gone with the engine's 2.x)
-async function load(m: { sid: number; base: string; threads: number; local?: boolean }) {
+async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number; local?: boolean; verifier?: boolean }) {
   if (m.sid !== wanted) return post({ t: "loaderr", sid: m.sid, msg: "superseded" });
   try {
     session?.dispose();
@@ -45,11 +43,12 @@ async function load(m: { sid: number; base: string; threads: number; local?: boo
     const W: Record<string, number> = { model: 0.75, reference: 0.2, warmup: 0.05 };
     tilawa = await createTilawa({
       assetBase: m.base,
-      tier: "lite",
+      tier: m.tier,
       providers: ["wasm"],
       telemetry: false, // nothing about the reader is sent anywhere
       threads: m.threads,
       ...(m.local ? { storage: noStore } : {}),
+      ...(m.verifier ? {} : { wordVerifier: false as const }),
       onProgress: (p) => {
         done[p.stage] = p.fraction;
         post({ t: "progress", sid: m.sid, f: Object.entries(W).reduce((n, [k, w]) => n + (done[k] ?? 0) * w, 0) });
