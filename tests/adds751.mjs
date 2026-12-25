@@ -8,7 +8,9 @@
 //  E  a basmala after a surah's end is a place like another
 //  F  what the engine says of a word not reached, or of a shadda that is not there, is shown
 //  G  what is asked of the engine: nothing but «التجويد» when it is on
-//  H  the sheets: no «التنقّل», no «متى يُحسب الخطأ», and the sheet of the additions
+//  H  the sheets: no «التنقّل», no «متى يُحسب الخطأ» (7.52: and no sheet of switches)
+//  K  (7.52) the app as it comes: three of them on, the owner's choice
+//  L  (7.52) a page that goes on into the next surah is declared to the engine as a range
 //  I  each addition alone does its own work
 //  J  the ayahs hidden, no mushaf, and a wird: the same; the wird still keeps to its pages
 import { chromium } from "playwright-core";
@@ -17,7 +19,11 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" :
 const errs = [];
 const W = (k) => { const [s, a, w] = k.split(":").map(Number); return { surah: s, ayah: a, word: w }; };
 const b = await chromium.launch({ executablePath: process.env.CH, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
-async function open({ adds = null, settings = {}, page = 562, ls = {} } = {}) {
+// (7.52: three of the additions are on as the app comes, the owner's choice. `adds`: the ones on, the rest kept off;
+// "default": nothing kept, the app as it comes)
+const NONE = { stopJump: false, stopOmit: false, settle: false, seam: false, ignore: false, pageEnd: false, lahn: false, confirm: false, confirmOmit: false };
+async function open({ adds = {}, settings = {}, page = 562, ls = {} } = {}) {
+  adds = adds === "default" ? null : { ...NONE, ...adds };
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => errs.push(e.message));
@@ -26,7 +32,7 @@ async function open({ adds = null, settings = {}, page = 562, ls = {} } = {}) {
     const Wk = window.Worker; window.__w = []; window.__posted = [];
     window.Worker = class extends Wk {
       constructor(...a) { super(...a); window.__w.push(this); }
-      postMessage(...a) { if (a[0] && a[0].t === "start") window.__posted.push(JSON.parse(JSON.stringify(a[0].policy ?? null))); return super.postMessage(...a); }
+      postMessage(...a) { if (a[0] && a[0].t === "start") { window.__posted.push(JSON.parse(JSON.stringify(a[0].policy ?? null))); window.__passage = JSON.parse(JSON.stringify(a[0].passage ?? null)); } return super.postMessage(...a); }
     };
     window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
     if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
@@ -52,6 +58,7 @@ async function open({ adds = null, settings = {}, page = 562, ls = {} } = {}) {
     cur: () => p.evaluate(() => document.querySelector("#pager .w.cur")?.dataset.k ?? ""),
     toasts: () => p.evaluate(() => [...document.querySelectorAll("#toast .t")].map((x) => x.textContent).join(" | ")),
     policy: () => p.evaluate(() => window.__posted.at(-1)),
+    passage: () => p.evaluate(() => window.__passage),
     stored: () => p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.adds") ?? "null")),
     live: async () => { await p.click("#mic"); await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(500); },
     stop: async () => { await p.click("#mic"); await p.waitForFunction(() => !document.getElementById("mic").classList.contains("live") && !document.getElementById("mic").classList.contains("loading"), null, { timeout: 20000 }); await p.waitForTimeout(400); },
@@ -68,7 +75,6 @@ const leave = async (h) => { await h.run(0, 19); await h.pos(h.keys[30], h.keys[
 // A. as it comes, the page in view
 {
   const h = await open();
-  ok((await h.stored()) === null, "as the app comes, nothing is kept of the additions");
   await h.live();
   ok(JSON.stringify(await h.policy()) === "{}", "G: the engine is asked for nothing of the app's: its own policy: " + JSON.stringify(await h.policy()));
   await leave(h);
@@ -154,37 +160,9 @@ for (const jump of ["hold", "follow"]) {
   await h.sheetClose();
   await h.settingsOpen();
   rows = await h.rows();
-  ok(!rows.includes("متى يُحسب الخطأ") && rows.includes("إضافات التطبيق على المحرك"), "the settings: no «متى يُحسب الخطأ», and the row of the additions under «إعدادات متقدمة»");
-  await h.p.click("#adds-open"); await h.p.waitForTimeout(350);
-  const sw = () => h.p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#sheet [data-add]")].map((x) => [x.dataset.add, x.classList.contains("on") && x.getAttribute("aria-checked") === "true"])));
-  let s = await sw();
-  ok((await h.p.textContent("#sheet-title")) === "إضافات التطبيق على المحرك" && Object.keys(s).join(",") === "stopJump,stopOmit,settle,seam,ignore,pageEnd,lahn,confirm,confirmOmit" && Object.values(s).every((x) => !x), "its sheet: nine switches, all off");
-  const lines = await h.p.evaluate(() => [...document.querySelectorAll("#sheet .set small")].map((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))));
-  ok(Math.max(...lines) <= 2, "a line or two under each, at a phone's width: " + lines.join(","));
-  await h.p.screenshot({ path: "/tmp/adds751.png" });
-  await h.p.click('[data-add="stopOmit"]'); await h.p.waitForTimeout(150);
-  s = await sw();
-  ok(s.stopOmit && s.stopJump && !s.settle && (await h.stored()).stopOmit === true && (await h.stored()).stopJump === true, "the stop at a word left out turns on the stop it needs with it, and both are kept");
-  await h.p.click('[data-add="stopJump"]'); await h.p.waitForTimeout(150);
-  s = await sw();
-  ok(!s.stopJump && !s.stopOmit, "and goes off with it");
-  await h.p.click('[data-add="stopJump"]'); await h.p.click('[data-add="confirm"]'); await h.p.waitForTimeout(150);
-  await h.p.click("#sheet-back"); await h.p.waitForTimeout(350);
-  await h.p.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
-  ok((await h.rows()).includes("متى يُحسب الخطأ"), "back in the settings, «متى يُحسب الخطأ» is there once its addition is on");
+  // (7.52: the sheet of switches is gone, the owner having left the rest to be decided by measuring)
+  ok(!rows.includes("متى يُحسب الخطأ") && !rows.includes("إضافات التطبيق على المحرك") && !(await h.p.$("#adds-open")), "the settings: no «متى يُحسب الخطأ» without its addition, and no sheet of switches");
   await h.sheetClose();
-  await h.p.click("#pron"); await h.p.waitForTimeout(350);
-  ok((await h.rows()).join("|") === "الأخطاء|التجويد|التنقّل", "and «التنقّل» in «وضع القراءة» once the stop is on");
-  await h.sheetClose();
-  // (a take reads them as it begins: not changed under one)
-  await h.live();
-  await h.settingsOpen(); await h.p.click("#adds-open"); await h.p.waitForTimeout(350);
-  await h.p.click('[data-add="seam"]'); await h.p.waitForTimeout(200);
-  ok(!(await sw()).seam && /أوقف التلاوة أولاً/.test(await h.toasts()), "while a take runs, a switch is not changed: " + (await h.toasts()));
-  await h.sheetClose();
-  await leave(h);
-  ok(await h.held(), "the take begun with the stop on stops at a reading from elsewhere: " + (await h.chip()));
-  await h.stop();
   await h.close();
 }
 // I. each addition alone
@@ -263,6 +241,46 @@ for (const [name, settings] of [["the ayahs hidden", { veil: true }], ["no musha
   for (const k of ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2"]) await h.pos(k, "36:3:1");
   await h.p.waitForTimeout(500);
   ok((await h.page()) === 562 && /خارج الورد/.test(await h.chip()), "a reading outside the wird's pages is not followed, as before: " + (await h.chip()));
+  await h.stop(); await h.close();
+}
+// K. (7.52) the app as it comes: the owner's three on
+{
+  const h = await open({ adds: "default" });
+  ok((await h.stored()) === null, "K: as the app comes, nothing is kept of the additions");
+  await h.settingsOpen();
+  ok((await h.rows()).includes("متى يُحسب الخطأ"), "«متى يُحسب الخطأ» is in the settings");
+  await h.sheetClose();
+  await h.p.click("#pron"); await h.p.waitForTimeout(350);
+  ok((await h.rows()).join("|") === "الأخطاء|التجويد|التنقّل", "«التنقّل» is in «وضع القراءة»");
+  await h.sheetClose();
+  await h.live();
+  ok(JSON.stringify(await h.policy()) === '{"confirm":{"after":"next-word"}}', "the engine is asked for the next word, and nothing else: " + JSON.stringify(await h.policy()));
+  ok((await h.passage()) === null, "a take from the microphone declares nothing");
+  await leave(h);
+  ok(/^HELD خطأ · أكمل من/.test(await h.chip()), "a reading from elsewhere stops the follow: " + (await h.chip()));
+  await h.stop();
+  // a word the engine suspects was left out stops nothing
+  await h.live(); await h.run(0, 10);
+  await h.chk("o1", "suspected", "omitted_word", h.keys[12]);
+  for (const i of [13, 14, 15]) await h.pos(h.keys[i]);
+  await h.p.waitForTimeout(900);
+  ok(!(await h.held()) && (await h.has(h.keys[15], "said")), "the engine's suspicion of a word left out stops nothing");
+  await h.stop(); await h.close();
+}
+// L. (7.52) what is declared to the engine: a page in one surah, and a page that goes on into the next ones
+{
+  const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const plan = (pg) => JSON.stringify({ enabled: true, start: pg, dir: 1, perDay: 1, reps: 3, near: 0, far: 0, memorized: [], cursor: pg + 1, lastRev: {}, method: "page", day: { key, newPages: [pg], reps: {}, nearDone: [], farPages: [], farDone: [] } });
+  const wird = async (h) => { await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(400); await h.p.click('[data-f="hifz"]'); await h.p.waitForTimeout(400); await h.p.click("#hz-go"); await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await h.p.waitForTimeout(500); };
+  let h = await open({ adds: "default", page: 562, ls: { "tasmee.hifz": plan(562) } });
+  await wird(h);
+  ok(JSON.stringify(await h.passage()) === '{"surah":67,"fromAyah":1,"toAyah":30}', "L: the wird's page inside one surah: that surah from the page's first ayah: " + JSON.stringify(await h.passage()));
+  await h.stop(); await h.close();
+  h = await open({ adds: "default", page: 604, ls: { "tasmee.hifz": plan(604) } });
+  await wird(h);
+  ok(JSON.stringify(await h.passage()) === '{"from":{"surah":112,"ayah":1},"to":{"surah":114,"ayah":6}}', "a page of three surahs is declared as a range to the end of the last: " + JSON.stringify(await h.passage()));
+  await h.run(0, h.keys.length - 1);
+  ok(!(await h.held()) && !/خارج الورد/.test(await h.chip()), "read through from surah to surah: followed: " + (await h.chip()));
   await h.stop(); await h.close();
 }
 await b.close();

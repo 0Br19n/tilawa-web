@@ -526,8 +526,8 @@ function gapsIn(x: Float32Array, sr: number, from: number, to: number): [number,
  * pause falls between are known from the app's own record for this reciter (public/v1/waqf/<reciter>.json, made from
  * quran.com's word times of the same recordings): `ends`, the tenth of a second each word of the ayah ends at.
  * A cut is a pause of his in the file (see `gapsIn`) with a word ending within a third of a second of it; with
- * `stops` (after which words the mushaf has a stop mark), only at those. The sound is never cut where he does not
- * pause. And only if the file is that recording at all: its voice ends where the record says, within a second.
+ * `stops` (after which words the mushaf has a stop mark), only at those. Here the sound is never cut where he does
+ * not pause (7.52: «قصير» of التلقين parts further, by the word times alone: ui/talqin.ts). And only if the file is that recording at all: its voice ends where the record says, within a second.
  * → after which word (from 1), and the second in the file (the pause's middle).
  */
 export async function pauseCuts(id: number, ends: number[], stops: number[] | null): Promise<{ w: number; t: number }[]> {
@@ -606,6 +606,11 @@ class WaPlayer {
     const cut = this.cut;
     if (cut && !after) {
       const a = Math.max(0, cut[0]), len = Math.max(0.05, Math.min(c.buf.duration, cut[1]) - a);
+      // (7.52: a part may begin or end where he does not pause, «قصير» of التلقين: its two ends fade, with no click)
+      const g = ctx.createGain(), fade = Math.min(0.03, len / 4);
+      node.disconnect(); node.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + fade);
+      g.gain.setValueAtTime(1, when + len - fade); g.gain.linearRampToValueAtTime(0, when + len);
       node.start(when, a, len);
       const seg: Seg = { ...st, node, mark: null, at: when, voiceEnd: when + len, trail: 0, end: when + len, lead: a, dur: c.buf.duration };
       node.onended = () => { try { node.disconnect(); } catch {} if (seg === this.cur) this.passed(seg); };

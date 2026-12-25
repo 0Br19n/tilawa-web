@@ -145,10 +145,19 @@ export function micUI(mode: "idle" | "loading" | "live") {
   try { dispatchEvent(new Event("tasmee-mic")); } catch { /* (the screen's lock follows the microphone: ui/player.ts) */ }
 }
 /**
- * Telling the engine where a recitation starts lets it check from the very first word. It takes one surah only, and
- * for a stretch after the reciter leaves what was declared it cannot be sure of any mistake. So: declare to the end of
- * the surah, and only when what is about to be read stays inside that surah; otherwise let it find the place itself.
+ * Telling the engine where a recitation starts lets it check from the very first word. For a stretch after the
+ * reciter leaves what was declared it cannot be sure of any mistake. So: declare to the end of the surah.
+ * (7.52) What is about to be read goes on into the next surah (a page of جزء عمّ, a quiz's question, a stretch of
+ * التلقين): until the engine's 3.0.0 a passage was one surah's and such a reading was left to find its place itself,
+ * where the engine catches far less. Now it is declared as a range, to the end of its last surah (the owner's
+ * request to the engine's author, #62; `declared`).
  */
+export function declared(from: number, to: number): Passage | null {
+  const a = ayahOr(from), b = ayahOr(to);
+  if (!a || !b || to < from) return null;
+  if (a.s === b.s) return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
+  return { from: { surah: a.s, ayah: a.a }, to: { surah: b.s, ayah: surahAt(b.s).n } };
+}
 export function pagePassage(pg: number, half?: number): Passage | null {
   let [from, to] = pageRange(pg);
   const sp = half ? pageSplit(pg) : null;
@@ -157,17 +166,18 @@ export function pagePassage(pg: number, half?: number): Passage | null {
     if (sp.w < ayahAt(sp.id).w.length) return null; // the second half starts inside an ayah: nothing to anchor on
     from = sp.id + 1;
   }
-  const a = ayahOr(from), b = ayahOr(to);
-  if (!a || !b || a.s !== b.s) return null;
-  return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
+  return declared(from, to);
 }
-/** Continuing from an ayah: declared when enough of its surah is left to be worth the unsure stretch after the surah ends. */
+/** Continuing from an ayah: its surah to the end. (7.52) With little of the surah left, the surah after it too: until
+ *  then such a reading was not declared at all, the unsure stretch after the surah's end being most of it. */
 export function passageFrom(id: number): Passage | null {
   const a = ayahOr(id);
   if (!a) return null;
   let left = 0;
   for (let i = id; left < 40 && ayahOr(i)?.s === a.s; i++) left += ayahAt(i).w.length;
-  return left >= 40 ? { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n } : null;
+  if (left >= 40) return { surah: a.s, fromAyah: a.a, toAyah: surahAt(a.s).n };
+  const next = a.s < 114 ? surahAt(a.s + 1) : null;
+  return next ? { from: { surah: a.s, ayah: a.a }, to: { surah: a.s + 1, ayah: next.n } } : null;
 }
 /** this take is with الأخطاء off («وضع القراءة»): followed, with no mistakes or alerts */
 export let plainTake = false;
@@ -802,7 +812,10 @@ export function onPosition(e: PositionEvent) {
     // Back in an earlier ayah (where going back to repeat is allowed): followed only once three words in a row
     // are heard there. One or two can be a like phrase said in place of this one («لا يعلمون» for «لا يؤمنون» took
     // the page back to the ayah that has it), or the engine's own slip.
-    if (A.settle && here.id < lastPos.id && ord(lastPos) - ord(here) > 6 && nearAnchor(lastPos, here, fresh)) {
+    // (7.52: this wait goes with the stop itself: without it one or two words of a like phrase took the place back,
+    // and reading on was then stopped as words left out. What is made of it below, a «كلمة خاطئة» of the app's own
+    // making, stays with the addition `settle`, which is off.)
+    if (here.id < lastPos.id && ord(lastPos) - ord(here) > 6 && nearAnchor(lastPos, here, fresh)) {
       if (backCand && ord(here) > ord(backCand.last) && ord(here) - ord(backCand.last) <= 2) { backCand.last = here; backCand.n++; }
       else if (!backCand || ord(here) !== ord(backCand.last)) backCand = { last: here, n: 1 };
       if (backCand.n < 3) return;
@@ -813,7 +826,7 @@ export function onPosition(e: PositionEvent) {
       const missed = ord(here) - ord(lastPos) >= 2 && ord(here) - ord(lastPos) <= 4 ? [...wordsBetween(lastPos, here)].slice(1, -1) : [];
       const txt = (p: Pos) => ayahAt(p.id).w[p.w - 1] ?? "";
       const k = missed.find((x) => { const [a, b, c] = unkey(x); return (ayahOr(ayahId(a, b))?.w[c - 1] ?? "") !== txt(heard) && !mushaf.marks.has(x); });
-      if (k && settings.showMistakes && !plainTake) {
+      if (k && A.settle && settings.showMistakes && !plainTake) {
         const [a, b, c] = unkey(k);
         extra.set(k, mistakeOf(k, "wrong_word")); mushaf.setMark(k, "wrong_word"); liveCount();
         if (settings.vibrate) navigator.vibrate?.(25);
@@ -902,6 +915,9 @@ export function onPosition(e: PositionEvent) {
       if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
     }
   }
+  // (7.52: read on from a basmala taken for one said between surahs, with the follow free and no second word waited
+  // for: it was the ayah itself, and counts as read)
+  if (basmalaAt && lastPos && !arrived && id === basmalaAt + 1 && ord(cur) < ord(lastPos)) fill = [...wordsBetween(basmalaFrom(basmalaAt), cur)];
   basmalaAt = 0;
   const waits = A.stopOmit && !examPart && !plainTake && settings.showMistakes && !follow && !released && !caughtUp && !arrived && !!lastPos && run >= SETTLED
     && (!!pend || ord(cur) - ord(lastPos) >= 2 || suspectedNear(cur));
@@ -962,8 +978,8 @@ export function onPosition(e: PositionEvent) {
         if (S.talqin !== tq || !live) return;
         // (read again from its start: the engine begins again there, as at each repetition (ui/talqin.ts); it does not
         // follow a reading that goes back, and until 7.37 this one was left to it)
-        const l = live, [fs, fa] = unkey(itemAt(tq.keys, 0)), ls = unkey(itemAt(tq.keys, tq.keys.length - 1))[0];
-        void l.reanchor(fs === ls ? { surah: fs, fromAyah: fa, toAyah: surahAt(fs).n } : null).then(() => {
+        const l = live, [fs, fa] = unkey(itemAt(tq.keys, 0)), [ls, la] = unkey(itemAt(tq.keys, tq.keys.length - 1));
+        void l.reanchor(declared(ayahId(fs, fa), ayahId(ls, la))).then(() => {
           if (S.talqin !== tq || live !== l) return;
           restartKeys(tq.keys, pageOf(ayahId(fs, fa))); tq.passed = false;
         });

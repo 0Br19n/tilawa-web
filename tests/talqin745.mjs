@@ -50,7 +50,7 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   if (fa) { await h.p.selectOption("#ls-ta", String(ta)); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-fa", String(fa)); await h.p.waitForTimeout(80); await h.p.selectOption("#ls-ta", String(ta)); await h.p.waitForTimeout(80); }
   if (rec) { await h.p.selectOption("#ls-rec", rec); await h.p.waitForTimeout(80); }
   await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
-  for (let i = 3; i > each; i--) await h.p.click('[data-tq="each:-1"]');
+  // (7.52: the counts are the listening's own, «تكرار الآية» and «تكرار المقطع»: once each as the app comes)
   const note = await h.txt("#tq-size .on");
   if (size) { await h.p.click(`#tq-size [data-v="${size}"]`); await h.p.waitForTimeout(80); }
   await h.p.click("#tq-go");
@@ -84,7 +84,7 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   await h.p.waitForTimeout(1500);
   await h.read(k, 900);
   ok(await h.until(/استمع للقارئ.*الفَجر ٥/), "read to the end of the fourth: the next part, the fifth ayah on (a line of its own or with the sixth): " + (await h.cue()));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
 }
 // 1b. «قصير»: an ayah at a time; «أطول»: two lines
@@ -92,12 +92,12 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   const h = await open({}, 593);
   await start(h, 1, 14, 1, 89, "s");
   ok(await h.until(/استمع للقارئ.*الفَجر ١( |$)/) && !/إلى/.test(await h.cue()), "«قصير»: the first ayah alone: " + (await h.cue()));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
   const g = await open({}, 593);
   await start(g, 1, 14, 1, 89, "l");
   ok(await g.until(/استمع للقارئ.*الفَجر ١ إلى [٦-٩]/), "«أطول»: two lines of it together: " + (await g.cue()));
-  await g.p.click("#mic"); await g.p.waitForTimeout(1500);
+  await g.p.click("#tq-stop"); await g.p.waitForTimeout(1500);
   await g.close();
 }
 // 1c. the reciter chosen in the sheet itself
@@ -109,7 +109,7 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   ok(await h.until(/استمع للقارئ/), "started with the reciter chosen in the listening's options");
   await h.p.waitForTimeout(800);
   ok(all.length > 0 && all.every((u) => /Husary_128kbps/.test(u)) && (await h.p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.settings")).reciter)) === "Husary_128kbps", "his files are the ones asked for, and he is the listening's reciter too: " + all[0]?.split("/").slice(-2).join("/"));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
 }
 // 2. turned off: an ayah at a time, as before
@@ -117,7 +117,7 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   const h = await open({ talqinLine: false }, 593);
   await start(h, 1, 14, 1, 89);
   ok(await h.until(/استمع للقارئ.*الفَجر ١( |$)/) && !/إلى/.test(await h.cue()), "one who had turned «سطراً سطراً» off in 7.45 begins at «قصير»: the first ayah alone: " + (await h.cue()));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
 }
 // 3. the parts of a passage: never across two surahs, a short end joins what is before it, a short passage whole
@@ -125,7 +125,7 @@ const start = async (h, fa, ta, each = 1, su = 0, size = "", rec = "") => {
   const h = await open({}, 604);
   await start(h);
   ok(await h.until(/استمع للقارئ.*الإخل.*١ إلى ٤/), "page 604: الإخلاص whole (its end is not joined to الفلق): " + (await h.cue()));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
 }
 // 4. آية الكرسي by مشاري العفاسي (his own file): in parts, at the stops where he pauses
@@ -145,21 +145,22 @@ if (fs.existsSync("/tmp/ay2/Alafasy_128kbps_002255.mp3")) {
   await h.p.waitForTimeout(3000);
   const s2 = (await h.p.evaluate(() => window.__st)).at(-1);
   ok(s2 && Math.abs(s2.o - 7.9) < 0.4 && Math.abs(s2.o + s2.d - 13.7) < 0.4, "the reciter reads from that pause to the next (after «ولا نوم»): " + JSON.stringify(s2));
-  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  await h.p.click("#tq-stop"); await h.p.waitForTimeout(1500);
   await h.close();
   // «قصير»: at every pause of his, a stop mark or not
   const s = await open({}, 42);
   await start(s, 255, 255, 1, 0, "s");
   ok(await s.until(/استمع للقارئ.*البَقَرَة ٢٥٥ · جزء ١ من/, 20000), "«قصير»: " + (await s.cue()));
-  const parts = "٠١٢٣٤٥٦٧٨٩".indexOf(((await s.cue()).match(/من ([٠-٩]+)/) ?? [])[1] ?? "");
-  ok(parts >= 7, "more parts than «سطر»'s six: " + parts);
-  await s.p.click("#mic"); await s.p.waitForTimeout(1500);
+  const parts = +(((await s.cue()).match(/من ([٠-٩]+)/) ?? [])[1] ?? "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  // (7.52: «قصير» is very short: no part over five words, so its fifty words are ten parts at least)
+  ok(parts >= 10, "«قصير» parts its fifty words into ten parts or more (none over five words): " + parts);
+  await s.p.click("#tq-stop"); await s.p.waitForTimeout(1500);
   await s.close();
   // turned off: the ayah whole
   const g = await open({ talqinWaqf: false }, 42);
   await start(g, 255, 255);
   ok(await g.until(/استمع للقارئ.*البَقَرَة ٢٥٥( |$)/, 20000) && !/جزء/.test(await g.cue()), "«عند الوقف» off: the ayah whole: " + (await g.cue()));
-  await g.p.click("#mic"); await g.p.waitForTimeout(1500);
+  await g.p.click("#tq-stop"); await g.p.waitForTimeout(1500);
   await g.close();
 } else console.log("skip: the reciter's file of 2:255 is not here (/tmp/ay2)");
 await b.close();

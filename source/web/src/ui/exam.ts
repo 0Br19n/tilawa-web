@@ -7,7 +7,7 @@ import { logW } from "../wlog";
 import { plural } from "./shared";
 import { S, ask, toast, closeSheet, openSheet, esc, ICON, $ } from "./common";
 import type { Passage } from "../engine";
-import { passageFrom, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed, newDay } from "./live";
+import { passageFrom, declared, live, starting, autoVeil, baseMarks, startLive, syncSeg, unVeil, stopLive, takeKeys, stopping, dismissMistake, extra, wirdSegment, markOwnMistake, mistakeOf, dismissed, newDay } from "./live";
 import { mushaf } from "./app";
 import { blindDirty } from "./veil";
 import { wkey, unkey } from "../mushaf";
@@ -62,11 +62,11 @@ export const hidePlace = () => !!S.exam?.quiz || S.meQuiz;
 export const partNow = (e: Exam) => itemAt(e.parts, e.i);
 /** the first and the last word of a stretch (never empty) */
 const firstLast = (keys: string[]) => [unkey(itemAt(keys, 0)), unkey(itemAt(keys, keys.length - 1))] as const;
-/** what the engine is told a part is: as the wird's reading does, only when the part is inside one surah and starts
- *  at an ayah's first word (else it finds the place by itself) */
+/** what the engine is told a part is: as the wird's reading does, only when the part starts at an ayah's first word
+ *  (else it finds the place by itself). (7.52) A part that goes on into the next surah is declared as a range. */
 export function examPassage(pt: ExamPart): Passage | null {
   const [[fs, , fw], [ls]] = firstLast(pt.keys);
-  return fs === ls && fw === 1 ? passageFrom(pt.from) : null;
+  return fw !== 1 ? null : fs === ls ? passageFrom(pt.from) : declared(pt.from, pt.end.id);
 }
 /** a question's length, in quarters of a page */
 export function qlenName(q: number): string {
@@ -376,21 +376,21 @@ export async function tasmeePage(p: number) {
 }
 /** `n` questions from these pages, each from a different page while there are any: whole ayahs from a picked place,
  * `len` quarters of a page (running on into the next page when longer than what is left) */
-export function quizParts(pages: number[], n: number, len: number): ExamPart[] {
+export function quizParts(pages: number[], n: number, len: number, lim?: [number, number]): ExamPart[] {
   const used: number[] = [], parts: ExamPart[] = [], mine = new Set(pages);
   const wordsOf = (a: number, b: number) => { let c = 0; for (let x = a; x <= b; x++) c += ayahAt(x).w.length; return c; };
   for (let i = 0; i < n; i++) {
     const fresh = pages.filter((x) => !used.includes(x));
-    const { id } = quizPick(fresh.length ? fresh : pages);
+    const { id } = quizPick(fresh.length ? fresh : pages, lim);
     const pg = pageOf(id), [first, pgEnd] = pageRange(pg);
     const want = Math.max(6, Math.round((wordsOf(first, pgEnd) * len) / 4));
     // A question stays inside the quiz's own pages: it runs on into the next page only when that page is one of
     // them, and when too little is left after the picked ayah it starts earlier instead (back to the start of the
     // stretch of these pages at most).
     let lastPg = pg; while (lastPg < TOTAL_PAGES && mine.has(lastPg + 1) && lastPg - pg < Math.ceil(len / 4)) lastPg++;
-    const last = pageRange(lastPg)[1];
+    const last = lim ? Math.min(lim[1], pageRange(lastPg)[1]) : pageRange(lastPg)[1]; // («اختبرني» from an ayah to an ayah: inside them)
     let firstPg = pg; while (firstPg > 1 && mine.has(firstPg - 1) && pg - firstPg < Math.ceil(len / 4)) firstPg--;
-    const floor = pageRange(firstPg)[0];
+    const floor = lim ? Math.max(lim[0], pageRange(firstPg)[0]) : pageRange(firstPg)[0];
     let start = id; while (start > floor && wordsOf(start, last) < want) start--;
     const keys: string[] = [];
     let at = start;
@@ -442,6 +442,18 @@ export function nextExam(plan: ReturnType<typeof loadPlan>): (() => void) | null
  *  next time the app is opened) */
 let quizSel: { by: string; a: number; b: number } | null = null;
 /**
+ * (7.52, the owner: «الاختبار ما فيها ميزة الاختبار المتقدمة… عدد الأسئلة وطول الأسئلة، خلي فيه ميزة متقدمة أن أنت
+ * تحددها») «اختبرني», under «متقدمة»: how many questions and how long each. As it comes (`n` 0): one question, open,
+ * recited until the microphone is stopped, as it always was. With a count: questions as the wird's quizzes are, each
+ * of its length, with the result and its mistakes at the end (the limit: half a mistake's worth for each quarter
+ * page, as the wird's own when none is set).
+ */
+const QADV = "tasmee.quizAdv";
+const quizAdv = (): { n: number; len: number } => {
+  try { const v = JSON.parse(localStorage.getItem(QADV) ?? "{}") as { n?: unknown; len?: unknown }; const k = (x: unknown, lo: number, hi: number, d: number) => (typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi ? x : d); return { n: k(v.n, 0, 20, 0), len: k(v.len, 1, 12, 2) }; }
+  catch { return { n: 0, len: 2 }; }
+};
+/**
  * «اختبرني»: from the whole of what is memorized unless a range is chosen (7.29, the owner): pages, surahs, juz, or
  * from an ayah to an ayah, picked as in the listening options, each starting where the reader is.
  */
@@ -455,15 +467,36 @@ export function quizMe() {
   const pick = rangePicker({ id: "qz", page, at: pa, tabs: [["mem", "المحفوظ"], ["range", "مقطع"], ["page", "الصفحة"], ["surah", "السورة"], ["juz", "الجزء"]], // (after «المحفوظ», in the order of the listening options)
     by: keep?.by ?? (mem.length ? "mem" : "page"), a: keep && keep.by !== "mem" ? keep.a : pa, b: keep && keep.by !== "mem" ? keep.b : pb,
     own: () => (mem.length ? `من محفوظك كله · ${pagesN(mem.length)}` : "لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً") });
+  const adv = quizAdv();
   const body = openSheet("اختبرني", `
     ${pick.html}
     <p class="note">يسألك من موضع فيما اخترت، فتكمل منه غيباً.</p>
+    <details class="more" id="qz-adv"${adv.n ? " open" : ""}><summary>متقدمة</summary>
+    <div class="set"><span>عدد الأسئلة</span><div class="stepper"><button data-qa="n:-1" aria-label="أنقص عدد الأسئلة">−</button><output id="qz-n"></output><button data-qa="n:1" aria-label="زد عدد الأسئلة">+</button></div></div>
+    <div class="set" id="qz-len-row"><span>مقدار كل سؤال</span><div class="stepper"><button data-qa="len:-1" aria-label="أنقص مقدار السؤال">−</button><output id="qz-len"></output><button data-qa="len:1" aria-label="زد مقدار السؤال">+</button></div></div>
+    </details>
     <div class="btns"><button class="btn primary wide" id="qz-go">${ICON.target} اختبرني</button></div>`, { back: hifzHub });
   pick.wire(body);
+  const drawAdv = () => { $("qz-n").textContent = adv.n ? arNum(adv.n) : "سؤال مفتوح"; $("qz-len").textContent = qlenName(adv.len); $("qz-len-row").querySelector(".stepper")?.classList.toggle("off", !adv.n); };
+  body.querySelectorAll<HTMLElement>("[data-qa]").forEach((x) => (x.onclick = () => {
+    const [k, d] = (x.dataset.qa ?? "").split(":");
+    if (k === "n") adv.n = Math.min(20, Math.max(0, adv.n + Number(d))); else if (adv.n) adv.len = Math.min(12, Math.max(1, adv.len + Number(d)));
+    try { localStorage.setItem(QADV, JSON.stringify(adv)); } catch { /* not kept */ }
+    drawAdv();
+  }));
+  drawAdv();
+  // (a count chosen: questions of a length each, and their result at the end)
+  const run = (pages: number[], lim?: [number, number]) => {
+    closeSheet();
+    void examRun({ title: "اختبرني", quiz: true, kind: "quiz", max: Math.max(1, Math.ceil((adv.n * adv.len) / 2)), i: 0, errs: [], parts: quizParts(pages, adv.n, adv.len, lim),
+      done: (pass, bad) => toast(pass ? "<b>اجتزت الاختبار ✓</b>" : `لم تجتز الاختبار${bad.length ? `: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}` : ""}`, "", 5000) });
+  };
   $("qz-go").onclick = () => {
     const by = pick.by(), [a, b] = pick.span();
-    if (by === "mem") { if (!mem.length) return void toast("لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً"); quizSel = { by, a, b }; return quizAsk(mem); }
+    if (by === "mem") { if (!mem.length) return void toast("لا محفوظ عندك بعد. اختر صفحة أو سورة أو جزءاً أو مقطعاً"); quizSel = { by, a, b }; return adv.n ? run(mem) : quizAsk(mem); }
     quizSel = { by, a, b };
+    const pages = Array.from({ length: pageOf(b) - pageOf(a) + 1 }, (_, i) => pageOf(a) + i);
+    if (adv.n) return run(pages, [a, b]);
     quizAsk(Array.from({ length: pageOf(b) - pageOf(a) + 1 }, (_, i) => pageOf(a) + i), [a, b]);
   };
 }

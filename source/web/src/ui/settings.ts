@@ -1,5 +1,5 @@
 // الإعدادات, and choosing a mushaf.
-import { ADDS, addsNow, addOn, setAdd, type AddKey } from "../adds";
+import { addOn } from "../adds";
 import { lookSheet, ACCENTS } from "./look";
 import { KEEP_DAYS, keepName, staleTakes, pruneLogs, KEEP_OK } from "../prune";
 import { plural } from "./shared";
@@ -7,7 +7,7 @@ import { downloadsView, drawMushafList, tourSheet } from "./lazy";
 import { settings, saveSettings, clearAll } from "../store";
 import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errList, S, closeSheet } from "./common";
 import { live, starting } from "./live";
-import { modeSheet, syncMode } from "./mode";
+import { modeSheet } from "./mode";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
 import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
 import { Recorder, clearRecs } from "../rec";
@@ -19,26 +19,6 @@ import { onPage } from "./scrub";
 import { syncHeat } from "./veil";
 
 // ---------- settings ----------
-/**
- * (7.51) «إضافات التطبيق على المحرك»: what the app lays over the engine's own judgement (src/adds.ts), a switch each,
- * all off as the app comes. A trial screen for the owner, who decides which of them stay: under «إعدادات متقدمة».
- * A take reads them once, as it begins: they are not changed under one.
- */
-export function addsSheet() {
-  const now = addsNow();
-  const body = openSheet("إضافات التطبيق على المحرك", `
-    <p class="note">بلا إضافات: المحرك كما هو. وما تشغّله منها يسري من التلاوة التالية.</p>
-    ${ADDS.map(([k, t, d]) => `<div class="set"><span>${t}<small>${d}</small></span><button class="sw ${now[k] ? "on" : ""}" data-add="${k}" role="switch" aria-checked="${now[k]}" aria-label="${t}"></button></div>`).join("")}`, { tall: true, back: settingsSheet });
-  body.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => (b.onclick = () => {
-    if (live || starting) return void toast("أوقف التلاوة أولاً");
-    const k = b.dataset.add as AddKey;
-    setAdd(k, !addOn(k));
-    // (stopping at a word left out goes with the stop at a reading from elsewhere: one may move the other)
-    const a = addsNow();
-    body.querySelectorAll<HTMLElement>("[data-add]").forEach((x) => { const on = a[x.dataset.add as AddKey]; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); });
-    syncMode();
-  }));
-}
 export function settingsSheet() {
   const seg = (name: string, opts: [string, string][], val: string) =>
     `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -79,7 +59,6 @@ export function settingsSheet() {
     <div class="set"><span>اهتزاز عند الخطأ</span>${sw("vibrate", settings.vibrate)}</div>
     <div class="set"><span>التلقين: الآية الطويلة تُقسم عند الوقف</span>${sw("talqinWaqf", settings.talqinWaqf)}</div>
     ${addOn("confirm") ? `<div class="set"><span>متى يُحسب الخطأ<small>بمهلة: تصحّح نفسك قبل أن يُحسب</small></span>${seg("confirm", [["next-word", "فوراً"], ["delay", "بمهلة"]], settings.confirm)}</div>` : ""}
-    <div class="set"><span>إضافات التطبيق على المحرك</span><button class="linkbtn" id="adds-open" type="button">افتح</button></div>
     <div class="btns"><button class="btn wide" id="wipe">مسح السجل والعلامات</button></div>
     <div class="btns"><button class="btn wide" id="errlog">نسخ تقرير الأعطال (${arNum(errCount())})</button></div>
     <p class="note">للدعم الفني: فتح التطبيق ${secs(bootMs)}${engineMs ? ` · تحميل نموذج الاستماع ${secs(engineMs)}` : ""}</p>
@@ -134,7 +113,6 @@ export function settingsSheet() {
   $("dl-open").onclick = () => downloadsView(settingsSheet);
   $("look-open").onclick = () => lookSheet(settingsSheet);
   $("mode-open").onclick = () => modeSheet();
-  $("adds-open").onclick = () => addsSheet();
   $<HTMLSelectElement>("lback").onchange = (e) => { const v = (e.target as HTMLSelectElement).value; settings.listenBack = v === "now" || v === "never" ? v : "wait"; saveSettings(); };
   $<HTMLSelectElement>("keep").onchange = async (e) => {
     const el = e.target as HTMLSelectElement, d = Number(el.value) as (typeof KEEP_DAYS)[number];

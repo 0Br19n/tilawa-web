@@ -99,7 +99,9 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
 }
 
 
-export type Passage = { surah: number; fromAyah: number; toAyah: number };
+/** what the engine is told is about to be read: ayahs of one surah, or (its 3.0.0) a range that goes on from a surah
+ *  into the ones after it */
+export type Passage = { surah: number; fromAyah: number; toAyah: number } | { from: { surah: number; ayah: number }; to: { surah: number; ayah: number } };
 
 /**
  * (7.34) The microphone opened at the engine's own rate, 16 kHz, where the browser can: it then brings the sound to

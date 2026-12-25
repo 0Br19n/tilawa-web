@@ -7,6 +7,15 @@
 // comes: the engine as it is. They are turned on one by one in الإعدادات ← إعدادات متقدمة ← «إضافات التطبيق على
 // المحرك», and what he keeps becomes the app's own way again.
 //
+// (7.52) The sheet of switches is gone: he left the rest to me («القرارات عندك… اللي يخرب اسحب عليه»), and measured
+// again `settle` and `confirmOmit` changed nothing for the better on the recordings, so they stay off with the ones
+// that did harm. What is kept in `tasmee.adds` is still read (the tests set it; nothing in the app writes it).
+// He chose (12-25, on 7.51 and its measurements): the stop at a reading from elsewhere, the page's last word
+// and «متى يُحسب الخطأ» are ON as the app comes (`ON`); the stop at a word left out, the basmala, the ignoring and the
+// classes of the word itself stay off; `settle` and `confirmOmit` wait for his word (off). A switch he turns himself
+// is kept either way. And `seam` is on with the stop: measured, the engine's 3.0.0 never took a basmala between surahs
+// for الفاتحة (six recordings, three wirds), but if it ever does, the stop would make a false «خطأ · أكمل من…» of it.
+//
 // What is NOT here, because it is the app's own features and not a judgement laid over the engine's: the wirds (a
 // take stays in its wird, the page's repetitions and what they do to the engine's «jump» at a page begun again), the
 // quiz (its place is its question; every word of it passed over is a mistake), التلقين, «الأخطاء» off, a mistake the
@@ -24,6 +33,8 @@ export const ADDS = [
 ] as const;
 export type AddKey = (typeof ADDS)[number][0];
 export type Adds = Record<AddKey, boolean>;
+/** on as the app comes (the owner's choice, 7.52) */
+const ON: readonly AddKey[] = ["stopJump", "pageEnd", "confirm", "seam"];
 const KEY = "tasmee.adds";
 /** (the tests of what each addition does run with them all on: tests/preload.mjs) */
 const all = () => (globalThis as { __tilawaAdds?: unknown }).__tilawaAdds === "all";
@@ -34,15 +45,8 @@ function stored(): Partial<Adds> {
 /** the additions as they stand now. Stopping at a word left out is a stop like the other: it needs it. */
 export function addsNow(): Adds {
   const s = stored(), on = all();
-  const a = Object.fromEntries(ADDS.map(([k]) => [k, on || s[k] === true])) as Adds;
+  const a = Object.fromEntries(ADDS.map(([k]) => [k, on || (typeof s[k] === "boolean" ? s[k] : ON.includes(k))])) as Adds;
   if (!a.stopJump) a.stopOmit = false;
   return a;
 }
 export const addOn = (k: AddKey) => addsNow()[k];
-export function setAdd(k: AddKey, on: boolean) {
-  const a = addsNow();
-  a[k] = on;
-  if (k === "stopOmit" && on) a.stopJump = true;
-  if (k === "stopJump" && !on) a.stopOmit = false;
-  try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { /* not kept */ }
-}

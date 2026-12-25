@@ -50,7 +50,7 @@ window.addEventListener("load", function () { setTimeout(function () {
 
 <div id="wird-bar" hidden><span id="wird-name"></span><button id="wird-x" type="button" aria-label="خروج من الورد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="cue" hidden></div>
-<div id="tq-bar"><button id="tq-prev" type="button" aria-label="المقدار السابق">›</button><button id="tq-again" type="button">↻ أعد السماع</button><button id="tq-next" type="button" aria-label="المقدار التالي">‹</button></div>
+<div id="tq-bar"><button id="tq-stop" class="icon big" type="button" aria-label="إنهاء التلقين"><svg viewBox="0 0 24 24"><path d="M7.5 7.5h9v9h-9z"/></svg></button><div class="pl-info"><b>التلقين</b><small id="tq-rec"></small></div><button id="tq-veil" class="icon" type="button" aria-label="إخفاء الآيات"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button><button id="tq-prev" class="icon" type="button" aria-label="المقدار السابق"><svg viewBox="0 0 24 24"><path d="M7 6v12M17 6l-8 6 8 6z"/></svg></button><button id="tq-again" class="icon" type="button" aria-label="أعد السماع"><svg viewBox="0 0 24 24"><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7M5.5 4.5v3.3h3.3"/></svg></button><button id="tq-next" class="icon" type="button" aria-label="المقدار التالي"><svg viewBox="0 0 24 24"><path d="M17 6v12M7 6l8 6-8 6z"/></svg></button></div>
 <div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span></div>
 
 <section id="blind" hidden aria-live="polite">

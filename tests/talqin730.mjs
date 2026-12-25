@@ -39,7 +39,7 @@ async function open(settings = {}, page = 3) {
   return h;
 }
 {
-  const h = await open();
+  const h = await open({ repeat: 2 });
   // (7.48, the owner: «التلقين مكانه يكون مع السماع»: chosen from the listening's options, once the passage and the
   // reciter are; «أكمل تلاوتي» is back in its place in «أدوات»)
   await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(450);
@@ -49,13 +49,10 @@ async function open(settings = {}, page = 3) {
   await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
   await h.p.selectOption("#ls-ta", "7"); await h.p.waitForTimeout(100);
   await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
-  ok((await h.txt("#sheet-title")) === "التلقين" && (await h.txt("#tq-each")) === "٣" && (await h.txt("#tq-whole")) === "١", "«تلقين» in the listening's options opens what is left to choose: each part three times, the passage once");
+  // (7.52: the counts are the listening's own: «تكرار الآية» for each part, «تكرار المقطع» for the passage after them)
+  ok((await h.txt("#sheet-title")) === "التلقين" && !(await h.p.$("#tq-each")) && !(await h.p.$("[data-tq]")) && /كل مقدار ×٢ ثم المقطع ×١/.test(await h.txt("#tq-what")), "«تلقين» in the listening's options opens what is left to choose, how much at a time; the counts are the listening's: " + (await h.txt("#tq-what")));
   await h.p.screenshot({ path: "/tmp/talqin730-sheet.png" });
-  await h.p.click('[data-tq="each:-1"]'); await h.p.waitForTimeout(80);
-  ok((await h.txt("#tq-each")) === "٢" && /٦ إلى ٧/.test(await h.txt("#tq-what")), "the passage chosen there is the one taken, each twice: " + (await h.txt("#tq-what")));
-  for (let i = 0; i < 3; i++) await h.p.click('[data-tq="whole:-1"]');
-  ok((await h.txt("#tq-whole")) === "بلا", "the passage's count goes down to none");
-  await h.p.click('[data-tq="whole:1"]');
+  ok(/٦ إلى ٧/.test(await h.txt("#tq-what")), "the passage chosen there is the one taken: " + (await h.txt("#tq-what")));
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   // ayah 6, first time: the reciter, then the reader
@@ -91,20 +88,17 @@ async function open(settings = {}, page = 3) {
   ok(!(await h.isLive()) && /أتممت التلقين/.test(await h.txt("#toast")), "the passage read whole: التلقين is done, and the take ends");
   const tk = await h.takes();
   ok(tk.length === 1 && tk[0].kind === "talqin", "kept as a take named «تلقين»: " + JSON.stringify(tk));
-  // the counts chosen are kept
-  await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
-  ok((await h.txt("#tq-each")) === "٢" && (await h.txt("#tq-whole")) === "١", "the counts chosen last are kept");
   await h.close();
 }
 // one ayah; the microphone stopped while the reciter reads
 {
-  const h = await open();
+  const h = await open({ repeat: 3 });
   await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
   await h.p.selectOption("#ls-ta", "6"); await h.p.waitForTimeout(100); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   ok(await h.until(/استمع للقارئ.*٦ · ١ من ٣/), "one ayah, three times: " + (await h.cue()));
-  await h.p.click("#mic"); await h.p.waitForFunction(() => !document.getElementById("mic").classList.contains("live")); await h.p.waitForTimeout(800);
+  await h.p.click("#tq-stop"); await h.p.waitForFunction(() => !document.getElementById("mic").classList.contains("live")); await h.p.waitForTimeout(800);
   ok((await h.cue()) === "" && await h.p.evaluate(() => document.getElementById("player").hidden && !document.body.classList.contains("talqin")), "the microphone stopped while the reciter reads: he falls silent, and التلقين ends");
   await h.p.waitForTimeout(SECS * 1000 + 800);
   ok(!(await h.isLive()) && (await h.cue()) === "", "and nothing starts again by itself");
@@ -114,7 +108,7 @@ async function open(settings = {}, page = 3) {
 {
   const h = await open({ veil: true });
   await h.p.click('#dock [data-open="listen"]'); await h.p.waitForTimeout(450);
-  await h.p.selectOption("#ls-ta", "6"); await h.p.waitForTimeout(100); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450); await h.p.click('[data-tq="each:-1"]'); await h.p.click('[data-tq="each:-1"]');
+  await h.p.selectOption("#ls-ta", "6"); await h.p.waitForTimeout(100); await h.p.click("#ls-tq"); await h.p.waitForTimeout(450);
   await h.p.click("#tq-go");
   await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 });
   ok(await h.until(/أعد بعد القارئ/), "ayahs hidden: the same turns");

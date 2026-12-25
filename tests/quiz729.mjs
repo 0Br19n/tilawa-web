@@ -103,5 +103,25 @@ const hifz = { enabled: true, start: 582, dir: 1, perDay: 1, reps: 3, near: 2, f
   ok(q.page === 77 && q.blind, "the page in view: asked from it (77)");
   await h.close();
 }
+// (7.52, the owner: «خلي فيه ميزة متقدمة أن أنت تحددها»: how many questions, and how long each)
+{
+  const h = await open({ "tasmee.hifz": hifz }, 590);
+  await h.sheet();
+  ok(await h.p.evaluate(() => { const d = document.getElementById("qz-adv"); return !!d && !d.open && d.querySelector("summary").textContent === "متقدمة"; }), "«متقدمة» is folded under the range");
+  await h.p.evaluate(() => (document.getElementById("qz-adv").open = true)); await h.p.waitForTimeout(150);
+  ok((await h.txt("#qz-n")) === "سؤال مفتوح" && (await h.p.evaluate(() => document.querySelector("#qz-len-row .stepper").classList.contains("off"))), "as it comes: one open question, and no length to set: " + (await h.txt("#qz-n")));
+  await h.p.click('[data-qa="n:1"]'); await h.p.click('[data-qa="n:1"]'); await h.p.click('[data-qa="len:1"]'); await h.p.waitForTimeout(150);
+  ok((await h.txt("#qz-n")) === "٢" && (await h.txt("#qz-len")) === "ثلاثة أرباع صفحة", "two questions of three quarters of a page: " + (await h.txt("#qz-n")) + " · " + (await h.txt("#qz-len")));
+  await h.p.screenshot({ path: "/tmp/quiz752-adv.png" });
+  await h.p.click("#qz-go");
+  await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await h.p.waitForTimeout(600);
+  const cue = (await h.txt("#cue"));
+  const now = await h.p.evaluate(() => window.quizNow());
+  const pg = await h.p.evaluate((k) => { const [s2, a] = k.split(":").map(Number); return [s2, a]; }, now.keys[0]);
+  ok(/اختبرني · السؤال ١ من ٢/.test(cue) && now.i === 0 && now.keys.length > 20 && pg[0] >= 67, "the quiz runs as the wird's do: «السؤال ١ من ٢», a stretch of its length from what is memorized: " + cue.slice(0, 60) + " · " + now.keys.length + " words from " + now.keys[0]);
+  await h.p.click("#mic"); await h.p.waitForFunction(() => !document.getElementById("mic").classList.contains("live") && !document.getElementById("mic").classList.contains("loading"), null, { timeout: 20000 }); await h.p.waitForTimeout(600);
+  await h.p.evaluate(() => { document.querySelectorAll('#ask [data-a="no"], #ask [data-a="yes"]').forEach(() => {}); });
+  await h.close();
+}
 console.log(errs.length ? "PAGE ERRORS:\n" + errs.join("\n") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 await b.close(); process.exit(fails || errs.length ? 1 : 0);
