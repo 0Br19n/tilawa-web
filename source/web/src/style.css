@@ -437,6 +437,7 @@ body.blind:not(.live) #w-meta { visibility: hidden; }
 .bl-head b { display: block; font: 400 26px/1.4 Quran, serif; color: var(--gilt); }
 .bl-head small { color: var(--soft); font-size: 14px; }
 .bl-text { flex: 1; overflow-y: auto; font: 400 26px/2.15 Quran, serif; text-align: justify; color: var(--ink); scroll-behavior: smooth; }
+.bl-text::after { content: ""; display: block; height: var(--bl-room, 0px); }
 .bl-text .bw { cursor: pointer; border-radius: .15em; padding: 0 .05em; }
 .bl-text .bw.m { color: var(--carmine); background: color-mix(in srgb, var(--carmine) 14%, transparent); }
 .bl-text .bw.hint { color: var(--gilt); }
@@ -742,7 +743,7 @@ body.talqin #player { display: none !important; }
 body.toasting #cue:not(.big), body:not(.live) #cue, body:has(#live-chip.held) #cue { display: none; }
 body.live.has-part #live-chip:not(.held) { display: none; }
 body.has-part .w.in-part { --pc: color-mix(in srgb, var(--gilt) 22%, var(--paper)); background: var(--pc); border-radius: .1em; }
-body.has-part .page .w:not(.in-part), body.has-part .qlines .w:not(.in-part), body.has-part .qe, body.has-part .am { opacity: .32; }
+body.has-part .page .w:not(.in-part), body.has-part .qlines .w:not(.in-part), body.has-part .qe:not(.in-part), body.has-part .am:not(.in-part) { opacity: .32; }
 .mpk-by:has([data-map]) { grid-template-columns: repeat(2, 1fr); }
 .mp-q { margin: 0 0 10px; font-size: 13.5px; color: var(--soft); }
 #mp-open.on { border-color: var(--gilt); color: var(--gilt); }

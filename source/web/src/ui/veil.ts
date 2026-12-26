@@ -1,11 +1,11 @@
 // Hiding the page (إخفاء / بلا مصحف), the heat of mistakes on it, and الفتح (revealing the next word or ayah).
 import { settings, state, saveSettings } from "../store";
 import { $, esc, S } from "./common";
-import { mushaf } from "./app";
+import { mushaf, cueRoom } from "./app";
 import { ayahId, ayahAt, surahName, arNum, pageRange, pageOf, itemAt } from "../data";
 import { hidePlace } from "./exam";
 import { lastPos, live, extra, mistakeOf, liveCount, lastMoveAt, lastVoiceAt } from "./live";
-import { wkey, unkey, touchHold, watchTouch } from "../mushaf";
+import { wkey, unkey } from "../mushaf";
 
 /**
  * The page hides and shows in one soft dissolve of the whole picture (a view transition: two pictures cross-faded by
@@ -79,9 +79,43 @@ export function blindRender() {
   if (same < out.length) box.insertAdjacentHTML("beforeend", out.slice(same).map((x) => x + " ").join(""));
   blindOut = out;
   $("bl-empty").hidden = keys.length > 0;
-  if (!touchHold.on()) box.scrollTop = box.scrollHeight; // (a finger on the text, or just lifted from scrolling it: it stays where it is)
+  followText(box);
   $("bl-where").textContent = hidePlace() ? (S.exam?.title ?? "اختبار") : lastPos ? surahName(ayahAt(lastPos.id).s) : live ? "يبحث عن موضعك…" : "تسميع بلا مصحف";
   $("bl-sub").textContent = lastPos ? `الآية ${arNum(ayahAt(lastPos.id).a)}` : "";
+}
+/**
+ * The running text with no mushaf follows the reading, its last line at two thirds of the height (`--bl-room`, an empty
+ * third under it). (7.57, the owner: «لو لمست الشاشة تبدأ تنزل والشاشة ما تنزل معي، ولو حركت شوي فوق ما يرجع», and his
+ * choice of what was offered) A touch, a finger resting on it or a small slip changes nothing: only the text pulled up
+ * by two lines or more is left where it is, and comes back by itself some seconds after the finger is lifted, also
+ * when nothing more is read. (Under a finger just put down it stays still for a moment: a long press marks a word.)
+ */
+const TEXT_BACK = 4000, PRESS_MS = 700;
+let textUp = false, textTop = 0, fingerAt = 0, textT = 0;
+const textEnd = (b: HTMLElement) => b.scrollHeight - b.clientHeight;
+const dragging = (b: HTMLElement) => !!fingerAt && textTop - b.scrollTop > 6;
+function followText(b: HTMLElement) {
+  if (textUp || dragging(b)) return;
+  if (fingerAt && Date.now() - fingerAt < PRESS_MS) { clearTimeout(textT); textT = window.setTimeout(() => followText(b), PRESS_MS); return; }
+  textTop = b.scrollTop; b.scrollTop = textEnd(b); // (it glides there: `textTop` is where it is seen to be)
+}
+export function textHome() { textUp = false; clearTimeout(textT); followText($("bl-text")); }
+function watchText() {
+  const b = $("bl-text"), two = () => 2 * (parseFloat(getComputedStyle(b).lineHeight) || 56);
+  const settle = () => { clearTimeout(textT); if (live && !fingerAt) textT = window.setTimeout(() => { if (live && !fingerAt) textHome(); }, textUp ? TEXT_BACK : 160); };
+  b.addEventListener("scroll", () => {
+    const y = b.scrollTop, left = textEnd(b) - y;
+    if (y > textTop) textTop = y;
+    if (left < two() / 2) textUp = false; else if (left >= two() && textTop - y >= two()) textUp = true;
+    settle();
+  }, { passive: true });
+  b.addEventListener("pointerdown", () => { fingerAt = Date.now(); clearTimeout(textT); if (!textUp) textTop = b.scrollTop; }, true);
+  const lift = () => { if (fingerAt) { fingerAt = 0; settle(); } };
+  // (a finger that starts to scroll is "cancelled" as a pointer while it is still down: the touch says when it is lifted)
+  const off = (e: TouchEvent) => { if (!e.touches.length) lift(); };
+  window.addEventListener("pointerup", lift, true);
+  window.addEventListener("touchend", off, { capture: true, passive: true }); window.addEventListener("touchcancel", off, { capture: true, passive: true });
+  new ResizeObserver(() => { b.style.setProperty("--bl-room", Math.round(b.clientHeight / 3) + "px"); if (live) followText(b); }).observe(b);
 }
 export function syncHeat() {
   document.body.classList.toggle("show-heat", settings.heat);
@@ -132,7 +166,7 @@ export function giveHint(kind: "word" | "ayah" = "word") {
 
 /** what this part did when main.ts was one file and ran from top to bottom (main.ts calls it in that order) */
 export function init() {
-  watchTouch($("blind")); // (the running text too stays still under a finger)
+  watchText();
   // (holding a word in the running text: the phone's long-press menu, taken as a long press)
   $("bl-text").addEventListener("contextmenu", (e) => {
     const w = (e.target as HTMLElement).closest<HTMLElement>(".bw");
@@ -149,14 +183,9 @@ export function init() {
   });
   // the wird's line: its height (for what is written under its large form), and a row of its own in full screen
   const cue = $("cue");
-  let room = false;
-  const cueRoom = () => {
-    const b = document.body.classList, need = b.contains("bare") && b.contains("live") && !cue.hidden && !cue.classList.contains("big");
-    if (need === room) return;
-    room = need; b.toggle("cue-room", need); mushaf.refit();
-  };
-  new MutationObserver(cueRoom).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
-  new MutationObserver(cueRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  const room = () => { if (cueRoom()) mushaf.refit(); };
+  new MutationObserver(room).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
+  new MutationObserver(room).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new ResizeObserver(() => { if (cue.offsetHeight) document.body.style.setProperty("--cue-h", cue.offsetHeight + "px"); }).observe(cue);
   $("hint").querySelectorAll<HTMLElement>("[data-h]").forEach((b) => (b.onclick = () => giveHint(b.dataset.h === "ayah" ? "ayah" : "word")));
   // while reciting: between the page with its ayahs hidden and no page at all (the top bar's choice is not there then)

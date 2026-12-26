@@ -49,31 +49,34 @@ async function open(setup) {
   await h.surah(113);
   const end = h.now();
   // a mistake raised at the surah's last word before the gap, and settled inside it: the reciter's
-  await h.chk("113:5:5#1", "suspected", "wrong_word", 113, 5, 5, end + 300);
+  await h.chk("113:5:5#1", "suspected", "short_vowel", 113, 5, 5, end + 300);
   // the engine's own notes while the basmala is said
   await h.chk("114:1:4#2", "confirmed", "tafkheem", 114, 1, 4, end + 3200);
   await h.chk("113:3:2#3", "confirmed", "madd_natural", 113, 3, 2, end + 3600);
   await h.chk("114:1:1#4", "suspected", "added_word", 114, 1, 1, end + 3800);
-  await h.chk("113:5:5#1", "confirmed", "wrong_word", 113, 5, 5, end + 2800);
+  await h.chk("113:5:5#1", "confirmed", "short_vowel", 113, 5, 5, end + 2800);
   for (let w = 1; w <= 4; w++) await h.pos(1, 1, w, [1, 1, 1], end + 4000 + w * 400);
   await h.p.waitForTimeout(700);
   ok((await h.page()) === 604, "the basmala heard as الفاتحة ١ is not gone to: page " + (await h.page()));
   ok(!/HELD/.test(await h.chip()), "and does not stop the reading: " + (await h.chip()));
   const m1 = await h.marks();
-  ok(m1 === "113:5:5=wrong_word", "only the mistake raised before the basmala is shown: " + (m1 || "(none)"));
+  ok(m1 === "113:5:5=short_vowel", "only the mistake raised before the basmala is shown: " + (m1 || "(none)"));
   // the same suspicion settled after the reading went on is still the basmala's
   await h.pos(114, 1, 3, [114, 1, 1], end + 9000); await h.pos(114, 1, 4, [114, 1, 1], end + 9400);
   await h.chk("114:1:1#4", "confirmed", "added_word", 114, 1, 1, end + 9600);
   // the basmala itself given as the wrong word of the surah's opening, even after the reading is found there
   await h.chk("114:1:1#6", "confirmed", "wrong_word", 114, 1, 1, end + 9700, "بiسمiلAهiرaحمAنi");
-  // (a wrong word there that is not the basmala is the reciter's)
-  await h.chk("114:1:2#7", "confirmed", "wrong_word", 114, 1, 2, end + 9800, "ءaعUذa");
+  ok(!/HELD/.test(await h.chip()), "the basmala as the wrong word of its opening does not stop the reading: " + (await h.chip()));
+  // (a wrong word there that is not the basmala is the reciter's: the reading stops at it, and goes on when it is read)
+  await h.chk("114:1:2#7", "confirmed", "wrong_word", 114, 1, 2, end + 9800, "ءaعUذa"); await h.p.waitForTimeout(300);
+  ok(/HELD/.test(await h.chip()), "a word said as another there stops it: " + (await h.chip()));
+  for (let w = 2; w <= 4; w++) await h.pos(114, 1, w, [114, 1, 1]);
   // and a mistake first raised once the reading is in the new surah is the reciter's
   await h.pos(114, 2, 1, [114, 1, 1]); await h.pos(114, 2, 2, [114, 1, 1]);
   await h.chk("114:2:1#5", "confirmed", "short_vowel", 114, 2, 1, h.now() + 100);
   await h.p.waitForTimeout(600);
   const m2 = await h.marks();
-  ok(m2 === "113:5:5=wrong_word 114:1:2=wrong_word 114:2:1=short_vowel", "after the basmala the next surah is followed and judged as usual: " + m2);
+  ok(m2 === "113:5:5=short_vowel 114:1:2=wrong_word 114:2:1=short_vowel", "after the basmala the next surah is followed and judged as usual: " + m2);
   ok(await h.said("114:1:1") && await h.said("114:1:4") && !/HELD/.test(await h.chip()), "its first words count as read (the engine found them late): " + (await h.chip()));
   await h.b.close();
 }

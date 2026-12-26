@@ -334,7 +334,7 @@ export class Mushaf {
     out.push(`</div><div class="qpc-msg">جارٍ تحميل الصفحة…</div></div>${pageFoot(p)}</div>`);
     this.holdScroll(p);
     slide.innerHTML = out.join("");
-    this.rendered.add(p);
+    this.rendered.add(p); this.partEnds(slide);
     const kind = this.kind;
     pageFont(kind, p).then(() => {
       if (this.kind !== kind || !this.rendered.has(p)) return;
@@ -433,7 +433,7 @@ export class Mushaf {
     out.push(`</div></div>${pageFoot(p)}</div>`);
     this.holdScroll(p);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
-    this.rendered.add(p);
+    this.rendered.add(p); this.partEnds(slide);
     // (a page in its own font is hidden until the font is there: laid out then, not twice)
     if (!g || this.fontReady(p)) this.fit(p);
     if (!g) { if (this.layout && this.plainPages.has(p)) this.askFont(p); return; }
@@ -532,6 +532,10 @@ export class Mushaf {
     const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady(p)}`;
     let lo = this.fitSize.get(key) ?? 0;
     if (!lo) {
+      // (7.57, the owner: «كبرت الشاشة والخط ما كبر معها») The page slides to its new place when the bars go, and while
+      // it slides its text reaches past its box: measured then, every size but the old one seemed too large, and that
+      // answer was kept. Measured standing still.
+      body.getAnimations?.({ subtree: true }).forEach((a) => a.finish());
       lo = 14; let hi = Math.min(40, W / 11), n = 7;
       const fits = (x: number) => { body.style.fontSize = x + "px"; return body.scrollHeight <= H + 1; };
       // (7.34) in the mushaf's own glyphs most pages have the same lines, so the size of the page fitted before in this
@@ -580,10 +584,19 @@ export class Mushaf {
     if (Date.now() - k.t > 3000) return void this.keptScroll.delete(p);
     if (body.classList.contains("scroll")) body.scrollTop = k.y;
   }
-  /** an enlarged page back to its top (its reading starts again from the beginning) */
-  toTop(p: number) {
+  /** an enlarged page back to where its reading starts again: its top, or the line of the word `k` (a half of the page,
+   *  a part being learnt: the owner, 7.57: «المفروض يرجع للآيات اللي أنا أريد أقرأها») */
+  toStart(p: number, k?: string) {
     this.keptScroll.delete(p);
-    this.slide(p).querySelector<HTMLElement>(".pg-body.scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+    const b = this.slide(p).querySelector<HTMLElement>(".pg-body.scroll");
+    if (!b) return;
+    const w = k ? this.q(k) : null;
+    let top = 0;
+    if (w && b.contains(w)) {
+      const r = w.getBoundingClientRect(), y = r.top - b.getBoundingClientRect().top + b.scrollTop;
+      if (w !== b.querySelector(".w[data-k]") && y > r.height * 1.5) top = Math.max(0, y - r.height * 0.35); // (the page's first word: its own top, with the surah's name)
+    }
+    b.scrollTo({ top, behavior: "smooth" });
   }
 
   /** (7.34) the words found before, by key: a word marked as read was looked for through every page drawn (a few
@@ -636,6 +649,18 @@ export class Mushaf {
     const shown = new Set([...next].map((k) => this.alias.get(k) || k));
     document.body.classList.toggle("has-part", next.size > 0);
     this.el.querySelectorAll<HTMLElement>(".w[data-k]").forEach((e) => e.classList.toggle("in-part", shown.has(e.dataset.k!)));
+    this.partEnds();
+    // (what is to be read now is brought into view: on an enlarged page the second half was below the screen)
+    const first = keys?.[0];
+    if (first) { const [a, b] = unkey(first); this.toStart(pageOf(ayahId(a, b)), first); }
+  }
+  /** (7.57) the numbers of the ayahs that end in the part to recite are as clear as its words */
+  private partEnds(root: ParentNode = this.el) {
+    if (!this.part.size && !document.body.classList.contains("has-part")) return;
+    root.querySelectorAll<HTMLElement>(".am[data-k], .qe[data-k]").forEach((e) => {
+      const [a, b] = unkey(e.dataset.k!), id = a && b ? ayahId(a, b) : 0;
+      e.classList.toggle("in-part", !!id && this.part.has(wkey(a, b, ayahAt(id).w.length)));
+    });
   }
 
   setSegEnd(k: string | null) {

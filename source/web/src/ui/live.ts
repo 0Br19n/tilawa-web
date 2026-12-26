@@ -3,7 +3,7 @@ import { Live, activeTier, rememberTooSlow, mic16Take, type Passage } from "../e
 import { settings, holdVeil, saveSettings, state, updateScores, addSession, forgetMistake, forgetTakeMistake, safeSet, okTime, type Mistake, type TakeKind, type SessionRec } from "../store";
 import { ayahAt, ayahId, arNum, pageRange, pageSplit, pageOf, surahName, TOTAL_PAGES, ayahOr, surahAt, itemAt, few, holdDayBy } from "../data";
 import { S, $, undoToast, toast, esc, CLASS_AR } from "./common";
-import { blindDirty, syncHint, syncVeil } from "./veil";
+import { blindDirty, syncHint, syncVeil, textHome } from "./veil";
 import { modeSheet } from "./mode";
 import { wkey, unkey, touchHold } from "../mushaf";
 import { mushaf, player, setBars } from "./app";
@@ -36,6 +36,10 @@ export const omitted = new Map<string, Pos>();
 export let heardAt: Pos | null = null;
 /** how far past a word the engine suspects was left out the reading goes before the follow stops for it */
 const OWED_AFTER = 2;
+/** the ids in `omitted` of words the follow itself saw passed over, with nothing from the engine */
+const SILENT = "silent:";
+/** The engine itself says a word was left out: its own word for it stands, not the follow's guess at the place beside it. */
+export function dropSilent(at: { id: number; w: number }) { for (const [id, x] of omitted) if (id.startsWith(SILENT) && Math.abs(ord(x) - ord(at)) <= 3) omitted.delete(id); }
 /** (7.40, the owner: «المفروض ما يطلع حتى الآيات اللي بعدين») Words heard after a word that may have been left out
  *  are not shown until it is known which: read after all (they show), or left out (the follow stops before the word,
  *  and nothing after it was given away). They wait when the follow went over a word the engine did not report, or
@@ -132,7 +136,8 @@ export function stopForOmitted() {
   if (!omitted.size || !live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return;
   for (const [id, at] of omitted) {
     const a = ayahOr(at.id); if (!a) { omitted.delete(id); continue; }
-    const k = wkey(a.s, a.a, at.w);
+    const k = wkey(a.s, a.a, at.w), silent = id.startsWith(SILENT);
+    if (silent && mushaf.said.has(k)) { omitted.delete(id); continue; } // (heard after all)
     if (dismissed.has(k) || mushaf.marks.has(k) || stops.some((o) => Math.abs(o - ord(at)) <= 3)) { omitted.delete(id); continue; }
     // (a longer stretch: from where the follow saw the reading go over it)
     const j = jumps.find((j) => ord(j.from) <= ord(at) + 3 && ord(j.to) > ord(at));
@@ -146,18 +151,39 @@ export function stopForOmitted() {
     const here = lastPos;
     hold("forgot", here, back(at, 1));
     S.heldBy = id; heardAt = here; insisted = 0;
-    // (a word or two: «كلمة ناقصة», not a passage)
+    // (a word or two: «كلمة ناقصة», not a passage; passed over with the engine silent: said otherwise, most of the time)
     const hk = (S as { held: { key: string } | null }).held?.key;
-    if (hk && (!j || ord(j.to) - ord(at) <= 2)) { extra.set(hk, mistakeOf(hk, "omitted_word")); if (mushaf.marks.has(hk)) mushaf.setMark(hk, "omitted_word"); }
+    if (hk && (!j || ord(j.to) - ord(at) <= 2)) { const cls = silent ? "wrong_word" : "omitted_word"; extra.set(hk, mistakeOf(hk, cls)); if (mushaf.marks.has(hk)) mushaf.setMark(hk, cls); }
     return;
   }
+}
+/**
+ * (7.57, the owner on 7.56, which marked a word said otherwise and went on: «المفروض يوقفك أصلاً، مو يمشي ويعلّم أنها
+ * خطأ») The engine is sure a word was said as another: the follow stops at it as it does at a word left out, and the
+ * word is not given away while the ayahs are hidden. One who reads on all the same is followed after four words, with
+ * the mistake counted (`INSIST`). Not twice at the same word, nor when the reading is far past it. True when stopped.
+ */
+export function stopForWrong(id: string, at: Pos): boolean {
+  if (!live || S.held || plainTake || !settings.showMistakes || roam() || !lastPos || run < SETTLED) return false;
+  const a = ayahOr(at.id), on = ord(lastPos) - ord(at); if (!a || on < 0 || on > 6) return false;
+  const k = wkey(a.s, a.a, at.w);
+  if (dismissed.has(k) || extra.has(k) || stops.some((o) => Math.abs(o - ord(at)) <= 1)) return false;
+  for (const [x, y] of omitted) if (Math.abs(ord(y) - ord(at)) <= 3) omitted.delete(x); // (the same place: one mistake)
+  dropWaiting(at);
+  mushaf.unsay([...wordsBetween(at, lastPos)]);
+  const here = lastPos;
+  hold("forgot", here, back(at, 1));
+  S.heldBy = id; heardAt = here; insisted = 0;
+  extra.set(k, mistakeOf(k, "wrong_word")); if (mushaf.marks.has(k)) mushaf.setMark(k, "wrong_word");
+  liveCount();
+  return true;
 }
 /** The engine took back the omission the follow was stopped for, and the reading is further on: it was not left out.
  *  The stop ends with nothing counted, and the follow goes on from where the reading is. */
 export function takeBackStop() {
   const h = S.held; if (!h) return;
   const to = heardAt && ord(heardAt) > ord(h.at) ? heardAt : null;
-  if (h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "skipped_passage" || mushaf.marks.get(h.key) === "omitted_word") mushaf.setMark(h.key, null); const i = stops.lastIndexOf(ord(h.at) + 1); if (i >= 0) stops.splice(i, 1); }
+  if (h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "skipped_passage" || mushaf.marks.get(h.key) === "omitted_word" || mushaf.marks.get(h.key) === "wrong_word") mushaf.setMark(h.key, null); const i = stops.lastIndexOf(ord(h.at) + 1); if (i >= 0) stops.splice(i, 1); }
   unhold(false);
   if (to) { mushaf.markSaid([...wordsBetween(h.at, to)]); const a = ayahAt(to.id); mushaf.setCurrent(wkey(a.s, a.a, to.w)); lastPos = to; blindDirty(); }
 }
@@ -284,7 +310,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   checkTake = check; judgedTake = judged;
   document.body.classList.toggle("plain-take", plainTake);
   commitPending();
-  mushaf.touchUntil = 0; // (a new take: the enlarged page follows the reading)
+  mushaf.touchUntil = 0; textHome(); // (a new take: the enlarged page, and the running text, follow the reading)
   S.pending = null;
   starting = true;
   S.takeDay = todayKey();
@@ -989,8 +1015,12 @@ export function onPosition(e: PositionEvent) {
     const seam = gap.length === 3 && ayahAt(lastPos.id).s !== ayahAt(id).s;
     if (anew || caughtUp || gap.length <= 2 || seam || whole) fill = gap;
     const over = [...wordsBetween(lastPos, cur)].slice(1, -1);
-    if (over.length >= 1 && over.length <= SKIP_OK && !seam && !whole && !examPart && !plainTake && settings.showMistakes && run >= SETTLED && !(repeatPage && Date.now() < S.quietUntil))
-      { passed.push({ keys: over, to: cur, t: Date.now() }); setTimeout(settlePassed, 2550); }
+    if (over.length >= 1 && over.length <= SKIP_OK && !synth && !seam && !whole && !plainTake && settings.showMistakes && run >= SETTLED && !(repeatPage && Date.now() < S.quietUntil)) {
+      const at = posK(itemAt(over, 0));
+      // (7.57: the follow stops at it; with التنقّل on, which stops at nothing, it is marked once the reading is on)
+      if (!roam()) { if (![...omitted.values()].some((x) => ord(x) >= ord(at) - 1 && ord(x) <= ord(cur))) omitted.set(SILENT + ord(at), at); }
+      if (!examPart) { passed.push({ keys: over, to: cur, t: Date.now() }); setTimeout(settlePassed, 2550); }
+    }
     // words left out between the old place and where the reading goes on: remembered, to show them if the engine says they were skipped
     const to = anew ?? cur;
     if (ord(to) - ord(lastPos) > (caughtUp ? 99 : 1)) jumps.push({ from: lastPos, to });
@@ -1000,7 +1030,8 @@ export function onPosition(e: PositionEvent) {
   if (examPart && settings.showMistakes) {
     for (const k of fill) if (!stopKeys.has(k) && extra.get(k)?.cls === "skipped_passage" && mushaf.marks.get(k) === "skipped_passage") { extra.delete(k); mushaf.setMark(k, null); }
     if (lastPos && ord(cur) > ord(lastPos)) {
-      const over = [...wordsBetween(lastPos, cur)].slice(1, -1).filter((k) => !fill.includes(k) && !mushaf.said.has(k) && !mushaf.marks.has(k) && !dismissed.has(k) && examPart.keys.includes(k));
+      const over = [...wordsBetween(lastPos, cur)].slice(1, -1).filter((k) => !fill.includes(k) && !mushaf.said.has(k) && !mushaf.marks.has(k) && !dismissed.has(k) && examPart.keys.includes(k)
+        && ![...omitted.values()].some((x) => ord(x) <= ordK(k) && ordK(k) - ord(x) < SKIP_OK)); // (7.57: a word to three: the follow stops there, and it is one mistake)
       // (one word too: the owner wants every word passed over marked at once, not shown as «…»; read after all, it goes)
       for (const k of over) { extra.set(k, mistakeOf(k, "skipped_passage")); mushaf.setMark(k, "skipped_passage"); }
       if (over.length) { liveCount(); if (settings.vibrate) navigator.vibrate?.(70); setTimeout(syncSeg, 0); }
@@ -1070,7 +1101,7 @@ export function onPosition(e: PositionEvent) {
   // (a word that waits a moment to be shown was read)
   const covered = (keys: string[]) => keys.filter((k) => mushaf.said.has(k) || waiting(k)).length / Math.max(1, keys.length);
   const stayInWird = (pg: number) => !S.exam && !S.meQuiz && (S.wird ? pg >= TOTAL_PAGES || lockedOut(pg + 1) : liveKind === "hifz" && (pg >= TOTAL_PAGES || !inWird(pg + 1)));
-  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; dropWaiting(); passed = []; mushaf.toTop(p); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = drillPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
+  const restartWith = (keys: string[]) => setTimeout(() => { if (!live) return; dropWaiting(); passed = []; mushaf.toStart(p, keys[0]); mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); }); lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = drillPassed = ""; $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + 6000; blindDirty(); }, 900);
   // the review quiz: the question's last word reached
   if (S.exam && !S.goingOn) {
     const pt = S.exam.parts[S.exam.i], e0 = S.exam, i0 = S.exam.i;
@@ -1230,7 +1261,7 @@ export function wirdSegment(p: number): Seg | null {
 export function restartKeys(keys: string[], pg: number, quiet = 1500) {
   if (!live) return;
   dropWaiting(); passed = [];
-  if (mushaf.page !== pg) mushaf.go(pg, false); else mushaf.toTop(pg);
+  if (mushaf.page !== pg) mushaf.go(pg, false); else mushaf.toStart(pg, keys[0]);
   mushaf.unsay(keys); keys.forEach((k) => { mushaf.setMark(k, null); baseMarks.delete(k); });
   lastPos = null; backCand = null; lastOrigin = ""; unsure = []; S.held = null; S.heldBy = ""; stops = []; cand = null; run = 0; advancedFrom = 0; segPassed = drillPassed = "";
   $("live-chip").classList.remove("held"); mushaf.setCurrent(null); S.quietUntil = Date.now() + quiet; blindDirty();

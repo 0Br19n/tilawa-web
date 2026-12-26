@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, stopForWrong, dropSilent, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -216,7 +216,7 @@ export function onChecker(e: CheckerEvent) {
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
-    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
+    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { const at = { id: ayahId(l.surah, l.ayah), w: l.word }; dropSilent(at); omitted.set(e.id, at); stopForOmitted(); }
     return;
   }
   if (omitted.delete(e.id) && e.state !== "confirmed") flushPend(); // (taken back: what waited behind it was read)
@@ -224,6 +224,9 @@ export function onChecker(e: CheckerEvent) {
   if (ow) { owed.delete(e.id); mushaf.setOwed(ow, false); }
   if (e.state === "confirmed") {
     S.confirmed.set(e.id, e);
+    if (e.errorClass === "wrong_word" && stopForWrong(e.id, { id: ayahId(l.surah, l.ayah), w: l.word })) return;
+    // (stopped at this very word already: it is not given away while the ayahs are hidden)
+    if (mushaf.stop === k) { liveCount(); return; }
     mushaf.setMark(k, e.errorClass);
     const word = ayahOr(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
     const from0 = { id: ayahId(l.surah, l.ayah), w: l.word };

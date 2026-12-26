@@ -88,21 +88,34 @@ for (const [settings, name] of [[{ veil: true }, "hidden"], [{ veil: true, blind
   await pos(15); await h.p.waitForTimeout(100); await chk("suspected", 15); await h.p.waitForTimeout(700); const a = await ever(15); await chk("resolved", 15); await h.p.waitForTimeout(200);
   ok(!a && (await ever(15)), name + ": suspected, then taken back: shown then");
 });
-// (the owner read «عيسى» for «موسى»: the word vanished and nothing was said) a word passed over, the engine silent: a mistake in its place
-for (const [settings, name] of [[{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"], [{}, "in view"]]) await run(settings, name, async (h, { pos, chk }) => {
-  const marks = () => h.p.evaluate(() => [...document.querySelectorAll("#pager .w.wrong_word, #blind .bw.wrong_word")].map((e) => e.dataset.k).join());
-  await pos(11); await h.p.waitForTimeout(500); await pos(12); await h.p.waitForTimeout(300);
-  const m0 = await marks();
-  for (const n of [13, 14, 15]) { await pos(n); await h.p.waitForTimeout(800); }
-  await h.p.waitForTimeout(300);
-  const m1 = await marks(), c = await h.txt("#live-count");
-  ok(!m0 && /2:255:10/.test(m1) && /خطأ/.test(c), name + ": passed over in silence: marked in its place once the reading is on: " + m1 + " · " + c);
-  // passed over, and the engine says what it was beside it: one mistake, not two
-  await pos(17); await h.p.evaluate((e) => window.inj(e), { type: "checker", id: "w#17", state: "confirmed", errorClass: "wrong_word", location: W("2:255:17"), timeMs: 9000 });
-  for (const n of [18, 19, 20]) { await pos(n); await h.p.waitForTimeout(800); }
-  await h.p.waitForTimeout(400);
-  ok(/خطآن/.test(await h.txt("#live-count")) && !/2:255:16/.test(await marks()), name + ": the engine marked the word beside it: not counted twice: " + (await marks()) + " · " + (await h.txt("#live-count")));
-  ok(!(await h.p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), name + ": and the reading is not stopped");
+// (the owner read «عيسى» for «موسى»; 7.57: «المفروض يوقفك أصلاً، مو يمشي ويعلّم أنها خطأ») a word passed over, the
+// engine silent, and one it is sure was said as another: the follow stops there, and goes on when it is read right
+for (const [settings, name] of [[{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"], [{}, "in view"]]) await run(settings, name, async (h, { pos, chk, ever }) => {
+  const held = () => h.p.evaluate(() => document.getElementById("live-chip").classList.contains("held"));
+  const wrong = (n, state = "confirmed") => h.p.evaluate((e) => window.inj(e), { type: "checker", id: "w#" + n, state, errorClass: "wrong_word", location: W("2:255:" + n), timeMs: 9000 });
+  await pos(11); await h.p.waitForTimeout(300); const h0 = await held(); await pos(12); await h.p.waitForTimeout(700);
+  const n1 = await h.txt("#live-count");
+  ok(!h0 && (await held()) && /١ خطأ|خطأ واحد/.test(n1) && (!settings.veil || (!(await ever(10)) && !(await ever(11)) && !(await ever(12)))), name + ": passed over in silence: the follow stops at it, one mistake, and nothing is given away: " + n1 + " · " + (await h.txt("#live-txt")));
+  for (let n = 10; n <= 16; n++) { await pos(n); await h.p.waitForTimeout(200); }
+  await h.p.waitForTimeout(700);
+  ok(!(await held()) && (!settings.veil || (await ever(10))) && /١ خطأ|خطأ واحد/.test(await h.txt("#live-count")), name + ": read right: it goes on, with the one mistake: " + (await h.txt("#live-count")));
+  // the engine sure of a wrong word, the reading a word past it
+  await pos(17); await pos(18); await wrong(17); await h.p.waitForTimeout(700);
+  ok((await held()) && /خطآن/.test(await h.txt("#live-count")) && (!settings.veil || (!(await ever(17)) && !(await ever(18)))), name + ": the engine sure of it: stopped at the word, not given away: " + (await h.txt("#live-count")));
+  for (let n = 17; n <= 24; n++) { await pos(n); await h.p.waitForTimeout(200); }
+  await h.p.waitForTimeout(600); ok(!(await held()), name + ": read right: on again");
+  // the reader keeps on regardless: after four words the follow goes along
+  await pos(26); await h.p.waitForTimeout(200); await pos(27); await h.p.waitForTimeout(400); const h1 = await held();
+  for (const n of [28, 29, 30, 31, 32]) { await pos(n); await h.p.waitForTimeout(250); }
+  await h.p.waitForTimeout(700); ok(h1 && !(await held()) && /٣ أخطاء/.test(await h.txt("#live-count")), name + ": reading on all the same: followed after four words, the mistake counted: " + (await h.txt("#live-count")));
+  // known late, seven words on or more: marked, no stop
+  for (const n of [33, 34, 35, 36, 37, 38, 39, 40, 41]) { await pos(n); await h.p.waitForTimeout(120); }
+  await wrong(33); await h.p.waitForTimeout(500); ok(!(await held()) && /٤ أخطاء/.test(await h.txt("#live-count")), name + ": known only eight words later: marked in its place, and no stop so far on");
+});
+// التنقّل stops at nothing: marked once the reading is on
+await run({ jump: "follow" }, "التنقّل", async (h, { pos }) => {
+  await pos(11); for (const n of [12, 13, 14, 15]) { await h.p.waitForTimeout(700); await pos(n); } await h.p.waitForTimeout(400);
+  ok(!(await h.p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))) && /١ خطأ/.test(await h.txt("#live-count")), "التنقّل: no stop, and the mistake is marked: " + (await h.txt("#live-count")));
 });
 // among the first words of the take too, before the follow would stop
 await run({ veil: true }, "hidden", null, async (h, { pos, chk, ever }) => {

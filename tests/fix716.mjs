@@ -54,8 +54,8 @@ async function open(page, extra = {}, plan = null) {
   const p = await open(458, {}, plan);
   await p.click('[data-open="hifzhub"]'); await p.waitForTimeout(400); await p.click('[data-f="hifz"]'); await p.waitForTimeout(500); await p.click("#hz-go");
   await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(800);
-  for (let w = 1; w <= 8; w++) await p.pos(39, 1, w > 5 ? 5 : w);
-  for (let w = 1; w <= 8; w++) await p.pos(39, 2, w);
+  for (let w = 1; w <= 6; w++) await p.pos(39, 1, w);
+  for (let w = 1; w <= 10; w++) await p.pos(39, 2, w); // (all of them: a word passed over stops the reading, 7.57)
   // full screen
   await p.evaluate(() => document.querySelector("#pager .slide .w").closest(".slide").dispatchEvent(new Event("x")));
   await p.mouse.click(180, 400); await p.waitForTimeout(3200);

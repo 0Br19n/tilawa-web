@@ -35,6 +35,7 @@ async function open(settings, page = 50, seed = {}) {
     tap: async (x, y) => { await touch("touchStart", [[x, y]]); await p.waitForTimeout(60); await touch("touchEnd", []); await p.waitForTimeout(500); },
     // a finger moved over the screen: dx, dy is how far it goes (up the screen = further down the page)
     swipe: async (x, y, dx, dy) => { await touch("touchStart", [[x, y]]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[x + (dx * i) / 8, y + (dy * i) / 8]]); await p.waitForTimeout(25); } await touch("touchEnd", []); await p.waitForTimeout(500); },
+    touch,
     hold: async (x, y, ms) => { await touch("touchStart", [[x, y]]); await p.waitForTimeout(ms); await touch("touchEnd", []); await p.waitForTimeout(300); },
   };
   return h;
@@ -124,6 +125,38 @@ async function open(settings, page = 50, seed = {}) {
   await h.read(0.9, 1);
   const [y4, max4] = await at();
   ok(max4 - y4 < 4, `a few seconds later it keeps to the last word again (${y4} of ${max4})`);
+  await h.b.close();
+}
+// 2b. (7.57, the owner: «لو لمست الشاشة تبدأ تنزل والشاشة ما تنزل معي، ولو حركت شوي فوق ما يرجع»: a touch, a finger left on
+// it or a small slip changes nothing; pulled up clearly, it comes back by itself, with nothing more read; and the line
+// being read stands at about two thirds of the height)
+for (const bare of [false, true]) {
+  const nm = bare ? "full screen: " : "";
+  const h = await open({ veil: true, blind: true }, 50);
+  await h.live();
+  const g = () => h.p.evaluate(() => { const b = document.getElementById("bl-text"), r = b.getBoundingClientRect(), w = [...b.querySelectorAll(".bw")].at(-1).getBoundingClientRect(); return { off: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), at: +(((w.top + w.bottom) / 2 - r.top) / r.height).toFixed(2), top: Math.round(b.scrollTop), n: b.querySelectorAll(".bw").length }; });
+  if (bare) { await h.p.evaluate(() => document.body.classList.add("bare")); await h.p.waitForTimeout(400); }
+  await h.read(0, 0.6);
+  const box = await h.p.evaluate(() => { const r = document.getElementById("bl-text").getBoundingClientRect(); return [r.left + 40, r.top + r.height * 0.4]; });
+  const a0 = await g();
+  ok(a0.off < 4 && a0.top > 60 && a0.at > 0.52 && a0.at < 0.7, nm + "the line being read is at about two thirds: " + JSON.stringify(a0));
+  await h.p.screenshot({ path: `/tmp/touch727-blind${bare ? "-bare" : ""}.png` });
+  // a small slip of the finger, nothing read after it
+  await h.touch("touchStart", [[box[0], box[1]]]); for (let i = 1; i <= 6; i++) { await h.touch("touchMove", [[box[0], box[1] + i * 9]]); await h.p.waitForTimeout(25); }
+  const mid = await g(); await h.touch("touchEnd", []); await h.p.waitForTimeout(700);
+  const a1 = await g();
+  ok(mid.off > 15 && a1.off < 4, nm + "a small slip of the finger: back at once, nothing read: " + JSON.stringify([mid, a1]));
+  // a finger left resting on the text while the reading goes on
+  await h.touch("touchStart", [[box[0], box[1]]]); await h.p.waitForTimeout(800);
+  await h.read(0.6, 0.75); const a2 = await g();
+  ok(a2.off < 4 && a2.top > a1.top + 30, nm + "a finger left on the text: it goes on with the reading: " + JSON.stringify(a2));
+  await h.touch("touchEnd", []); await h.p.waitForTimeout(300); await h.p.keyboard.press("Escape"); await h.p.waitForTimeout(300);
+  // pulled up clearly: left there while more is read, then back by itself
+  await h.swipe(box[0], box[1], 0, 200); const b0 = await g();
+  await h.read(0.75, 0.8); const b1 = await g();
+  ok(b0.off > 100 && Math.abs(b1.top - b0.top) < 4 && b1.n > b0.n, nm + "pulled up clearly: it stays there while the reading goes on: " + JSON.stringify([b0, b1]));
+  await h.p.waitForTimeout(3600); const b2 = await g();
+  ok(b2.off < 4, nm + "and comes back by itself a few seconds later: " + JSON.stringify(b2));
   await h.b.close();
 }
 // 3. looking at another page while reciting: not pulled back under the finger, back with the reading a moment later
