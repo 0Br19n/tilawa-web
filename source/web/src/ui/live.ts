@@ -785,17 +785,22 @@ export function onPosition(e: PositionEvent) {
       const end = pageEndOf(lp);
       if (ord(lastPos) < ord(end) && unread(lastPos, { id, w: w.word }) <= SKIP_OK) reachEnd(end, e);
     }
+    // (the same where today's half ends in the middle of the page)
+    const half = todaysHalf(lp);
+    if (half && !half.pageEnd && ord(lastPos) < ord(half.end) && ord({ id, w: w.word }) > ord(half.end) && unread(lastPos, { id, w: w.word }) <= SKIP_OK) reachEnd(half.end, e);
   }
   // A take of the memorization wird stays in the wird: reading on into a page that is not one of today's is not
   // followed (the owner: «ما يخليني أتقدم»). To read elsewhere the microphone is stopped, which ends the wird's take.
   // (7.29: the same for any wird the mushaf is locked to: ورد التثبيت and today's pages of the khatma too, and with
   // التنقّل on as well, which goes only between the wird's own pages)
-  if (!S.exam && !S.meQuiz && e.state === "locked" && (S.wird ? lockedOut(pageOf(id)) : liveKind === "hifz" && !inWird(pageOf(id)))) {
+  const out = outOfWird({ id, w: w.word });
+  if (out && e.state !== "locked") { $("live-txt").textContent = ST[e.state] ?? ""; return; } // (a guess, of a place that is not the wird's)
+  if (out) {
     // (with الأخطاء off a place outside the wird is left unfollowed quietly, as it always was)
     // Said only when the reading is really elsewhere: a page started over makes the engine run on a word or two past
     // its end into the next page, and going back to the start is not leaving (the owner: «رجعت البداية»).
     outRun++;
-    if (!S.held && !plainTake && outRun >= 4 && Date.now() > S.quietUntil) { outsideWird = true; $("live-chip").classList.add("held", "out"); $("live-txt").textContent = "خارج الورد · ارجع لصفحتك أو أوقف المايك"; }
+    if (!S.held && !plainTake && outRun >= (Date.now() > S.quietUntil ? 4 : 6)) { outsideWird = true; $("live-chip").classList.add("held", "out"); $("live-txt").textContent = `خارج الورد · اقرأ من ${backTo()}`; }
     return;
   }
   if (e.state === "locked") outRun = 0;
@@ -1131,7 +1136,8 @@ export function onPosition(e: PositionEvent) {
     const keys = seg?.pageEnd ? seg.keys : mushaf.pageWordKeys(p);
     const pass = counts && covered(keys) >= 0.6 ? onPagePass(p, seg?.half) : null;
     const restart = () => restartWith(keys);
-    if (pass?.again) {
+    if (!pass?.again && S.leaving === p) { /* the take ends here, or goes to another page of the wird: see `wirdNext`, `khatmReached` */ }
+    else if (pass?.again) {
       // more repetitions to go: stay on this page and hide it again for the next pass
       repeatPage = p;
       restart();
@@ -1141,9 +1147,7 @@ export function onPosition(e: PositionEvent) {
       restart();
     } else if (pass) {
       repeatPage = 0;
-      // (a take of the wird that is leaving this page for another, or ending here, does not turn to the next one)
-      if (S.leaving === p) { /* wirdNext takes it from here */ }
-      else if (stayInWird(p)) { repeatPage = p; restart(); }
+      if (stayInWird(p)) { repeatPage = p; restart(); }
       else if (settings.follow && p < TOTAL_PAGES) turnPage(p);
     } else if (stayInWird(p)) {
       // the next page is not of today's wird: the reading starts this page again instead of going on
@@ -1170,6 +1174,38 @@ function turnPage(p: number) {
 /** the reciter read on out of today's wird in a take started from it: said on the chip until they are back */
 let outsideWird = false, outRun = 0;
 let wirdSet: { t: number; set: Set<number> } | null = null;
+/** today's half of a page of الجديد, in a take of ورد الحفظ that is reading it */
+const todaysHalf = (pg: number) => (liveKind === "hifz" && (!S.wird || (S.wird.kind === "hifz" && (S.wird.part ?? "new") === "new")) ? wirdSegment(pg) : null);
+/** the page a wird's take is on: where the reading is, or, before it is found (a take begun, a page started over), the one in view */
+const wirdPage = () => (lastPos ? pageOf(lastPos.id) : mushaf.page);
+/**
+ * Is this place out of what a take started from a wird reads now? (7.59, the owner: «ما أريد أخرج… أقدر أقرأ من نصف الصفحة
+ * اللي أنا فيها», «كل الأوراد… إذا فتحت من صفحة الورد وجالس أقرأ منها لا تخليني أطلع من الصفحة») Out: a page that is not
+ * the wird's; the other half of today's page; and another page of the wird, while the page in hand is not read to its
+ * end: after a repetition the page starts over, and one who read on was followed into the next. To take another page of
+ * the wird first, the page is turned to it by hand. A page read to its end goes on to the next as ever, and a step back
+ * over the page's edge, to join its first ayah to the one before, is still followed. (A move elsewhere from the middle
+ * of a page, with التنقّل off, stops the follow with its own message.)
+ */
+export function outOfWird(at: Pos): boolean {
+  if (S.exam || S.meQuiz || !live) return false;
+  const pg = pageOf(at.id);
+  if (S.wird ? lockedOut(pg) : liveKind === "hifz" && !inWird(pg)) return true;
+  if (!S.wird && liveKind !== "hifz") return false;
+  const on = wirdPage();
+  if (pg !== on && pg !== mushaf.page && (lastPos ? roam() && Math.abs(ord(at) - ord(lastPos)) > reach(lastPos) : true)) return true;
+  const half = todaysHalf(pg);
+  if (!half) return false;
+  const o = ord(at), k = unkey(itemAt(half.keys, 0));
+  return o < ord({ id: ayahId(k[0], k[1]), w: k[2] }) || o > ord(half.end);
+}
+/** where the wird's reading is to go on from: the ayah it is in, or the beginning of its page, or of today's half */
+function backTo() {
+  const pg = wirdPage(), half = todaysHalf(pg), done = lastPos && ord(lastPos) >= ord(half?.end ?? pageEndOf(pg)); // (read to its end: it starts over)
+  const k = lastPos && !done ? null : unkey(itemAt(half?.keys ?? mushaf.pageWordKeys(pg), 0));
+  const a = k ? { s: k[0], a: k[1] } : ayahAt(lastPos!.id);
+  return `${surahName(a.s)} آية ${arNum(a.a)}`;
+}
 /** is this page one of today's memorization wird (new, held back, الجوار, المراجعة, or one sent back to be read)? */
 export function inWird(pg: number) {
   if (!wirdSet || Date.now() - wirdSet.t > 4000) {

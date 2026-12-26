@@ -207,8 +207,8 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   ok(s.wird && s.page === 42 && (await h.isLive()), "the first page read: the second, still locked");
   await h.read(await h.keys(42), 3000);
   s = await h.st();
-  ok(!s.wird && s.slides.length === 604 && (await h.isLive()) && s.page === 43, `today's pages read: the lock ends and the reading goes on freely (page ${s.page})`);
-  await h.stop();
+  // (7.59: the take ends there, as with the other wirds; until then it went on freely past the day's pages)
+  ok(!s.wird && s.slides.length === 604 && !(await h.isLive()) && s.sheet === "ورد الختمة", `today's pages read: the take ends, the lock ends, and the khatma's sheet opens (${s.sheet})`);
   // «زد على وردك»: no lock
   await h.hub(); await h.p.click('#sheet .wc-main[data-f="khatm"]'); await h.p.waitForTimeout(400);
   await h.p.click("#kh-go"); await h.live();
@@ -254,10 +254,14 @@ const khatm = { enabled: true, perDay: 2, pos: 41, dayKey: "KEY", dayStart: 41, 
   await h.p.waitForTimeout(600);
   s = await h.st();
   ok(s.page === 580 && /خارج الورد/.test(s.chip), "nor a page of another part of the wird (الجديد's, with الجوار open)");
+  // (7.59: another page of the wird is not gone to from the middle of the one in hand either; it is, once that one is read)
   for (const k of k581.slice(20, 30)) await h.pos(k, k581[20]);
+  await h.p.waitForTimeout(600); s = await h.st();
+  ok(s.page === 580 && /خارج الورد/.test(s.chip), "nor the next page of the same part, before this one is read: " + s.chip);
+  await h.read(k580.slice(8), 1600); await h.read(k581.slice(0, 10), 0);
   await h.p.waitForTimeout(900);
   s = await h.st();
-  ok(s.page === 581 && !/خارج الورد/.test(s.chip), `a page of the same part: gone to (page ${s.page}): ` + s.chip);
+  ok(s.page === 581 && !/خارج الورد/.test(s.chip), `this one read: on to the next (page ${s.page}): ` + s.chip);
   await h.stop();
   await h.close();
 }

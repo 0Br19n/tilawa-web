@@ -101,7 +101,7 @@ for (const [mode, name] of [["wait", "after five seconds (as the app starts)"], 
   const away = await h.page();
   // (until the next ayah has begun, and no longer: on a slow machine the turn and a fixed wait together passed the five seconds after which the page rightly goes back)
   for (let i = 0; i < SECS * 10 + 10 && (await h.playing()) === "2:6"; i++) await h.p.waitForTimeout(100);
-  await h.p.waitForTimeout(mode === "now" ? 700 : 200);
+  if (mode === "now") for (let i = 0; i < 20 && (await h.page()) !== 3; i++) await h.p.waitForTimeout(100); else await h.p.waitForTimeout(200);
   const after1 = await h.page(), ay = await h.playing(); const tt2 = Date.now();
   if (mode === "now") ok(away === 4 && after1 === 3, `[${name}] turned to page 4: back on the page being read when the next ayah begins`);
   else ok(away === 4 && after1 === 4 && ay !== "2:6", `[${name}] turned to page 4: left there though the next ayah has begun (${ay}; pages ${away}, ${after1}; the turn took ${tt1 - tt0} ms, the wait ${tt2 - tt1})`);

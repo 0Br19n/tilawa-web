@@ -1,11 +1,11 @@
 // ورد الختمة: its sheet and setup.
-import { lockWird, unlockWird, lockDone, syncLock, unlockIf } from "./lock";
-import { loadKhatm, khatmDay, khatmToday, khatmPass, daysLeft, saveKhatm, khatmGoal, startKhatm, khatmIds, khatmName, dropKhatm, type Khatm } from "../khatm";
+import { lockWird, unlockWird, lockDone, syncLock, unlockIf, wirdReadingLeft } from "./lock";
+import { loadKhatm, khatmDay, khatmToday, khatmPass, daysLeft, saveKhatm, khatmGoal, startKhatm, khatmIds, khatmName, dropKhatm, useKhatm, type Khatm } from "../khatm";
 import { mushaf } from "./app";
 import { syncReminder, pageLabel, confirmDone } from "./widget";
-import { toast, closeSheet, openSheet, ICON, $, undoToast, ask, esc } from "./common";
+import { toast, closeSheet, openSheet, ICON, $, S, undoToast, ask, esc } from "./common";
 import { arNum, pageRange, TOTAL_PAGES, pageNames, uniqName } from "../data";
-import { startLive, passageFrom, live, starting } from "./live";
+import { startLive, stopLive, passageFrom, live, starting } from "./live";
 import { plural } from "./shared";
 import { hifzHub } from "./hub";
 import { pagesN, ofPages } from "../hifz";
@@ -27,7 +27,15 @@ export function khatmReached(p: number) {
     if (r === "khatm") toast(`<b>ختمت القرآن</b><br><small>${k.name ? `${k.name}: ` : ""}هذه ختمتك رقم ${arNum(k.done)}، وتبدأ الختمة التالية من الفاتحة</small>`, "", 6000);
     else if (!before && khatmDay(k).met) toast(`أتممت ${khatmName(k)} لليوم ✓`, "", 3000);
   }
-  if (any) { syncReminder(); lockDone("khatm"); } // (the day's pages read: the lock ends, and the reading may go on)
+  if (!any) return;
+  syncReminder();
+  // the day's pages read: the take ends and the khatma's sheet opens, as with the other wirds (7.59, the owner: «كل
+  // الأوراد، لا تخليني أقدر أخرج»; until then the lock ended and the reading went on past the day's pages). «زد على وردك»
+  // there reads on.
+  const w = S.wird, l = live;
+  if (w?.kind !== "khatm" || !l || wirdReadingLeft("khatm", w.id)) return;
+  S.leaving = p;
+  setTimeout(() => { if (live === l) stopLive().then(() => { lockDone("khatm"); if ($("sheet").hidden) { useKhatm(w.id ?? ""); khatmSheet(); } }); }, 1600);
 }
 export function khatmGo(k = khatmToday(loadKhatm())) {
   if (live || starting) return void toast("أوقف التلاوة أولاً");

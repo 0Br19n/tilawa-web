@@ -66,7 +66,7 @@ await read(100, 3000);
 let m2 = (await store("tasmee.khatms"))["2"], k1 = await store("tasmee.khatm");
 s = await st();
 ok(m2.pos === 101 && k1.pos === 41 && s.bar === "", "its page read: it moves on to 101, the first stays at 41, and the lock ends: " + JSON.stringify({ second: m2.pos, first: k1.pos }));
-await stop();
+await idle(); ok((await txt("#sheet-title")) === "ختمة التدبر", "the take ended by itself (7.59), and its own sheet is open: " + (await txt("#sheet-title")));
 await hub(); c = await cards();
 ok(c.find((x) => x.f === "khatm.2").go === "تمّ ورد اليوم ✓" && c.find((x) => x.f === "khatm").go === "ابدأ", "its card is done for today; the first's is not");
 // the first, started: its own pages
