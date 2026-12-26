@@ -118,7 +118,7 @@ const hifz = { enabled: true, start: 582, dir: 1, perDay: 1, reps: 3, near: 2, f
   const cue = (await h.txt("#cue"));
   const now = await h.p.evaluate(() => window.quizNow());
   const pg = await h.p.evaluate((k) => { const [s2, a] = k.split(":").map(Number); return [s2, a]; }, now.keys[0]);
-  ok(/اختبرني · السؤال ١ من ٢/.test(cue) && now.i === 0 && now.keys.length > 20 && pg[0] >= 67, "the quiz runs as the wird's do: «السؤال ١ من ٢», a stretch of its length from what is memorized: " + cue.slice(0, 60) + " · " + now.keys.length + " words from " + now.keys[0]);
+  ok(/الاختبار · السؤال ١ من ٢/.test(cue) && now.i === 0 && now.keys.length > 20 && pg[0] >= 67, "the quiz runs as the wird's do: «السؤال ١ من ٢», a stretch of its length from what is memorized: " + cue.slice(0, 60) + " · " + now.keys.length + " words from " + now.keys[0]);
   await h.p.click("#mic"); await h.p.waitForFunction(() => !document.getElementById("mic").classList.contains("live") && !document.getElementById("mic").classList.contains("loading"), null, { timeout: 20000 }); await h.p.waitForTimeout(600);
   await h.p.evaluate(() => { document.querySelectorAll('#ask [data-a="no"], #ask [data-a="yes"]').forEach(() => {}); });
   await h.close();

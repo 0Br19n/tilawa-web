@@ -3,7 +3,7 @@ import { $, toast } from "./common";
 import { arNum, ayahAt, surahName, pageOf, few } from "../data";
 import { settings, saveSettings } from "../store";
 import { player, mushaf } from "./app";
-import { reciterName } from "../audio";
+import { reciterName, shortName } from "../audio";
 import { live, starting } from "./live";
 
 // ---------- a repeat count: a slider 1…50 and, on its line, ∞ (it fills the slider) ----------
@@ -135,8 +135,9 @@ export function init() {
     }
     const a = ayahAt(id);
     playerShown(true);
-    $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}${player.rounds !== 1 ? ` · المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
-    $("pl-reciter").textContent = reciterName(settings.reciter);
+    // (7.55: the place alone above, where it was cut short by the passage's count, and the count under it)
+    $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}`;
+    $("pl-reciter").textContent = `${shortName(settings.reciter)}${player.rounds !== 1 ? ` · ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
     syncNote(); syncDockListen();
     // (7.30) a page turned by hand while listening is left alone for a while (or for good, or not at all: السماع in the
     // settings); a listening just started goes to its place at once

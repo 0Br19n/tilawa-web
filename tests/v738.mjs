@@ -494,7 +494,8 @@ if (on(25)) {
   // a word the engine did not report, and no suspicion: shown a moment later, no stop
   await h.read(k.slice(17, 18), 60, 30, k[12]);
   const w0 = await shownK(h, k.slice(16, 18)); await h.p.waitForTimeout(900); const w1 = await shownK(h, k.slice(16, 18));
-  ok(!w0.length && w1.length === 2 && !(await heldNow(h)).held, "a word the engine passed over with no suspicion: shown within a second, and no stop: " + JSON.stringify([w0, w1]));
+  // (7.55, the owner: «كثير ما تطلع كلمات أنا حتى ما قرأتها»: the word itself is not shown, the one read after it is)
+  ok(!w0.length && w1.length === 1 && w1[0] === k[17] && !(await heldNow(h)).held, "a word the engine passed over with no suspicion: not shown, the one after it is within a second, and no stop: " + JSON.stringify([w0, w1]));
   // stopped, then taken back while the reading is further on
   await h.read(k.slice(19, 20), 60, 30, k[12]); await chk(h, "o#4", "suspected", "omitted_word", k[18]); await h.p.waitForTimeout(200); await h.read(k.slice(20, 21), 300, 30, k[12]);
   ok((await heldNow(h)).held, "another one: stopped");

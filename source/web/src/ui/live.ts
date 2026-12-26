@@ -224,7 +224,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   player.stop();
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
-  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; clearTimeout(pendT); pendT = 0; pend = null; insisted = 0; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
+  S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; clearTimeout(pendT); pendT = 0; pend = null; insisted = 0; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; openAt = openN = openLoud = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
   $("live-count").textContent = "";
   $("live-txt").textContent = "جارٍ التجهيز…";
   $("live-chip").classList.remove("locked");
@@ -324,7 +324,7 @@ export async function stopLive(review = false) {
   else if (plainTake) { if (recited.length) toast(`انتهت القراءة · ${pagesN(new Set(recited.map(pageOf)).size)}`, "", 2500); }
   else if (settings.showSummary) summarySheet(recited, ms2, ms);
   else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${ms2.length === 1 ? "خطأ واحد" : ms2.length === 2 ? "خطآن" : `${arNum(ms2.length)} ${few(ms2.length) ? "أخطاء" : "خطأ"}`}` : "انتهت التلاوة", "", 2500);
-  if (cut) toast(cut.quiz && cut.i > 0 ? `أُوقف ${cut.title}. ما أنهيته من الأسئلة محفوظ (${arNum(cut.i)} من ${arNum(cut.parts.length)})، وتكمل من السؤال الذي وقفت عنده` : `أُوقف ${cut.title} قبل نهايته، فلم يُحسب. أعده من ورده متى شئت`, "", 4600);
+  if (cut) toast(cut.quiz && cut.i > 0 && cut.id ? `أُوقف ${cut.title}. ما أنهيته من الأسئلة محفوظ (${arNum(cut.i)} من ${arNum(cut.parts.length)})، وتكمل من السؤال الذي وقفت عنده` : `أُوقف ${cut.title} قبل نهايته، فلم يُحسب${cut.kind === "quiz" ? "" : ". أعده من ورده متى شئت"}`, "", 4600);
   dropDraft();
   if (!quiet) newDay(); // (it went on past midnight)
 }
@@ -453,6 +453,8 @@ export function onLevel(db: number) {
   if (db > -100) {
     noiseFloor = Number.isNaN(noiseFloor) || db < noiseFloor ? db : noiseFloor + (db - noiseFloor) * 0.004;
     const now = Date.now();
+    openAt ||= now;
+    if (now - openAt < 500) { openN++; if (db > -42) openLoud++; }
     if (lvlAt && now - lvlAt < 200) lvlGap += (now - lvlAt - lvlGap) * 0.05;
     lvlAt = now;
     if (db > noiseFloor + 9 && db > -50) { lastVoiceAt = now; voiceLog.push(now); if (voiceLog.length > 600) voiceLog = voiceLog.slice(-300); }
@@ -466,6 +468,10 @@ export function onLevel(db: number) {
   (lvlEl ??= $("lvl")).style.transform = `scale(${1 + v * 0.12})`;
   (waveEls ??= waveBars()).forEach((b, i) => (b.style.transform = `scaleY(${((4 + v * 10 * (WAVE_SHAPE[i] ?? 1) * (0.75 + Math.random() * 0.5)) / 14).toFixed(3)})`));
 }
+/** how loud the first half second of the take was: a reader who began before the microphone was ready is in the middle
+ *  of a word there, and one who waited for it is not */
+let openAt = 0, openN = 0, openLoud = 0;
+const begunBefore = () => openN >= 5 && openLoud >= openN * 0.5;
 let lvlDrawn = 0, lvlEl: HTMLElement | null = null, waveEls: HTMLElement[] | null = null;
 export function onLag(ms: number) {
   if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات.", "", 4000); }
@@ -649,6 +655,19 @@ export function unhold(moved: boolean) {
   liveCount(); blindDirty();
   if (S.exam) setTimeout(syncSeg, 0);
 }
+/**
+ * (7.55, the owner: «كثير ما تطلع كلمات أنا حتى ما قرأتها») Before its first lock the engine only guesses, from among
+ * up to tens of places. A guess on the open page was shown as it came, and from its ayah's start: one word heard as
+ * «نوم» showed forty-six words of آية الكرسي to a reader at its tenth. Now a guess is shown when it is one of three
+ * places at the most, or rests on three words in a row with next to nothing wrong in them (measured on 124
+ * recordings of six reciters: 188 such guesses, none wrong), and only the words it rests on.
+ */
+function goodGuess(e: PositionEvent) {
+  const o = e.observed[0], a = o?.span?.start, b = o?.word;
+  if (!o || !a || !b) return true;
+  const n = ord({ id: ayahId(b.surah, b.ayah), w: b.word }) - ord({ id: ayahId(a.surah, a.ayah), w: a.word }) + 1;
+  return e.observed.length <= 3 || (n >= 3 && (typeof o.cost !== "number" || o.cost <= 0.1));
+}
 export const ST: Record<string, string> = { acquiring: "يبحث عن موضعك…", ambiguous: "يتحقق من الموضع…", lost: "فقد موضعك، تابع التلاوة…" };
 const pageEndOf = (pg: number): Pos => { const id = pageRange(pg)[1]; return { id, w: ayahAt(id).w.length }; };
 /** a word the engine did not report itself, when what was heard shows it was read: followed as if it had been */
@@ -742,7 +761,7 @@ export function onPosition(e: PositionEvent) {
   if (outsideWird) { outsideWird = false; $("live-chip").classList.remove("out"); if (!S.held) $("live-chip").classList.remove("held"); }
   if (e.state !== "locked") {
     const near = lastPos ? Math.abs(id - lastPos.id) <= 1 : pageOf(id) === mushaf.page;
-    if (!near) { $("live-txt").textContent = ST[e.state] ?? ""; return; }
+    if (!near || !(run >= SETTLED || goodGuess(e))) { $("live-txt").textContent = ST[e.state] ?? ""; return; }
   }
   // the engine's first lock is somewhere else altogether than the guess shown before it: the guess was wrong, and
   // its words were not read
@@ -750,6 +769,17 @@ export function onPosition(e: PositionEvent) {
     if (unsure?.length && lastPos && pageOf(id) !== pageOf(lastPos.id) && Math.abs(ord({ id, w: w.word }) - ord(lastPos)) > 30) {
       mushaf.unsay(unsure); blindDirty();
       lastPos = null; lastOrigin = ""; cand = null; run = 0;
+    }
+    // (7.55: the lock tells where the reading began: what a guess had shown outside it was not read, and the words
+    // read before the guess are shown with it)
+    else if (unsure?.length && lastPos) {
+      const o = e.observed[0]?.span?.start;
+      if (o) {
+        const from = { id: ayahId(o.surah, o.ayah), w: o.word };
+        const inIt = new Set(ord(from) <= ord({ id, w: w.word }) ? wordsBetween(from, { id, w: w.word }) : []);
+        const gone = unsure.filter((k) => !inIt.has(k));
+        if (inIt.size) { if (gone.length) { mushaf.unsay(gone); blindDirty(); } lastPos = null; lastOrigin = ""; cand = null; run = 0; }
+      }
     }
     unsure = null;
   }
@@ -861,8 +891,13 @@ export function onPosition(e: PositionEvent) {
   const cur = { id, w: w.word };
   let fill: string[] = [wkey(w.surah, w.ayah, w.word)];
   if (!lastPos) {
-    // the first place heard: what the engine's evidence covers, or at least this ayah up to here
-    const from = origin && ord(origin) <= ord(cur) && ord(cur) - ord(origin) <= 60 && ord(origin) < ord({ id, w: 1 }) ? origin : { id, w: 1 };
+    // the first place heard: what the engine's evidence covers. (7.55: it was filled from the ayah's start, whatever
+    // the reader began at: beginning in the middle of an ayah showed all of it before him. The evidence begins at the
+    // very word the reading began at, in 123 of 124 recordings. What came before the microphone was ready is taken as
+    // read: a first word alone, which its opening can cut, and up to the ayah's first dozen for one who was already
+    // reading as it opened)
+    const sp0 = e.observed[0]?.span?.start, o0 = origin ?? (sp0 ? { id: ayahId(sp0.surah, sp0.ayah), w: sp0.word } : null);
+    const from = o0 && ord(o0) <= ord(cur) && ord(cur) - ord(o0) <= 60 ? (o0.w === 2 || (o0.w <= 12 && begunBefore()) ? { id: o0.id, w: 1 } : o0) : { id, w: 1 };
     fill = [...wordsBetween(basmalaAt && id === basmalaAt + 1 ? basmalaFrom(basmalaAt) : from, cur)];
   } else if (arrived) {
     // the word that first showed the new place was read too; what lies between the old place and it was not
@@ -877,11 +912,15 @@ export function onPosition(e: PositionEvent) {
     // from the word waited for: the engine found the place a few words late)
     const whole = released || (plainTake && ord(cur) - ord(lastPos) <= reach(lastPos));
     const gap = [...wordsBetween(whole ? lastPos : anew ?? lastPos, cur)];
-    // (one word the engine did not report on the way is taken as read; more than that is not)
-    if (anew || caughtUp || gap.length <= 3 || whole) fill = gap;
+    // (7.55: a word the engine did not report on the way is not shown as read. One alone was, until now. In 62 correct
+    // recordings there was none, and in the others each stood at a word left out or said otherwise, or beside it: it
+    // was shown to a reader who had not read it)
+    // (but between two surahs: after the basmala a surah's first word, «حمٓ» above all, is passed over at times)
+    const seam = gap.length === 3 && ayahAt(lastPos.id).s !== ayahAt(id).s;
+    if (anew || caughtUp || gap.length <= 2 || seam || whole) fill = gap;
     // words left out between the old place and where the reading goes on: remembered, to show them if the engine says they were skipped
     const to = anew ?? cur;
-    if (ord(to) - ord(lastPos) > (anew ? 1 : caughtUp ? 99 : 2)) jumps.push({ from: lastPos, to });
+    if (ord(to) - ord(lastPos) > (caughtUp ? 99 : 1)) jumps.push({ from: lastPos, to });
   }
   // A quiz: every word of the question passed over is a mistake of its own (the owner: «يحسب المتجاوز كله خطأ»),
   // shown in its place; one read after all (the reciter went back for it) is a mistake no longer.

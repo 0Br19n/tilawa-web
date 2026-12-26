@@ -10,8 +10,9 @@ import { settings } from "../store";
 import { live, starting, startLive, stopLive, restartKeys, syncSeg, declared } from "./live";
 import { listenOnce } from "./learn";
 import { unlockWird } from "./lock";
-import { RECITERS, warm, pauseCuts } from "../audio";
+import { RECITERS, shortName, warm, pauseCuts } from "../audio";
 import { ASSET_BASE } from "../data";
+import { shortCuts } from "../shortcuts";
 
 
 const KEY = "tasmee.talqin";
@@ -86,29 +87,8 @@ const stopsOf = async (id: number) => {
   return (await marks)[id] ?? [];
 };
 /** a part is not under this many words (a pause a word or two on is read through), and an ayah under LONG is whole.
- *  «قصير»: an ayah over a line, at every pause of the reciter; «سطر» and «أطول»: a long ayah, at the stop marks. */
-const PART = { s: 2, m: 5, l: 10 }, LONG = { s: 8, m: 16, l: 16 };
-/**
- * (7.52, the owner: «القراءة القصيرة خليها قصير جداً، حتى لو المعنى ما يصير واضح، لكن أهم شيء ما يصير في معنى مشكل.
- * لأن إلى الآن هو أحياناً يقرأ سطر ونص») «قصير»: no part over SHORT words. Between two pauses of the reciter that are
- * further apart, the ayah is parted at a word's end by his word times, where he does not pause (the sound fades in
- * and out there: audio.ts). Never where the part would say something else than the ayah: not before «إلّا» («لا إله»
- * alone), nor after a word that hangs on the next (a negation, a preposition, «إنّ», «الذي»…).
- */
-const SHORT = 5;
-const plain = (w: string) => w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "").replace(/[\u0671\u0622\u0623\u0625]/g, "ا").replace(/\u0649/g, "ي");
-const HANG = new Set(["لا", "ما", "لم", "لن", "ان", "من", "في", "علي", "الي", "عن", "حتي", "ثم", "او", "ام", "بل", "قد", "يا", "اذا", "اذ", "لو", "كل", "غير", "الذي", "الذين", "التي", "الا", "ليس", "كان", "لكن", "ولا", "وما", "ولم", "ولن", "وان", "فلا", "فما", "فلم", "فان", "ومن", "وفي", "وعلي", "والي", "يايها", "بين", "عند", "دون", "مع", "هل", "كي", "لعل", "ولكن", "والذين", "والذي"]);
-/** parting the ayah after its word `w` (from 1) would leave a part saying something else, or a word hanging */
-const NEG = /^(و|ف)?(لا|ما|لم|لن|ليس|ان|هل)$/, ILLA = /^(و|ف)?الا$/;
-export const badCut = (words: string[], w: number) => {
-  if (HANG.has(plain(words[w - 1] ?? "")) || ILLA.test(plain(words[w] ?? ""))) return true;
-  // (between a negation and its «إلّا», a few words on: «لا يكلّف الله نفساً» alone says what the ayah does not)
-  for (let j = w + 1; j <= Math.min(words.length, w + 6); j++) {
-    if (!ILLA.test(plain(words[j - 1] ?? ""))) continue;
-    for (let i = w; i >= Math.max(1, j - 9); i--) if (NEG.test(plain(words[i - 1] ?? ""))) return true;
-  }
-  return false;
-};
+ *  «قصير»: an ayah of eight words and over, in fours or so; «سطر» and «أطول»: a long ayah, at the stop marks. */
+const PART = { m: 5, l: 10 }, LONG = { s: 8, m: 16, l: 16 };
 /**
  * An ayah in parts: [first word, last word, from second, to second] each, or nothing where it is not long enough, or
  * the reciter does not pause in it where asked. A part too short joins the one beside it.
@@ -118,31 +98,19 @@ export async function ayahParts(id: number, size: TqSize = "m"): Promise<[number
   if (!settings.talqinWaqf || !player.cuts || n < LONG[size]) return [];
   const ends = await endsOf(id);
   if (ends.length !== n) return [];
-  const stops = size === "s" ? null : await stopsOf(id);
-  if (stops && !stops.length) return [];
+  const stops = await stopsOf(id), y = ayahAt(id);
+  if (size !== "s" && !stops.length) return [];
   let cuts: { w: number; t: number }[];
-  try { cuts = await pauseCuts(id, ends, stops); } catch { return []; }
-  let kept: { w: number; t: number }[] = [];
-  let last = 0;
-  const min = PART[size], words = ayahAt(id).w;
-  for (const c of cuts) if (c.w - last >= min && n - c.w >= min && !(size === "s" && badCut(words, c.w))) { kept.push(c); last = c.w; }
+  try { cuts = await pauseCuts(id, ends, size === "s" ? null : stops); } catch { return []; }
+  const kept: { w: number; t: number }[] = [];
   if (size === "s") {
-    // (what is still over SHORT words between two pauses: parted evenly, at the nearest word's end that may be one)
-    const more: { w: number; t: number }[] = [];
-    const edges = [0, ...kept.map((c) => c.w), n];
-    for (let k = 0; k + 1 < edges.length; k++) {
-      const a = edges[k]!, b = edges[k + 1]!, len = b - a;
-      if (len <= SHORT) continue;
-      const parts = Math.ceil(len / 4);
-      let prev = a;
-      for (let j = 1; j < parts; j++) {
-        const want = a + Math.round((j * len) / parts);
-        const w = [want, want - 1, want + 1].find((x) => x - prev >= min && b - x >= min && !badCut(words, x));
-        if (w === undefined) continue;
-        more.push({ w, t: (ends[w - 1] ?? 0) / 10 }); prev = w;
-      }
-    }
-    kept = [...kept, ...more].sort((x, y) => x.w - y.w);
+    // (7.55: weighed over the whole ayah, see shortcuts.ts. Where the reciter does not pause the ayah is parted at the
+    // word's end by his word times: the sound fades in and out there, audio.ts)
+    for (const w of shortCuts(`${y.s}:${y.a}`, y.w, stops, cuts.map((c) => c.w))) kept.push({ w, t: cuts.find((c) => c.w === w)?.t ?? (ends[w - 1] ?? 0) / 10 });
+  } else {
+    let last = 0;
+    const min = PART[size];
+    for (const c of cuts) if (c.w - last >= min && n - c.w >= min) { kept.push(c); last = c.w; }
   }
   if (!kept.length) return [];
   const out: [number, number, number, number][] = [];
@@ -163,7 +131,7 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
   await startLive(declared(a, b), true);
   const l = now(); // (the take just started)
   if (!l) return;
-  $("tq-rec").textContent = RECITERS.find(([v]) => v === settings.reciter)?.[1] ?? "";
+  $("tq-rec").textContent = shortName(settings.reciter);
   $("tq-stop").onclick = () => $("mic").click();
   // (7.52, the owner: «خل فيه خيار للرجوع مثل شريط السماع») «رجوع»: the bar put away for the dock (its «إخفاء», its
   // «وضع القراءة»); the dock's «السماع» brings it back (ui/backup.ts). Each التلقين begins with its bar.
@@ -173,19 +141,24 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
   $("tq-prev").onclick = () => S.talqin?.go?.(-1);
   $("tq-next").onclick = () => S.talqin?.go?.(1);
   let i = 0, n = 0, first = true;
+  // (7.55: «التالي» pressed in the moment between a part's end and the next one's beginning passed over a whole part:
+  // the next was already on its way. One going-on at a time, and «السابق»/«التالي» count from the part on the screen)
+  let seq = 0, soon = 0;
   const done = () => {
     S.talqin = null;
     void stopLive().then(() => toast("أتممت التلقين ✓", "", 3000));
   };
   const cycle = async () => {
     if (live !== l) return;
+    clearTimeout(soon);
+    const my = ++seq, at = i;
     let st = steps[i];
     if (!st) return done();
     // (a long ayah come to: taken in parts where the reciter pauses at a stop mark, each part as many times)
     if (st.from === st.to && !st.all && !st.tried && !st.part) {
-      st.tried = true;
       const parts = n === 0 ? await ayahParts(st.from, size) : [];
-      if (live !== l) return;
+      if (live !== l || my !== seq) return;
+      st.tried = true;
       if (parts.length > 1) {
         const id = st.from, times = st.times;
         steps.splice(i, 1, ...parts.map(([w0, w1, t0, t1], k) => ({ from: id, to: id, times, part: { w0, w1, cut: [t0, t1] as [number, number], i: k + 1, n: parts.length } })));
@@ -200,7 +173,7 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
       if (settings.vibrate) navigator.vibrate?.(30);
       n++;
       if (n >= st.times) { i++; n = 0; }
-      setTimeout(() => void cycle(), 700);
+      soon = window.setTimeout(() => void cycle(), 700);
     } };
     S.talqin = tq;
     // (the sound of this stretch and of the one after it is fetched ahead: the reciter starts at once)
@@ -222,7 +195,8 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
       if (now() !== l || S.talqin !== tq) return;
       if (!heard) { S.talqin = null; void stopLive().then(() => toast("تعذّر تشغيل صوت القارئ<br><small>تأكد من الاتصال أو حمّل السورة للاستماع بلا إنترنت</small>", "err", 5000)); return; }
       l.muted = false;
-      restartKeys(keys, pageOf(st.from), 1200);
+      // (7.55: a word or two are read in less than the second and a bit nothing is counted in, and were not heard)
+      restartKeys(keys, pageOf(st.from), keys.length <= 3 ? 450 : 1200);
       tq.cue = cue("أعد بعد القارئ"); tq.passed = false;
       syncSeg();
     };
@@ -242,7 +216,7 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
       if (now() !== l || S.talqin !== tq) return;
       S.talqin = null;
       if (player.id) player.stop();
-      i = Math.max(0, i + d); n = 0;
+      i = Math.max(0, at + d); n = 0;
       void cycle();
     };
     const anew = !first;

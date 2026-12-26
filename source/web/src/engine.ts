@@ -4,6 +4,7 @@ import { Recorder } from "./rec";
 import type { Microphone } from "@tilawa/core/web";
 import type { CheckerEvent, EngineEvent, TilawaSession } from "@tilawa/core";
 import { ENGINE_BASE } from "./data";
+import { isApple } from "./device";
 import { settings } from "./store";
 
 type Msg = { t: string; [k: string]: any };
@@ -63,8 +64,7 @@ export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
   if (typeof nav.deviceMemory === "number" && nav.deviceMemory < 4) return "lite";
-  // an iPad says it is a Mac: a "Mac" with a touch screen is one
-  if (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "lite";
+  if (isApple()) return "lite";
   return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
 }
 export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }

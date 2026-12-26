@@ -1,5 +1,6 @@
 import { isFull, FULL_MSG } from "./full";
 import { ayahAt, itemAt, surahAt } from "./data";
+import { isApple } from "./device";
 import { settings } from "./store";
 
 export const RECITERS: [string, string][] = [
@@ -22,6 +23,8 @@ const RECITER_BYTES: Record<string, number> = {
 };
 export const reciterBytes = (id: string) => RECITER_BYTES[id] ?? 1.5e9;
 export const reciterName = (id: string) => RECITERS.find(([v]) => v === id)?.[1] ?? id;
+/** (7.55, the owner: «اسم القارئ يدخل في الكلام، حتى السماع») The bars have little room: «محمد صديق المنشاوي (المرتّل)» → «المنشاوي» */
+export const shortName = (id: string) => { const n = reciterName(id); return /^عبد الباسط/.test(n) ? "عبد الباسط" : n.replace(/ \(.*\)$/, "").split(" ").pop() ?? n; };
 
 const pad = (n: number) => String(n).padStart(3, "0");
 const urlFor = (rec: string, s: number, a: number) => `https://everyayah.com/data/${rec}/${pad(s)}${pad(a)}.mp3`;
@@ -284,7 +287,7 @@ class ElPlayer {
     // a sound begun at the end of another starts late on a phone, and the wait was heard as a break between the ayahs.
     // This one plays on to its own end under the next one's first moment.
     el.addEventListener("timeupdate", () => {
-      if (el !== this.audio || !this.playing || this.joinT) return;
+      if (el !== this.audio || !this.playing || this.joinT || this.cut) return;
       const d = el.duration, cut = cutOf(this.id);
       if (!Number.isFinite(d)) return;
       // (7.40: the ayah ends a breath after its last sound, not at the end of its file's silence)
@@ -313,9 +316,20 @@ class ElPlayer {
   get span(): [number, number] { return this.stopAt ? [this.id - this.from, this.stopAt - this.from + 1] : [0, 1]; }
 
   /** stopAt: last ayah id to play (0 = keep going) */
-  /** (the new player's: a part of an ayah's sound alone) */
-  readonly cuts: boolean = false;
-  play(id: number, stopAt = 0, times = 0, rounds = 1, _cut?: [number, number]) {
+  readonly cuts: boolean = true;
+  /** (7.55) a part of the one ayah `id` alone, between these two seconds («قصير» of التلقين on an iPhone) */
+  private cut: [number, number] | null = null;
+  private cutT: ReturnType<typeof setInterval> | 0 = 0;
+  private cutFrom() {
+    const el = this.audio, c = this.cut;
+    clearInterval(this.cutT); this.cutT = 0;
+    if (!c) return;
+    const go = () => { if (el === this.audio && this.cut === c && Math.abs(el.currentTime - c[0]) > 0.05 && el.currentTime < c[0]) try { el.currentTime = c[0]; } catch { /* from its start */ } };
+    if (el.readyState >= 1) go(); else el.addEventListener("loadedmetadata", go, { once: true });
+    this.cutT = setInterval(() => { if (el === this.audio && this.cut === c && this.playing && el.currentTime >= c[1] - 0.02) this.advance(); }, 30);
+  }
+  play(id: number, stopAt = 0, times = 0, rounds = 1, cut?: [number, number]) {
+    this.cut = cut && stopAt === id ? cut : null;
     this.id = id;
     this.from = id;
     this.stopAt = stopAt;
@@ -380,6 +394,7 @@ class ElPlayer {
       this.audio.src = src;
       if (!this.playing) { this.onAyah(id); return; } // (paused meanwhile: this ayah is there to go on with. It was passed over)
     }
+    this.cutFrom();
     this.audio.play().catch(() => {});
     this.onAyah(id);
     this.onState(true);
@@ -428,6 +443,7 @@ class ElPlayer {
   }
   stop() {
     this.playing = false;
+    clearInterval(this.cutT); this.cutT = 0; this.cut = null;
     clearTimeout(this.joinT); this.joinT = 0; this.tail?.pause(); this.tail = null;
     this.unwatch();
     this.dropPre();
@@ -786,6 +802,7 @@ class WaPlayer {
   }
 }
 const old = () => { try { return localStorage.getItem("tasmee.oldplayer") === "1"; } catch { return false; } };
-/** the new player where the phone has Web Audio, the one before it otherwise */
-export const Player = (Ctx() && Off() && typeof AudioBuffer === "function" && !old() ? WaPlayer : ElPlayer) as unknown as typeof ElPlayer;
+/** the new player where the phone has Web Audio, the one before it otherwise; and on an iPhone or an iPad (7.55), where
+ *  Web Audio is silenced by the switch on the phone's side and stops when the screen is off, and a sound element not */
+export const Player = (Ctx() && Off() && typeof AudioBuffer === "function" && !isApple() && !old() ? WaPlayer : ElPlayer) as unknown as typeof ElPlayer;
 export type Player = ElPlayer;

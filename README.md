@@ -5,11 +5,11 @@
 
 تطبيق أندرويد لتسميع القرآن الكريم وحفظه، مبني على محرك **[Tilawa](https://github.com/yazinsai/tilawa)** للأستاذ yazinsai. التطبيق يتابع القارئ كلمة كلمة ويكشف أخطاء الحفظ بدون إنترنت، والمحرك والنماذج كلها من مشروع Tilawa الأصلي.
 
-**Tilawa Hifz** is an Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.4 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
+**Tilawa Hifz** is an Android Quran recitation and memorization app built on **[Tilawa](https://github.com/yazinsai/tilawa)** by yazinsai. It uses `@tilawa/core` 2.5 (engine and listener models, unmodified) to follow the reciter word by word offline and flag memorization mistakes. All credit for the recognition engine goes to the Tilawa project.
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 7.21** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.55** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
@@ -23,7 +23,7 @@
 ## What this app adds on top of the engine
 
 - A swipeable 604-page mushaf that follows recitation, hides the text (veil) and reveals a word or ayah on request (الفتح), turns the page at its last word. A "recite without the mushaf" mode shows only the words read so far.
-- Recitation rules of tasmee': once the reciter has settled into a place, a forgotten ayah or a move to another place stops the follow until they go back (or tap «تابع من هنا» to carry on from where they are). One to three left-out words are only flagged. A setting switches to following the reciter anywhere instead.
+- Recitation rules of tasmee': a word left out, a forgotten ayah or a move to another place stops the follow at the word it waits for until it is read, and is one mistake (a reciter who reads on past a left-out word is followed, and the word stays marked); the place is changed only by closing the microphone and opening it again. A switch in the reading options follows the reciter anywhere instead.
 - Printed-mushaf mode: the Madina mushaf (KFGQPC 1421, QPC V2 page fonts) and the colour-coded tajweed mushaf (V4), with word-level tracking kept.
 - Mistakes: dismiss false positives, mark your own with a long press, a result sheet after each take (pages, ayahs, duration, mistakes) with a «راجع أخطاء اليوم» list of the day's mistakes, weak-spot heat that darkens with repeated mistakes and fades when read correctly. An omission the engine reports as still owed (`due`, Tilawa 2.1) is shown at once and taken down if it resolves.
 - Reading: a tap on the page hides the bars so the page fills the screen; a long press on a word (or a tap on the ayah number) opens its ayah; in landscape the printed mushaf fills the width and scrolls. First-run instruction cards.
@@ -31,12 +31,13 @@
 - Khatm wird (ورد الختمة): pages per day or a target number of days (30 days = 20 pages a day, 21 on the last four), counted by recitation. A consolidation wird (ورد التثبيت): pages of what is memorized, repeated a set number of times a day.
 - Home-screen widget (Android): today's wirds as rows at any size, a tap starts the recitation or reading, «أتممت» marks one done after a confirmation; it follows the app's theme and its colour, opacity, corners and buttons can be changed.
 - Tests (الاختبار): the opening of an ayah is given without the surah or the end point (a repeated ayah gets the context that tells it apart), recited with the mushaf hidden until «حسبك»; finished questions are kept if the test is left and resumed.
-- Memorization map (every page coloured by how well it is held, editable by tap), a quiz from what is memorized (اختبرني) that asks more often from pages with past mistakes or left for long and says why it picked the ayah, progress and streaks, a review list of weak spots.
+- Memorization map (every page coloured by how well it is held, editable by tap), a quiz from what is memorized (اختبرني) that asks more often from pages with past mistakes or left for long and says why it picked the ayah, on a chosen range and with a chosen number and length of questions, progress and streaks, a review list of weak spots.
 - Reminders (Android): any number of them, each with its time, weekdays and kind (memorization, khatm, quiz, or all), silent when that wird is done; an in-app notice when a new version is published.
-- Tafsir (الميسر offline; السعدي، ابن كثير، الطبري on demand), 8 reciters with offline downloads, search across ayah/surah/page/juz, bookmarks, backup and restore.
+- Tafsir (الميسر offline; السعدي، ابن كثير، الطبري on demand), 10 reciters with offline downloads, gapless listening to a passage with its own repeat counts, and التلقين (the reciter reads a short stretch, the reader repeats it and the app follows and goes on), search across ayah/surah/page/juz, bookmarks, backup and restore.
 
 ## Changes
 
+- **7.55** — Tilawa 2.5.1; a word left out stops the follow; listening rewritten on Web Audio with no gap between ayahs (iPhone keeps the sound element, which plays with the switch on silent), any passage, repeat counts for the ayah and the passage; التلقين in short, line-long or longer stretches, long ayahs parted where the reciter pauses or where the meaning allows; «اختبرني» on a range, with a number and length of questions; mistakes reviewed after each question; several consolidation and khatm wirds; a take compared with the reciter ayah by ayah and shared as MP3; tajweed colours as printed; much lighter on weak phones; many fixes from full reviews.
 - **7.21** — review by juz (an advanced option: one to four juz a day in turn, only what is memorized of each); pages read several times are gone through the reciter's own way (rounds over all the pages, or each page all its times), detected from how he reads, with an advanced override; the pages of الجوار and المراجعة as full-width rows with − and +; each page is named as at the top of the printed mushaf of Madinah (checked against its 51 pages that hold more than one surah); a passed quiz can be retaken as a trial without touching the result; a wird's reading stays inside the wird, and a similar ayah on another page is marked as a mistake instead of being followed; hiding the page is one smooth cross-fade; a quiz's question stays when a message appears; a missing shadda is now part of «التجويد».
 - **7.15** — a long press on text anywhere in the app no longer selects it and opens the system's copy/translate menu (typing boxes keep it).
 - **7.14** — Tilawa 2.4.0 (changed word endings such as مؤمنون/مؤمنين are caught; a much quieter pronunciation mode); mistakes in harakat, shadda and makharij are always checked with the memorization mistakes, and «التجويد» adds the rules of tajweed, now with the obligatory madd; a button opposite «افتح عليّ» switches between hidden ayahs and no mushaf while reciting; going back to repeat a phrase and reading on is no longer taken for a forgotten ayah (a phrase like one in an earlier ayah could be heard there for a moment); a «ترك الشدّة» note on a word with no shadda is dropped; a line's last word is no longer cut at the page's edge.
@@ -52,7 +53,7 @@ Notes from real use of this app are sent upstream: [#55](https://github.com/yazi
 
 ## Source
 
-- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v6/`) are a mirror of tilawa.dev/v6 (the Tilawa v6 models, engine 3.0.0) and are not committed here; the build at the repo root includes them.
+- `source/web/` — the app (TypeScript + Vite). `npm install && npm run build`. The engine's assets (`public/v3/`) are a mirror of tilawa.dev/v3 (the Tilawa v3 models) and are not committed here; the build at the repo root includes them.
 - `source/android/` — a minimal WebView shell (no Gradle: aapt2 → javac → d8 → apksigner, see `build.sh`; set `KS_PASS` and your own keystore).
 - The repository root is the website served by GitHub Pages; `app/` is the built web version. The Android APK is on the `downloads` branch.
 

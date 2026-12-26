@@ -118,12 +118,13 @@ export function quizPart(keys: string[], page: number): ExamPart {
 }
 /** quizzes left in their middle today, each under its own name (الجوار، المراجعة، التثبيت) */
 export const RUN_KEY = "tasmee.quizrun";
-export type Run = { i: number; errs: string[]; parts: { keys: string[]; page: number }[]; takes?: { keys: string[]; rec: string[]; sid?: string; before?: Record<string, number> }[] };
+export type Run = { max?: number; i: number; errs: string[]; parts: { keys: string[]; page: number }[]; takes?: { keys: string[]; rec: string[]; sid?: string; before?: Record<string, number> }[] };
 /** what is kept of a run: where it is, its mistakes, and the takes they are recorded in (a false one is taken out of
  *  its take too, after an interruption as before it) */
-const runOf = (e: Exam): Run => ({ i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })), takes: (e.takes ?? []).map((t) => ({ keys: [...t.keys], rec: [...t.rec], ...(t.sid ? { sid: t.sid } : {}), ...(t.before ? { before: t.before } : {}) })) });
+const runOf = (e: Exam): Run => ({ ...(e.kind === "quiz" ? { max: e.max } : {}), i: e.i, errs: e.errs, parts: e.parts.map((x) => ({ keys: x.keys, page: x.page })), takes: (e.takes ?? []).map((t) => ({ keys: [...t.keys], rec: [...t.rec], ...(t.sid ? { sid: t.sid } : {}), ...(t.before ? { before: t.before } : {}) })) });
 function goOn(e: Exam, sv: Run) {
   e.parts = sv.parts.map((x) => quizPart(x.keys, x.page)); e.i = sv.i; e.errs = Array.isArray(sv.errs) ? sv.errs : [];
+  if (typeof sv.max === "number") e.max = sv.max; // («اختبرني»: its limit goes with its own count of questions)
   e.takes = Array.isArray(sv.takes) ? sv.takes.map((t) => ({ ...t, keys: new Set(t.keys), rec: new Set(t.rec) })) : [];
 }
 const whole = (sv: Run | null | undefined): sv is Run => !!sv && sv.i > 0 && sv.parts.every((x) => Array.isArray(x.keys) && x.keys.length > 0);
@@ -488,7 +489,8 @@ export function quizMe() {
   // (a count chosen: questions of a length each, and their result at the end)
   const run = (pages: number[], lim?: [number, number]) => {
     closeSheet();
-    void examRun({ title: "اختبرني", quiz: true, kind: "quiz", max: Math.max(1, Math.ceil((adv.n * adv.len) / 2)), i: 0, errs: [], parts: quizParts(pages, adv.n, adv.len, lim),
+    // (7.55: it said that what was done is kept, and it was not: it is, for the day, as the wird's quizzes are)
+    void examRun({ title: "الاختبار", quiz: true, id: `quiz:me:${todayKey()}`, kind: "quiz", max: Math.max(1, Math.ceil((adv.n * adv.len) / 2)), i: 0, errs: [], parts: quizParts(pages, adv.n, adv.len, lim),
       done: (pass, bad) => toast(pass ? "<b>اجتزت الاختبار ✓</b>" : `لم تجتز الاختبار${bad.length ? `: ${bad.length > 1 ? "الصفحات" : "صفحة"} ${bad.map(arNum).join("، ")}` : ""}`, "", 5000) });
   };
   $("qz-go").onclick = () => {
