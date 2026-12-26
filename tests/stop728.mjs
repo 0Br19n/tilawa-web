@@ -109,7 +109,7 @@ const other = ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2", "36:4:3", "36:5
   await h.pos(h.keys[36], h.keys[34]); await h.pos(h.keys[37], h.keys[34]); await h.p.waitForTimeout(200);
   ok(/^HELD/.test(await h.chip()), "evidence that begins fourteen words on is not a return");
   // back: the engine finds the place at its seventh word, with evidence from the fifth
-  await h.pos(h.keys[26], h.keys[24]); await h.p.waitForTimeout(250);
+  await h.pos(h.keys[26], h.keys[24]); await h.p.waitForTimeout(900); // (7.56: hidden, what lies between waits a moment)
   ok(!/HELD/.test(await h.chip()), "evidence that begins four words after the word waited for: the reciter is back: " + (await h.chip()));
   ok(await h.has(h.keys[20], "said") && await h.has(h.keys[23], "said") && await h.has(h.keys[26], "said"), "and the words from the one waited for count as read");
   ok((await h.marks()) === `${h.keys[20]}=skipped_passage`, "with the one mistake of the place: " + (await h.marks()));
@@ -172,7 +172,7 @@ const other = ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2", "36:4:3", "36:5
   ok(/^HELD خطأ/.test(await h.chip()) && await h.p.evaluate(() => document.querySelectorAll("#bl-text .bw.stop").length === 1 && document.querySelectorAll("#bl-text .bw:not(.stop)").length === 20), "no mushaf: the running text shows the place of the stop after the twenty words read");
   await h.p.click('#hint [data-h="word"]'); await h.p.waitForTimeout(300);
   ok(await h.p.evaluate(() => document.querySelectorAll("#bl-text .bw.stop").length === 0 && document.querySelectorAll("#bl-text .bw").length === 21), "«كلمة» shows the word in its place");
-  await h.pos(h.keys[20], h.keys[20]); await h.pos(h.keys[21], h.keys[20]); await h.p.waitForTimeout(300);
+  await h.pos(h.keys[20], h.keys[20]); await h.pos(h.keys[21], h.keys[20]); await h.p.waitForTimeout(900);
   ok(!/HELD/.test(await h.chip()) && await h.p.evaluate(() => document.querySelectorAll("#bl-text .bw").length === 22), "read: goes on");
   await h.b.close();
 }

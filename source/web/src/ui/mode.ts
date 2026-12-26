@@ -33,7 +33,7 @@ export function modeSheet() {
     <div class="set"><span>الأخطاء<small>مطفأ: يتابع قراءتك بلا حساب أخطاء</small></span>${sw("mistakes", !settings.plain)}</div>
     <div class="set"><span>التجويد<small>المدّ والغنّة والقلقلة والتفخيم (تجريبي)</small></span>${sw("pron", settings.pron)}</div>
     <div class="set"><span>التنقّل<small id="md-roam">${roamNote()}</small></span>${sw("roam", settings.jump === "follow")}</div>
-    <div class="set"><span>مدقّق الكلمات<small>فحص ثانٍ لكل كلمة (تجريبي)، قد يخطّئ الصحيح</small></span>${sw("verifier", settings.verifier)}</div>
+    <div class="set"><span>مدقّق الكلمات<small>للحركات والحروف (تجريبي)، قد يخطّئ الصحيح</small></span>${sw("verifier", settings.verifier)}</div>
     <p class="md-note" id="md-live"${live ? "" : " hidden"}>الأخطاء والتجويد والمدقّق تسري من التلاوة التالية، والتنقّل من الآن.</p>`);
   const set = (b: HTMLElement, on: boolean) => { b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); };
   body.querySelectorAll<HTMLElement>("[data-md]").forEach((b) => (b.onclick = async () => {

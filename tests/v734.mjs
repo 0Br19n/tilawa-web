@@ -58,9 +58,9 @@ async function open(settings, cores) {
   for (let i = 0; i < keys.length; i++) {
     await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 250), observed: [{ word: W(keys[i]), span: { start: W(keys[0]), end: W(keys[i]) } }] });
     await p.waitForTimeout(60);
-    if (i === 4) await p.evaluate(() => { window.__first = document.querySelector("#bl-text .bw"); });
+    if (i === 6) await p.evaluate(() => { window.__first = document.querySelector("#bl-text .bw"); });
   }
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(900); // (7.56: with the ayahs hidden the last word waits a moment)
   const got = await p.evaluate(() => [...document.querySelectorAll("#bl-text .bw[data-k]")].map((e) => e.dataset.k));
   ok(got.join() === keys.join(), "the words read are there in their order: " + got.length + " of " + keys.length);
   ok(await p.evaluate(() => window.__first && window.__first.isConnected && window.__first === document.querySelector("#bl-text .bw")), "the first word's element is the one written at the start (not written again)");
@@ -68,7 +68,7 @@ async function open(settings, cores) {
   // (written afresh: the box emptied, and the next word's writing finds it so)
   await p.evaluate(() => { document.getElementById("bl-text").textContent = ""; });
   await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: (t += 250), observed: [{ word: W(keys.at(-1)), span: { start: W(keys[0]), end: W(keys.at(-1)) } }] });
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(900);
   const html2 = await p.evaluate(() => document.getElementById("bl-text").innerHTML.replace(/\s+/g, " ").trim());
   ok(html1 === html2 && html1.length > 500, "…and the text is letter for letter what a fresh writing gives");
   // a mistake marked in the middle: that word alone changes

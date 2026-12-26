@@ -503,7 +503,11 @@ if (on(25)) {
   await chk(h, "o#4", "resolved", "omitted_word", k[18]); await h.p.waitForTimeout(300);
   const r = await heldNow(h); ok(!r.held && r.cur === k[22], "the engine takes it back while the reading is further on: the stop ends, at where the reading is: " + JSON.stringify(r));
   await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
-  ok(!(await h.js("tasmee.sessions"))[0].mistakes.length, "nothing counted for either");
+  // (7.56: a word the engine never reported is a mistake, also when it took back what it suspected of it: in 28 such
+  // words of the made recordings, 28 stood at a word left out or changed, or beside it. The one it took back while the
+  // follow was stopped, with the reading further on, counts for nothing)
+  const m25 = (await h.js("tasmee.sessions"))[0].mistakes.map((x) => `${x.s}:${x.a}:${x.w}`);
+  ok(m25.join() === [k[11], k[16]].join(), "the two words never reported are mistakes, and the stop taken back is not: " + m25.join());
   const g = await open({}, { showMistakes: false }); await g.p.click("#mic"); await g.live(); await g.p.waitForTimeout(300);
   await leaveOut(g, k, "o#3"); await g.read(k.slice(13, 16), 350, 30, k[12]);
   ok(!(await heldNow(g)).held && (await shownK(g, k.slice(12, 16))).length === 4, "الأخطاء off: no stop, and the words show at once");
@@ -516,7 +520,7 @@ if (on(27)) {
   await leaveOut(h, k, "o#5"); await h.read(k.slice(13, 14), 300, 30, k[12]);
   ok((await heldNow(h)).held, "(الآيات مخفية) stopped at the word left out");
   await h.read(k.slice(14, 17), 300, 30, k[12]); ok((await heldNow(h)).held, "three more words: still stopped");
-  await h.read(k.slice(17, 19), 400, 30, k[12]);
+  await h.read(k.slice(17, 19), 900, 30, k[12]);
   const r = await heldNow(h), sh = await shownK(h, k.slice(12, 19));
   ok(!r.held && r.cur === k[18] && sh.length === 7, "the reading goes on regardless: after four more words the follow goes along, and what was read shows: " + JSON.stringify(r));
   await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
