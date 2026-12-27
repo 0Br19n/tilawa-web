@@ -73,7 +73,7 @@ const run = async (settings, name, seen, from0) => {
   await seen(h, { pos, chk, ever });
   await h.p.click("#mic"); await h.p.waitForTimeout(1500); await h.close();
 };
-for (const [settings, name] of [[{}, "in view"], [{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"]]) await run(settings, name, async (h, { pos, chk, ever }) => {
+for (const [settings, name] of [[{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"]]) await run(settings, name, async (h, { pos, chk, ever }) => {
   ok((await ever(8)) && !(await ever(9)), name + ": the word before is shown, the last one waits a moment");
   await h.p.waitForTimeout(700); ok(await ever(9), name + ": the voice stopped: it is shown");
   // the tenth left out, the engine reports it all the same, then the eleventh, and suspects the tenth
@@ -96,6 +96,8 @@ await run({ veil: true }, "hidden", null, async (h, { pos, chk, ever }) => {
   await h.p.waitForTimeout(700);
   ok((await ever(3)) && !(await ever(4)) && !(await ever(5)) && (await h.p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), "hidden: the fourth word left out: never shown, and the follow stops at it");
 });
+// the page in view: a word colours at once (7.60 made it wait there too, and the owner preferred it as it was)
+await run({}, "in view", async (h, { ever }) => ok(await ever(9), "the page in view: the last word colours at once"));
 // a wrong first guess of the engine's, taken back while its last word still waited: never shown, and not in the take saved
 for (const [settings, name] of [[{}, "in view"], [{ veil: true }, "hidden"]]) {
   const h = await open(settings, 1);

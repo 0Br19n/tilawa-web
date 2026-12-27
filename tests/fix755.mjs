@@ -144,11 +144,11 @@ if (fs.existsSync("/tmp/ay2/Alafasy_128kbps_002255.mp3")) for (const [name, o] o
   ok(await h.until(/استمع للقارئ.*٢٥٥ · جزء ١ من/, 20000), name + ": «قصير» in parts: " + (await h.cue()));
   const el = () => h.p.evaluate(() => { const x = window.__el.filter((e) => e.src && !e.paused).at(-1); return x ? +x.currentTime.toFixed(2) : -1; });
   let last = 0; const t0 = Date.now(); while (Date.now() - t0 < 15000 && !/أعد بعد/.test(await h.cue())) { last = Math.max(last, await el()); await h.p.waitForTimeout(40); }
-  ok(last > 6.5 && last < 8.5 && (await h.p.evaluate(() => window.__st.length)) === 0, name + ": the sound element reads the first part and stops at its end (7.9 s): " + last);
+  ok(last > 3.8 && last < 5.4 && (await h.p.evaluate(() => window.__st.length)) === 0, name + ": the sound element reads the first part and stops at its end (4.6 s, after «إلا هو», 7.62): " + last);
   const k = await h.keys(2, 255); await h.p.waitForTimeout(1400); await h.read(k.slice(0, 7), 100);
   ok(await h.until(/استمع للقارئ.*جزء ٢ من/), "on to the second: " + (await h.cue()));
   let lo = 99, hi = 0; const t1 = Date.now(); while (Date.now() - t1 < 15000 && !/أعد بعد/.test(await h.cue())) { const c = await el(); if (c > 0.3) { lo = Math.min(lo, c); hi = Math.max(hi, c); } await h.p.waitForTimeout(40); }
-  ok(Math.abs(lo - 7.9) < 0.5 && hi > lo + 2 && hi < 14.5, name + ": the second part alone: from " + lo + " to " + hi);
+  ok(Math.abs(lo - 4.6) < 0.5 && hi > lo + 2 && hi < 14.5, name + ": the second part alone: from " + lo + " to " + hi);
   await h.p.click("#tq-stop"); await h.p.waitForTimeout(1200);
   // the plain listening after it is not cut
   const n = await h.p.evaluate(() => { window.__el.length = 0; return 0; });

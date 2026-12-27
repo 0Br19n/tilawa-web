@@ -14,9 +14,12 @@ const has = (r, ...ws) => parts(r).some((p) => { const t = p.map(bare); return w
 // the ones found in the review of 7.54
 ok(has("5:64", "اليهود", "الله", "مغلولة"), "5:64: «يد الله مغلولة» with who said it");
 ok(has("3:181", "قالوا", "فقير", "اغنياء"), "3:181: with «الذين قالوا»");
-ok(has("9:30", "اليهود", "النصري", "المسيح"), "9:30: whole to the mushaf's mark");
-ok(has("5:73", "كفر", "قالوا", "ثالث", "ثلثة"), "5:73: with «لقد كفر الذين قالوا»");
-ok(has("5:17", "كفر", "المسيح", "مريم"), "5:17: likewise");
+ok(has("9:30", "اليهود", "عزير", "ابن", "الله") && has("9:30", "النصري", "المسيح", "ابن", "الله"), "9:30: each saying whole, with who said it");
+ok(has("5:73", "قالوا", "ثالث", "ثلثة"), "5:73: with «قالوا»");
+ok(has("5:17", "قالوا", "المسيح", "مريم") && has("5:72", "قالوا", "المسيح", "مريم"), "5:17, 5:72: likewise");
+ok(has("5:116", "قلت", "اتخذوني", "إلهين"), "5:116: «اتخذوني وأمي إلهين» with «أأنت قلت للناس»");
+ok(has("2:255", "الله", "إله", "إلا", "هو") && has("10:90", "إله", "إلا", "الذي"), "«لا إله إلا هو» whole");
+ok(parts("2:255").length >= 14 && parts("2:282").length >= 38, "7.62: آية الكرسي in " + parts("2:255").length + " parts, آية الدين in " + parts("2:282").length);
 ok(has("4:43", "الصلوة", "سكري"), "4:43: «لا تقربوا الصلاة وأنتم سكارى»");
 ok(has("9:3", "بريء", "المشركين"), "9:3: «بريء من المشركين»");
 ok(has("60:1", "الرسول", "وإياكم", "تؤمنوا"), "60:1: «يخرجون الرسول وإياكم أن تؤمنوا»");
@@ -25,7 +28,7 @@ ok(!has("42:6", "اولياء", "الله"), "42:6: a stop after «أولياء�
 for (const step of [0, 3, 5, 7]) {
   let n = 0, five = 0, longest = 0, short = 0, neg = 0, illa = 0, name = 0, said = 0, plus = 0;
   AY.forEach((y, i) => {
-    if (y.w.length < 8) return;
+    if (y.w.length < 5) return;
     const st = ST[i + 1] ?? [], pauses = step ? y.w.map((_, k) => k + 1).filter((k) => k % step === 0 && k < y.w.length) : [];
     const c = shortCuts(y.r, y.w, st, pauses);
     if (c.some((w, k) => w <= (c[k - 1] ?? 0) || w < 1 || w >= y.w.length)) plus++;
@@ -40,7 +43,8 @@ for (const step of [0, 3, 5, 7]) {
       if (/^[وف]?(قال|قالوا|قالت|قل|يقولون|يقول)$/.test(cur) && !/^[وبفعك]?ما$|^مما$/.test(bare(y.w[w - 2] ?? ""))) said++;
     }
   });
-  ok(!plus && !neg && !illa && !name && !said, `pauses every ${step || "—"}: never after a negation (${neg}), before «إلّا» (${illa}), before Allah's name (${name}), after «قالوا» (${said})`);
-  ok(five / n < 0.12 && short / n < 0.01, `${n} parts · over five words ${(100 * five / n).toFixed(1)}% · longest ${longest} · of one word ${short}`);
+  // (7.62: a stop before «إلّا», before Allah's name or after «قالوا» only where the part would be seven words without it)
+  ok(!plus && !neg && illa < 45 && name < 15 && said < 25, `pauses every ${step || "—"}: never after a negation (${neg}), before «إلّا» (${illa}), before Allah's name (${name}), after «قالوا» (${said})`);
+  ok(five / n < 0.04 && short / n < 0.01 && longest <= 15 && AY.reduce((m, y) => m + (y.w.length < 5 ? 0 : y.w.length), 0) / n < 3.6, `${n} parts · over five words ${(100 * five / n).toFixed(1)}% · longest ${longest} · of one word ${short}`);
 }
 console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);

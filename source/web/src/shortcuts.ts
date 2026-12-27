@@ -5,12 +5,13 @@
 // «إن الله فقير ونحن أغنياء» without who said it. Now every place is weighed: the mushaf's own stop marks first, then
 // where the reciter pauses, then before a word that opens something new; never at a place in `never`; and in the
 // ayahs of `QUOTED` (what the deniers said of Allah, His messengers and the Last Day) what they said is kept with
-// who said it, to the mushaf's next mark. The meaning comes before the length: a part is some
-// four words, and is longer where every nearer place is one of those.
+// who said it, to the mushaf's next mark. (7.62: shorter still, two or three words, for children and those who do not
+// know Arabic, «حتى لو اخترب شوي معنى»: a stop may leave a sentence unfinished; one that would say something wrong of
+// Allah, or leave a denial without its «إلّا», is still not made.)
 // (Rules, not a scholar's word on each place: one the reader finds is put in QUOTED or in the lists below.)
 
 const bare = (w: string) => w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "").replace(/\u0671/g, "ا").replace(/\u0622/g, "ا").replace(/\u0649/g, "ي");
-const plain = (w: string) => bare(w).replace(/[\u0623\u0625]/g, "ا");
+export const plain = (w: string) => bare(w).replace(/[\u0623\u0625]/g, "ا");
 
 /** words that hang on what follows them */
 const HANG = new Set(("لا ما لم لن لما ان من في علي الي عن حتي ثم او ام بل قد لقد ولقد يا اذا اذ لو لولا كل غير الذي الذين التي الا ليس كان لكن ولا وما ولم ولن وان فلا فما فلم فلن فان ومن وفي وعلي والي يايها يا بين عند دون مع هل كي لعل ولكن والذين والذي والتي "
@@ -35,7 +36,7 @@ const told = (words: string[], w: number) => SAID.test(plain(words[w - 1] ?? "")
 /** never after the word `w` (from 1) */
 export function never(words: string[], w: number): boolean {
   const n = words.length, cur = words[w - 1]!, next = words[w]!, p = plain(cur);
-  if (HANG.has(p) || (/^[وف]/.test(p) && HANG.has(p.slice(1))) || told(words, w) || isIlla(next) || isNeg(cur)) return true;
+  if (told(words, w) || isIlla(next) || isNeg(cur)) return true;
   // before Allah's name («ابن | الله», «يدُ | الله»), and right after it where it opens a saying of Him
   if (NAME.test(plain(next)) && /^(ا?لله|الله)$/.test(plain(next))) return true;
   const before = w > 1 ? plain(words[w - 2]!) : "";
@@ -63,13 +64,22 @@ export function never(words: string[], w: number): boolean {
   }
   return false;
 }
-/** a saying of theirs longer than this may be parted, and only before a word that joins on another of its sentences */
-const LONG_SAID = 12;
+/** after a word that hangs on what follows it: not wrong, but nothing is said yet */
+export const hangs = (w: string) => { const p = plain(w); return HANG.has(p) || (/^[وف]/.test(p) && HANG.has(p.slice(1))); };
+/** what a part of so many words costs: two or three are the aim (7.62, the owner: «نقصر التلقين القصير، أحسه طويل… للأطفال أو
+ *  للأعاجم… حتى لو اخترب شوي معنى»; until then some four, and a tenth of them over five) */
+const LEN = [0, 8, 0.4, 0, 1.6, 5, 11, 18];
+/** what a stop costs that would turn the meaning: taken only where the part would be some seven words without it */
+const TURNS = 16;
+/** a saying of theirs longer than this may be parted */
+const LONG_SAID = 6;
+/** of those, what was said of Allah Himself, or in His name: whole with who said it, however long */
+const GRAVE = new Set("2:80 2:116 3:181 5:17 5:18 5:64 5:72 5:73 6:91 6:100 6:136 7:28 9:30 10:68 16:38 18:4 19:88 21:26 21:29 23:38 37:152 42:24 43:15 43:19 43:20 43:81 72:4".split(" "));
 /** no stop before this word in these ayahs (its letters as `plain` writes them): the stop would turn the meaning
  *  («لا تقربوا الصلاة» without «وأنتم سكارى», «إني كفرت» without «بما أشركتمون») */
-const KEEP: Record<string, RegExp> = { "4:144": /^اولياء$/, "21:5": /^بل$/, "23:38": /^(افتري|علي|كذبا)$/, "41:22": /^مما$/, "6:19": /^(ان|مع|ءالهة)$/, "9:3": /^(من|المشركين)$/, "14:35": /^ان$/, "19:35": /^(ان|يتخذ|من|ولد)$/, "21:22": /^ءالهة$/, "39:4": /^(ان|يتخذ|ولدا)$/, "52:29": /^(ربك|بكاهن|ولا)$/, "54:25": /^بل$/, "60:1": /^(وعدوكم|اولياء|واياكم|ان|تءمنوا|تومنوا)$/, "2:26": /^(فما|بعوضة|ما|مثلا)$/, "2:102": /^(السحر|فلا)$/, "4:11": /^لكل$/, "4:43": /^(وانتم|لا)$/, "4:150": /^ونكفر$/, "6:36": /^(والموتي|يبعثهم)$/, "12:24": /^(لولا|بها)$/, "14:22": /^(بما|اشركتمون)$/ };
+const KEEP: Record<string, RegExp> = { "5:116": /^(قلت|اتخذوني|وامي|الهين|من)$/, "4:144": /^اولياء$/, "21:5": /^بل$/, "23:38": /^(افتري|علي|كذبا)$/, "41:22": /^مما$/, "6:19": /^(ان|مع|ءالهة)$/, "9:3": /^(من|المشركين)$/, "14:35": /^ان$/, "19:35": /^(ان|يتخذ|من|ولد)$/, "21:22": /^ءالهة$/, "39:4": /^(ان|يتخذ|ولدا)$/, "52:29": /^(ربك|بكاهن|ولا)$/, "54:25": /^بل$/, "60:1": /^(وعدوكم|اولياء|واياكم|ان|تءمنوا|تومنوا)$/, "2:26": /^(فما|بعوضة|ما|مثلا)$/, "2:102": /^(السحر|فلا)$/, "4:11": /^لكل$/, "4:43": /^(وانتم|لا)$/, "4:150": /^ونكفر$/, "6:36": /^(والموتي|يبعثهم)$/, "12:24": /^(لولا|بها)$/, "14:22": /^(بما|اشركتمون)$/ };
 /** a stop after this word all the same (42:6: «أولياء ۝ الله حفيظ عليهم» read on would say something else) */
-const MAKE: Record<string, number> = { "42:6": 5 };
+const MAKE: Record<string, number> = { "42:6": 5, "3:181": 11 };
 /** ayahs with such a saying */
 export const QUOTED = new Set(("2:80 2:111 2:113 2:116 2:118 2:135 2:170 2:258 2:275 3:24 3:73 3:154 3:181 3:183 4:46 4:78 4:157 4:171 5:17 5:18 5:24 5:41 5:64 5:72 5:73 5:104 5:110 5:116 "
   + "6:3 6:7 6:8 6:23 6:25 6:29 6:37 6:91 6:93 6:100 6:124 6:136 6:138 6:139 6:148 7:28 7:66 7:70 7:75 7:76 7:77 7:88 7:90 7:127 7:132 7:134 8:31 8:32 8:49 9:30 9:49 9:61 9:74 9:81 9:86 10:2 10:15 10:18 10:20 10:38 10:48 10:68 10:76 10:78 "
@@ -89,22 +99,27 @@ export function shortCuts(ref: string, words: string[], stops: number[], pauses:
   // what was said: from a few words before «قالوا» (or its like) to the mushaf's next mark
   const said = new Map<number, number>(); // word → how many words its saying has
   if (QUOTED.has(ref)) for (let w = 1; w <= n; w++) {
-    if (!told(words, w) || said.has(w)) continue;
+    if (!told(words, w) || said.has(w) || /^(و|ف)?(قل|قلنا|قولوا|نقول)$/.test(plain(words[w - 1]!))) continue; // («قل»: what is said there is the truth)
     let end = w; while (end < n && !mark.has(end)) end++;
     // (and who said it: some words before)
     let who = w - 1; while (who > 0 && w - who < 4 && !mark.has(who)) who--;
     for (let k = who; k < end; k++) if (!mark.has(k)) said.set(k, end - w + 1);
   }
-  /** the cost of a stop after word w (Infinity: never) */
+  /** the cost of a stop after word w */
   const at = (w: number): number => {
     if (mark.has(w)) return 0;
     const cur = words[w - 1]!, next = words[w]!, q = plain(next), p = plain(cur);
-    if (never(words, w) || KEEP[ref]?.test(q)) return Infinity;
-    const sl = said.get(w);
-    if (sl && (sl <= LONG_SAID || !/^([وف]|(ثم|بل|او|ام|حتي)$|لو|لعل)/.test(q))) return Infinity;
-    let c = 2;
-    if (/^(ثم|او|ام|بل|لعل|لعلكم|لعلهم|ان|انما|انه|انهم|اذ|اذا|حتي|الذين|الذي|التي|كي|لكي|كما|كذلك|سبحنه|قل|قال|قالوا|لقد|يا\S*)$/.test(q) || joins(q)) c = 1;
-    if (rests.has(w)) c = 0.5;
+    if (isNeg(cur) || isIlla(cur) || KEEP[ref]?.test(q)) return Infinity; // («لا | …», «لا إله إلا | …»)
+    if (w > 1 && isIlla(words[w - 2]!) && p === "هو") return 0.8; // («لا إله إلا هو»)
+    const hang = hangs(cur) ? 9 : 0;
+    if (p === "اله" && isIlla(next)) return Infinity; // («لا إله | إلا …»)
+    const sl = told(words, w + 1) ? 0 : said.get(w); // («لقد كفر الذين | قالوا إن الله ثالث ثلاثة»)
+    if (sl && (GRAVE.has(ref) || sl <= LONG_SAID)) return Infinity;
+    if (never(words, w)) return TURNS + hang;
+    if (sl) return TURNS / 2 + hang; // (a long saying: a sentence of it, after some words of it at the least)
+    let c = 1.6 + hang;
+    if (/^(ثم|او|ام|بل|لعل|لعلكم|لعلهم|ان|انما|انه|انهم|اذ|اذا|حتي|الذين|الذي|التي|كي|لكي|كما|كذلك|سبحنه|قل|قال|قالوا|لقد|يا\S*)$/.test(q) || joins(q)) c -= 0.8;
+    if (rests.has(w)) c -= 0.6;
     // «ملك | السموت»، «قال | الشيطن»، «القوم | الظلمين»: a noun and what completes it
     if (!rests.has(w) && AL(next) && !/^(الذين|الذي|التي)$/.test(q)) c += AL(cur) ? 1.5 : TANWEEN.test(cur) ? 0 : 3;
     // («بنعمة | ربّك», «خيرٌ | من»)
@@ -114,7 +129,7 @@ export function shortCuts(ref: string, words: string[], stops: number[], pauses:
     if (!rests.has(w) && TANWEEN.test(cur) && TANWEEN.test(next) && !joins(q)) c += 8;
     return c;
   };
-  const len = (l: number) => (l < 2 ? 40 : l === 2 ? 2 : l === 3 ? 0.4 : l === 4 ? 0 : l === 5 ? 0.5 : 2 + (l - 5) * 3);
+  const len = (l: number) => LEN[l] ?? LEN[7]! + (l - 7) * 8;
   const best: number[] = [0], from: number[] = [0];
   for (let w = 1; w <= n; w++) {
     const c = w === n ? 0 : at(w);

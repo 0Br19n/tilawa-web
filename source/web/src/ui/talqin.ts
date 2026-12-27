@@ -7,7 +7,7 @@ import { arNum, ayahAt, pageOf, surahName } from "../data";
 import { mushaf, player } from "./app";
 import { wkey } from "../mushaf";
 import { settings } from "../store";
-import { live, starting, startLive, stopLive, restartKeys, syncSeg, declared } from "./live";
+import { live, starting, startLive, stopLive, restartKeys, syncSeg, declared, watchTurn } from "./live";
 import { listenOnce } from "./learn";
 import { unlockWird } from "./lock";
 import { RECITERS, shortName, warm, pauseCuts } from "../audio";
@@ -87,8 +87,8 @@ const stopsOf = async (id: number) => {
   return (await marks)[id] ?? [];
 };
 /** a part is not under this many words (a pause a word or two on is read through), and an ayah under LONG is whole.
- *  «قصير»: an ayah of eight words and over, in fours or so; «سطر» and «أطول»: a long ayah, at the stop marks. */
-const PART = { m: 5, l: 10 }, LONG = { s: 8, m: 16, l: 16 };
+ *  «قصير»: an ayah of five words and over, in twos and threes (7.62); «سطر» and «أطول»: a long ayah, at the stop marks. */
+const PART = { m: 5, l: 10 }, LONG = { s: 5, m: 16, l: 16 };
 /**
  * An ayah in parts: [first word, last word, from second, to second] each, or nothing where it is not long enough, or
  * the reciter does not pause in it where asked. A part too short joins the one beside it.
@@ -196,8 +196,9 @@ export async function talqinRun(a: number, b: number, each: number, whole: numbe
       if (!heard) { S.talqin = null; void stopLive().then(() => toast("تعذّر تشغيل صوت القارئ<br><small>تأكد من الاتصال أو حمّل السورة للاستماع بلا إنترنت</small>", "err", 5000)); return; }
       l.muted = false;
       // (7.55: a word or two are read in less than the second and a bit nothing is counted in, and were not heard)
-      restartKeys(keys, pageOf(st.from), keys.length <= 3 ? 450 : 1200);
+      restartKeys(keys, pageOf(st.from), keys.length <= 4 ? 450 : 1200);
       tq.cue = cue("أعد بعد القارئ"); tq.passed = false;
+      watchTurn(tq);
       syncSeg();
     };
     // (7.47, the owner: «زر يخليك ترجع تعيد السماع، عشان لو ما عرفت تنطق تعيد السماع») In the reader's turn: the
