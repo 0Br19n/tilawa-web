@@ -64,7 +64,7 @@ const other = ["36:3:1", "36:3:2", "36:3:3", "36:4:1", "36:4:2", "36:4:3", "36:5
   for (let i = 32; i <= 38; i++) await h.pos(h.keys[i], h.keys[30]);
   await h.p.waitForTimeout(300);
   ok(/^HELD/.test(await h.chip()) && (await h.marks()) === `${h.keys[20]}=skipped_passage` && /١/.test(await h.count()), "reading on elsewhere: still stopped, still one mistake: " + (await h.count()));
-  await h.pos(h.keys[20], h.keys[20]); await h.pos(h.keys[21], h.keys[20]); await h.p.waitForTimeout(300);
+  await h.pos(h.keys[20], h.keys[20]); await h.pos(h.keys[21], h.keys[20]); await h.p.waitForTimeout(900);
   ok(!/HELD/.test(await h.chip()) && await h.has(h.keys[20], "said") && await h.has(h.keys[21], "said"), "the word waited for is read: the follow goes on: " + (await h.chip()));
   ok((await h.marks()) === `${h.keys[20]}=skipped_passage`, "and its mistake stays on it");
   // a word or two left out is only pointed out by the engine, as before: no stop

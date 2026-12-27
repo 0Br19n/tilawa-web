@@ -476,7 +476,7 @@ if (on(24)) {
   ok(z.held && /خطأ · أكمل من/.test(z.txt) && z.cur === k[10], "a second word after it: the follow stops before the word left out: " + JSON.stringify(z));
   ok(!s2.length, "…and nothing after it was shown (the owner: «ما يطلع حتى الآيات اللي بعدين»): " + JSON.stringify(s2));
   await h.read(k.slice(14, 17), 350, 30, k[12]); ok((await heldNow(h)).held && !(await shownK(h, k.slice(11, 17))).length, "reading on three words: still stopped, still nothing shown");
-  await h.read(k.slice(11, 16), 400);
+  await h.read(k.slice(11, 16), 900);
   const r = await heldNow(h); ok(!r.held && r.cur === k[15], "the word read: it goes on: " + JSON.stringify(r));
   await h.p.waitForTimeout(3500); await h.p.click("#mic"); await h.idle(); await h.p.waitForTimeout(500);
   const m = (await h.js("tasmee.sessions"))[0].mistakes;

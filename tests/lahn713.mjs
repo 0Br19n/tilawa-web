@@ -26,7 +26,7 @@ for (let w = 1; w <= 18; w++) await pos(2, w);
 for (let w = 1; w <= 9; w++) await pos(3, w);
 await pos(2, 3, 2, 1);
 for (let w = 7; w <= 12; w++) await pos(3, w, 3, 7);
-await p.waitForTimeout(400);
+await p.waitForTimeout(800);
 ok(!(await held()) && !/skipped/.test(await marks()), "back for a moment, then on from where the reading had reached: not stopped, nothing marked skipped [" + (await marks()) + "]");
 ok(await p.evaluate(() => document.querySelector("#pager .w.cur")?.dataset.k === "47:3:12"), "and the follow goes on (at 47:3:12)");
 // a real skip is still one: from 3:12 to ayah 4 word 20 (words never read)

@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, outOfWird, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, outOfWird, takeBack, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -251,7 +251,7 @@ export function onChecker(e: CheckerEvent) {
     }
     if (ks.length) {
       // (a word or two at its start may show as read: the engine's guess before it found where the reciter went)
-      mushaf.unsay(ks);
+      takeBack(ks);
       ks.slice(1).forEach((x) => mushaf.setMark(x, "skipped_passage"));
       skipSpans.set(e.id, ks);
     }

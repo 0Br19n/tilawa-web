@@ -49,12 +49,12 @@ function pendTick() {
   flushPend();
 }
 /**
- * (7.56, the owner: «لو تركت كلمة، الكلمة تطلع على طول وتختفي») While the ayahs are hidden the last word reported waits
- * before it is shown. The engine reports a word as its beginning is heard, and one left out too, a third of the time,
+ * (7.56, the owner: «لو تركت كلمة، الكلمة تطلع على طول وتختفي») The last word reported waits before it is shown as read. The engine reports a word as its beginning is heard, and one left out too, a third of the time,
  * taking the word after it for it; it knows better a second or so later, and the word flashed and went. So the word is
  * shown when the one after it is reported, or when the voice stops, or after `TAIL_MAX`: some half a second after it
- * has been said (measured: of the words left out and reported, 19 of 23 are now never shown; 3 were). With the page in
- * view nothing is given away by a word's colour, and it colours at once as before.
+ * has been said (measured: of the words left out and reported, 19 of 23 are now never shown; 3 were). (7.60: with
+ * the page in view too, where it coloured at once: «خل هذا حتى في الوضع العادي… ما يمشي من الكلمة للي بعدها غير ما
+ * يتأكد انك قرأتها». Only what is shown waits: mistakes, stops and the place are judged as before.)
  */
 let tail: string | null = null, tailAt = 0, tailT = 0;
 const late = new Map<string, number>(); // words let go, a moment before they show: the engine's suspicion comes just after its report
@@ -76,7 +76,7 @@ function letGo(k: string) {
 function tailTick() {
   if (!tail) { clearInterval(tailT); tailT = 0; return; }
   const now = Date.now(), n = now - tailAt;
-  if (n < TAIL_MAX && !(n >= TAIL_REST && now - lastVoiceAt >= TAIL_REST) && settings.veil) return;
+  if (n < TAIL_MAX && !(n >= TAIL_REST && now - lastVoiceAt >= TAIL_REST)) return;
   const k = tail; tail = null; letGo(k);
 }
 /** nothing waits any longer. `from`: a word was left out there: what was read before it shows, and nothing from it on */
@@ -85,6 +85,15 @@ function dropWaiting(from?: Pos) {
   late.forEach((t) => clearTimeout(t)); late.clear();
   clearTimeout(pendT); pendT = 0; pend = null; tail = null;
   if (from) { const read = all.filter((k) => ordK(k) < ord(from)); if (read.length) mushaf.markSaid(read); }
+}
+/** words that were not read after all (a first guess of the engine's, words it withdrew): neither shown nor waiting.
+ *  (7.60: the last word of a wrong guess waited, and was shown, and saved as read, after the guess had been taken back) */
+export function takeBack(keys: string[]) {
+  const gone = new Set(keys);
+  for (const [k, t] of late) if (gone.has(k)) { clearTimeout(t); late.delete(k); }
+  if (tail && gone.has(tail)) tail = null;
+  if (pend) { pend = pend.filter((k) => !gone.has(k)); if (!pend.length) { pend = null; clearTimeout(pendT); pendT = 0; } }
+  mushaf.unsay(keys);
 }
 export function flushPend() {
   clearTimeout(pendT); pendT = 0;
@@ -763,7 +772,7 @@ export function onPosition(e: PositionEvent) {
   if (e.withdrawn?.length) {
     const gone = e.withdrawn.map((x) => wkey(x.surah, x.ayah, x.word));
     flushPend();
-    mushaf.unsay(gone); blindDirty();
+    takeBack(gone); blindDirty();
     // the take's start moved, by the engine's own judgement and not by the reciter jumping: the place starts afresh
     // from where the engine now says the reciter is
     if (!S.held) { lastPos = null; lastOrigin = ""; cand = null; run = 0; }
@@ -817,7 +826,7 @@ export function onPosition(e: PositionEvent) {
   // its words were not read
   if (e.state === "locked") {
     if (unsure?.length && lastPos && pageOf(id) !== pageOf(lastPos.id) && Math.abs(ord({ id, w: w.word }) - ord(lastPos)) > 30) {
-      mushaf.unsay(unsure); blindDirty();
+      takeBack(unsure); blindDirty();
       lastPos = null; lastOrigin = ""; cand = null; run = 0;
     }
     // (7.55: the lock tells where the reading began: what a guess had shown outside it was not read, and the words
@@ -828,7 +837,7 @@ export function onPosition(e: PositionEvent) {
         const from = { id: ayahId(o.surah, o.ayah), w: o.word };
         const inIt = new Set(ord(from) <= ord({ id, w: w.word }) ? wordsBetween(from, { id, w: w.word }) : []);
         const gone = unsure.filter((k) => !inIt.has(k));
-        if (inIt.size) { if (gone.length) { mushaf.unsay(gone); blindDirty(); } lastPos = null; lastOrigin = ""; cand = null; run = 0; }
+        if (inIt.size) { if (gone.length) { takeBack(gone); blindDirty(); } lastPos = null; lastOrigin = ""; cand = null; run = 0; }
       }
     }
     unsure = null;
@@ -909,7 +918,7 @@ export function onPosition(e: PositionEvent) {
       cand = null;
       // only the first word or two of an ayah were "heard" and then another place: they were the engine's early guess, not read
       const early = !plainTake && earlyOnly(lastPos) && here.id !== lastPos.id && ayahOr(lastPos.id - 1);
-      if (early) mushaf.unsay([...wordsBetween({ id: lastPos.id, w: 1 }, lastPos)]);
+      if (early) takeBack([...wordsBetween({ id: lastPos.id, w: 1 }, lastPos)]);
       // beyond half a page from where the reciter is (either way): another place altogether
       const far = Math.abs(gapW) > reach(lastPos);
       if (plainTake && !far && gapW > 0) {
@@ -990,7 +999,7 @@ export function onPosition(e: PositionEvent) {
   // (at the end of a page, or of what is being read, nothing comes after the word: it shows at once)
   const last = ord(cur) === ord(pageEndOf(p)) || (!!examPart && ord(cur) >= ord(examPart.end)) || (liveKind === "talqin" && !!S.talqin && ord(cur) >= ord(S.talqin.end))
     || (liveKind === "hifz" && !examPart && (() => { const d = drillOf(p), g = wirdSegment(p); return (!!d && d.step.keys[d.step.keys.length - 1] === ck) || (!!g && ord(cur) >= ord(g.end)); })());
-  const hides = settings.veil && !plainTake && settings.showMistakes && !follow && !synth && !last, keep = hides && !released && !caughtUp && !arrived;
+  const hides = !plainTake && settings.showMistakes && !follow && !synth && !last, keep = hides && !released && !caughtUp && !arrived;
   let quiet = waits; // (nothing of this word is shown yet)
   if (hides && !lastPos) { fill.forEach(letGo); quiet = true; } // (the engine's suspicion of a word in what it heard first comes with it)
   else if (keep && step === 0 && waiting(ck)) quiet = true; // (the same word reported again)

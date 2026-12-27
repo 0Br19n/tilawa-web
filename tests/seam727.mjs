@@ -106,7 +106,7 @@ async function open(setup) {
   await h.p.waitForTimeout(600);
   ok((await h.page()) === 562, "a basmala before the first ayah does not take the page to الفاتحة: page " + (await h.page()));
   for (let w = 2; w <= 6; w++) await h.pos(67, 1, w, [67, 1, 1]);
-  await h.p.waitForTimeout(500);
+  await h.p.waitForTimeout(900);
   ok((await h.page()) === 562 && await h.said("67:1:1") && await h.said("67:1:6"), "and the surah is followed from its first word");
   await h.b.close();
 }
@@ -115,7 +115,7 @@ async function open(setup) {
   const h = await open({ page: 1 });
   await h.p.click("#mic"); await h.live();
   for (let w = 1; w <= 4; w++) await h.pos(1, 1, w, [1, 1, 1]);
-  await h.p.waitForTimeout(500);
+  await h.p.waitForTimeout(900);
   ok(await h.said("1:1:1") && await h.said("1:1:4"), "on الفاتحة's page the basmala is read as its first ayah");
   await h.b.close();
 }
@@ -128,7 +128,7 @@ async function open(setup) {
   await h.p.waitForTimeout(600);
   ok(!/خارج الورد/.test(await h.chip()) && !/HELD/.test(await h.chip()), "in the wird the basmala is not reading outside it: " + (await h.chip()));
   await h.surah(113, [113, 1, 1]);
-  await h.p.waitForTimeout(400);
+  await h.p.waitForTimeout(900);
   ok(await h.said("113:5:5") && (await h.marks()) === "", "and the next surah of the page goes on: marks " + ((await h.marks()) || "(none)"));
   await h.b.close();
 }

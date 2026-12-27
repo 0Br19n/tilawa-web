@@ -68,7 +68,7 @@ if (!process.env.PART || process.env.PART.split(",").includes("1")) {
   ok(st.page === 5 && st.wird && st.said === 0, "the wird's take is the one running, on its page, nothing read yet: " + JSON.stringify(st));
   // …and the new take is its own: what is read in it is counted for it
   const k5 = (await h.p.evaluate(() => window.pageKeys(5))).slice(0, 12);
-  await h.read(k5); await h.p.waitForTimeout(300);
+  await h.read(k5); await h.p.waitForTimeout(900);
   ok((await h.p.evaluate(() => document.querySelectorAll("#pager .w.said").length)) >= 12, "the new take follows the reading");
   await h.p.click("#mic"); await h.idle();
   await h.close(); await b.close();

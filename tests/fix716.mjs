@@ -31,7 +31,7 @@ async function open(page, extra = {}, plan = null) {
   for (let w = 1; w <= 13; w++) await p.pos(40, 58, w);   // (58 is on page 473/474)
   for (let w = 1; w <= 10; w++) await p.pos(40, 59, w);
   const pg0 = await p.evaluate(() => localStorage.getItem("tasmee.page"));
-  await p.pos(40, 57, 11); await p.pos(40, 57, 12);
+  await p.pos(40, 57, 11); await p.pos(40, 57, 12); await p.waitForTimeout(800);
   ok((await p.cur()) === "40:59:10", "two words heard in ayah 57: the place stays at 40:59:10 (" + (await p.cur()) + ")");
   for (let w = 1; w <= 4; w++) await p.pos(40, 60, w);
   await p.waitForTimeout(1100); // (7.40: words heard after one passed over wait a moment before they show)

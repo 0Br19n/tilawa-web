@@ -73,7 +73,7 @@ const run = async (settings, name, seen, from0) => {
   await seen(h, { pos, chk, ever });
   await h.p.click("#mic"); await h.p.waitForTimeout(1500); await h.close();
 };
-for (const [settings, name] of [[{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"]]) await run(settings, name, async (h, { pos, chk, ever }) => {
+for (const [settings, name] of [[{}, "in view"], [{ veil: true }, "hidden"], [{ veil: true, blind: true }, "no mushaf"]]) await run(settings, name, async (h, { pos, chk, ever }) => {
   ok((await ever(8)) && !(await ever(9)), name + ": the word before is shown, the last one waits a moment");
   await h.p.waitForTimeout(700); ok(await ever(9), name + ": the voice stopped: it is shown");
   // the tenth left out, the engine reports it all the same, then the eleventh, and suspects the tenth
@@ -96,8 +96,18 @@ await run({ veil: true }, "hidden", null, async (h, { pos, chk, ever }) => {
   await h.p.waitForTimeout(700);
   ok((await ever(3)) && !(await ever(4)) && !(await ever(5)) && (await h.p.evaluate(() => document.getElementById("live-chip").classList.contains("held"))), "hidden: the fourth word left out: never shown, and the follow stops at it");
 });
-// the page in view: a word colours at once, as before
-await run({}, "in view", async (h, { ever }) => ok(await ever(9), "the page in view: the last word colours at once"));
+// a wrong first guess of the engine's, taken back while its last word still waited: never shown, and not in the take saved
+for (const [settings, name] of [[{}, "in view"], [{ veil: true }, "hidden"]]) {
+  const h = await open(settings, 1);
+  await h.p.click("#mic"); await h.p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await h.p.waitForTimeout(500);
+  const pos = (state, k, from) => h.p.evaluate((e) => window.inj(e), { type: "position", state, timeMs: 1000, observed: [{ word: W(k), span: { start: W(from), end: W(k) } }] });
+  await pos("ambiguous", "1:7:3", "1:7:3"); await pos("ambiguous", "1:7:4", "1:7:4"); await h.p.waitForTimeout(100);
+  await pos("locked", "112:3:2", "112:3:1"); await pos("locked", "112:4:1", "112:3:1"); await h.p.waitForTimeout(3500);
+  ok(!(await h.said("1:7:3")) && !(await h.said("1:7:4")) && (await h.said("112:3:2")), name + ": a wrong first guess taken back: its waiting word is not shown");
+  await h.p.click("#mic"); await h.p.waitForTimeout(1500);
+  const ids = await h.p.evaluate(() => JSON.parse(localStorage.getItem("tasmee.sessions") ?? "[]").at(-1)?.ayahs ?? []);
+  ok(ids.length === 2 && !ids.includes(7), name + ": and it is not in the take saved: " + ids); await h.close();
+}
 await b.close();
 console.log(errs.length ? "PAGE ERRORS: " + errs.join(" | ") : "no page errors", "·", fails ? fails + " FAILED" : "all passed");
 process.exit(fails || errs.length ? 1 : 0);
