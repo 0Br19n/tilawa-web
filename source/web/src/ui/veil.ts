@@ -184,7 +184,6 @@ export function init() {
   // the wird's line: its height (for what is written under its large form), and a row of its own in full screen
   const cue = $("cue");
   const room = () => { if (cueRoom()) mushaf.refit(); };
-  new MutationObserver(room).observe(cue, { attributes: true, attributeFilter: ["hidden", "class"] });
   new MutationObserver(room).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new ResizeObserver(() => { if (cue.offsetHeight) document.body.style.setProperty("--cue-h", cue.offsetHeight + "px"); }).observe(cue);
   $("hint").querySelectorAll<HTMLElement>("[data-h]").forEach((b) => (b.onclick = () => giveHint(b.dataset.h === "ayah" ? "ayah" : "word")));

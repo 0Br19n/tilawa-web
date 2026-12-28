@@ -105,10 +105,11 @@ export async function askMadina() {
 }
 // ---------- the bars above and below: a tap on the page hides them (the page takes the whole screen), another brings them back ----------
 export let longHintShown = false;
-/** full screen while a wird's line is shown: the line has a row of its own above the page. True when that changed. */
+/** full screen while reciting: the line at the top (where the reader is, or his wird's line) has a row of its own above
+ * the page, there all along so that the page never moves when the line changes. True when that changed. */
 export function cueRoom(): boolean {
-  const b = document.body.classList, cue = document.getElementById("cue");
-  const need = !!cue && b.contains("bare") && b.contains("live") && !(cue as HTMLElement).hidden && !cue.classList.contains("big");
+  const b = document.body.classList;
+  const need = b.contains("bare") && b.contains("live");
   if (need === b.contains("cue-room")) return false;
   b.toggle("cue-room", need);
   return true;
@@ -120,7 +121,7 @@ export function setBars(shown: boolean) {
   const box = () => document.querySelector<HTMLElement>(`#pager .slide[data-p="${mushaf.page}"] .qlines, #pager .slide[data-p="${mushaf.page}"] .txt`);
   const el0 = box(), a = el0?.getBoundingClientRect();
   document.body.classList.toggle("bare", !shown);
-  cueRoom(); // (the wird's line takes a row of its own there: the page is measured once, for the room it ends with)
+  cueRoom(); // (the line at the top takes a row of its own there: the page is measured once, for the room it ends with)
   mushaf.refit();
   const el = box(), b = el?.getBoundingClientRect();
   if (!el || !a || !b || !a.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
