@@ -1,6 +1,6 @@
 // Small helpers of several sheets, the result sheet of a take, a mistake's sheet and the ayah sheet.
 import { downloadsView, reciterDownloads, reviewView } from "./lazy";
-import { ayahAt, surahName, arNum, pageOf, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits } from "../data";
+import { ayahAt, surahName, arNum, pageOf, pageRange, ayahId, juzOf, ayahOr, itemAt, usesLatinDigits, few as isFew } from "../data";
 import { closeSheet, openSheet, $, S, esc, CLASS_AR, ICON, snapshot, undoToast, toast } from "./common";
 import { mushaf, player } from "./app";
 import { settings, state, addManualMistake, saveSettings, type Mistake } from "../store";
@@ -11,6 +11,8 @@ import { blindDirty } from "./veil";
 import { TAFSIRS, tafsirOf } from "../tafsir";
 import { onPage } from "./scrub";
 import { listenSheet } from "./listen";
+import { repHtml, repWire, repLabel } from "./player";
+import { lockedMic } from "./lock";
 
 // ---------- shared bits ----------
 export function rangeText(ids: number[]) {
@@ -33,21 +35,28 @@ export const fmtDur = (ms: number) => {
   return m ? `${arNum(m)} د${s ? " " + arNum(s) + " ث" : ""}` : `${arNum(s)} ث`;
 };
 export const fmtMB = (b: number) => b > 1e9 ? `${arNum(Math.round(b / 1e8) / 10)} جيجا` : `${arNum(Math.max(1, Math.round(b / 1e6)))} ميجا`;
-export const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
+export const plural = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : isFew(n) ? `${arNum(n)} ${few}` : `${arNum(n)} ${many}`;
 export const timesN = (n: number) => plural(n, "مرة", "مرتين", "مرات", "مرة");
 export function wireGo(root: HTMLElement) {
+  // (7.29: with the mushaf locked to a wird, a place outside it opens in the ayah's sheet and the mushaf stays: the
+  // owner, «نتيجة بحث خارج الورد تُفتح في نافذة الآية ولا تنقل»)
   root.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => (b.onclick = () => {
     const id = Number(b.dataset.go);
+    if (!mushaf.shows(pageOf(id))) return void ayahSheet(id);
     closeSheet();
     mushaf.go(pageOf(id));
     setTimeout(() => mushaf.flash(id), 350);
   }));
-  root.querySelectorAll<HTMLElement>("[data-page]").forEach((b) => (b.onclick = () => { closeSheet(); mushaf.go(Number(b.dataset.page)); }));
+  root.querySelectorAll<HTMLElement>("[data-page]").forEach((b) => (b.onclick = () => {
+    const pg = Number(b.dataset.page);
+    if (!mushaf.shows(pg)) return void ayahSheet(pageRange(pg)[0]);
+    closeSheet(); mushaf.go(pg);
+  }));
 }
 export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
   if (!recited.length) {
-    openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال قليلاً، ثم اضغط زر المايكروفون مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
-    $("again").onclick = () => { closeSheet(); startLive(); };
+    openSheet("لم أتعرّف على التلاوة", `<p class="note">اقرأ بصوت أوضح وقرّب الجوال، ثم حاول مرة أخرى. يتعرّف التطبيق على رواية حفص.</p><div class="btns"><button class="btn primary wide" id="again">حاول مرة أخرى</button></div>`);
+    $("again").onclick = () => { closeSheet(); if (!lockedMic()) startLive(); }; // (the mushaf locked to a wird: the new take is the wird's, as from the microphone)
     return;
   }
   const plan = loadPlan();
@@ -59,10 +68,10 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     const head = !settings.showMistakes
       ? `<div class="result-head"><div class="big">${arNum(recited.length)}</div><div>آية تلوتها</div></div>`
       : `<div class="result-head ${list.length ? "bad" : ""}"><div class="big">${list.length ? arNum(list.length) : "✓"}</div>
-        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : list.length <= 10 ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء، بارك الله فيك"}</div></div>`;
+        <div>${list.length ? (list.length === 1 ? "خطأ واحد" : list.length === 2 ? "خطآن" : isFew(list.length) ? "أخطاء" : "خطأً") : "تلاوة بلا أخطاء"}</div></div>`;
     const body = openSheet("نتيجة التلاوة", `
       ${head}${prog && prog.total ? `<p class="meta-line" style="margin-bottom:6px">ورد اليوم: ${arNum(Math.round((prog.done / prog.total) * 100))}٪</p>` : ""}
-      ${S.hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${S.hintsUsed === 1 ? "مرة واحدة" : S.hintsUsed === 2 ? "مرتين" : S.hintsUsed <= 10 ? `${arNum(S.hintsUsed)} مرات` : `${arNum(S.hintsUsed)} مرة`}</p>` : ""}
+      ${S.hintsUsed ? `<p class="meta-line" style="color:var(--gilt)">فُتح عليك ${S.hintsUsed === 1 ? "مرة واحدة" : S.hintsUsed === 2 ? "مرتين" : isFew(S.hintsUsed) ? `${arNum(S.hintsUsed)} مرات` : `${arNum(S.hintsUsed)} مرة`}</p>` : ""}
       <p class="meta-line">${rangeText(recited)}<br>${pagesN(new Set(recited.map(pageOf)).size)} · ${plural(recited.length, "آية واحدة", "آيتان", "آيات", "آية")} · ${fmtDur(dur)}</p>
       ${list.length ? `<h3>الأخطاء</h3><p class="note">إذا كان التطبيق مخطئاً في أحدها فاحذفه بـ ✕.</p>
         <ul class="list">${list.map((m) => `<li><div class="row"><button class="main" style="text-align:start" data-go="${ayahId(m.s, m.a)}"><span class="qtxt">${esc(m.text)}</span><small>${surahName(m.s)} · آية ${arNum(m.a)} · ${CLASS_AR[m.cls] ?? m.cls}</small></button><button class="dl-btn" data-dismiss="${wkey(m.s, m.a, m.w)}" aria-label="ليس خطأ، احذفه">${ICON.x}</button></div></li>`).join("")}</ul>` : ""}
@@ -75,7 +84,7 @@ export function summarySheet(recited: number[], ms: Mistake[], dur: number) {
     if (te) te.onclick = () => { closeSheet(); reviewView("today"); };
     wireGo(body);
     body.querySelectorAll<HTMLElement>("[data-dismiss]").forEach((b) => (b.onclick = () => { const back = snapshot(); dismissMistake(b.dataset.dismiss!); S.sheetClose = null; draw(); undoToast("حُذف الخطأ", () => { back(); if (!$("sheet").hidden) draw(); }); }));
-    $("again").onclick = () => { closeSheet(); startLive(); };
+    $("again").onclick = () => { closeSheet(); if (!lockedMic()) startLive(); }; // (the mushaf locked to a wird: the new take is the wird's, as from the microphone)
     $("keep").onclick = () => { closeSheet(); };
   };
   draw();
@@ -110,13 +119,14 @@ export function recordOwnMistake(k: string) {
   if (settings.heat) mushaf.setHeat(state.wscore ?? {});
   undoToast("سُجّل الخطأ", back);
 }
-export function ayahSheet(id: number, word = 0) {
+export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   if (live) return;
   const ay = ayahAt(id);
   const wk = word ? wkey(ay.s, ay.a, word) : "";
   const bms = state.bookmarks;
   const isBm = bms.includes(id);
-  openSheet(`سورة ${surahName(ay.s)} · آية ${arNum(ay.a)}`, `
+  const body = openSheet(`سورة ${surahName(ay.s)} · آية ${arNum(ay.a)}`, `
+    <div class="ay-swipe${from ? ` from-${from > 0 ? "next" : "prev"}` : ""}">
     <div class="ayah-view">${ay.w.map(esc).join(" ")} <span class="am"><span>${arNum(ay.a)}</span></span></div>
     <p class="meta-line">صفحة ${arNum(pageOf(id))} · الجزء ${arNum(juzOf(id))}</p>
     <div class="btns">
@@ -124,12 +134,25 @@ export function ayahSheet(id: number, word = 0) {
       <button class="btn" id="a-rep">${ICON.repeat} كرّر هذه الآية</button>
       <button class="btn" id="a-bm">${ICON.bm} ${isBm ? "إزالة العلامة" : "علامة مرجعية"}</button>
       <button class="btn" id="a-copy">${ICON.copy} نسخ الآية</button>
-      ${wk && !mushaf.marks.has(wk) ? `<button class="btn wide" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «${esc(ay.w[word - 1] ?? "")}» خطأ</button>` : ""}
+      ${wk && !mushaf.marks.has(wk) ? `<button class="btn wide" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «<span class="qw">${esc(ay.w[word - 1] ?? "")}</span>» خطأ</button>` : ""}
     </div>
     <h3>التفسير</h3>
     <div class="tabs" id="tf-tabs">${TAFSIRS.map((t) => `<button data-tf="${t.id}">${t.name}</button>`).join("")}</div>
     <div id="tf-body" class="tf-body"></div>
-    <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div>`, { tall: true });
+    <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div></div>`, { tall: true });
+  // a swipe across the sheet: the next ayah (as the mushaf's pages turn: the finger to the right) or the one before
+  const sw = body.querySelector<HTMLElement>(".ay-swipe")!;
+  let x0 = 0, y0 = 0, on = false;
+  sw.addEventListener("touchstart", (e) => { const t = e.touches[0]; if (!t || e.touches.length > 1) return void (on = false); x0 = t.clientX; y0 = t.clientY; on = !(e.target as HTMLElement).closest("#tf-tabs"); }, { passive: true });
+  sw.addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0]; if (!on || !t) return; on = false;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const to = id + (dx > 0 ? 1 : -1);
+    if (to < 1 || to > 6236) return;
+    ayahSheet(to, 0, dx > 0 ? 1 : -1);
+    if (pageOf(to) !== mushaf.page) mushaf.go(pageOf(to));
+  }, { passive: true });
   const errB = document.getElementById("a-err");
   if (errB) errB.onclick = () => { recordOwnMistake(wk); closeSheet(); };
   $("a-dl-tf").onclick = () => downloadsView(() => ayahSheet(id));
@@ -147,16 +170,21 @@ export function ayahSheet(id: number, word = 0) {
       box.innerHTML = (r.from ? `<p class="note">هذا التفسير يشمل الآيات من الآية ${arNum(r.from)}.</p>` : "") + paras;
     } catch {
       if (settings.tafsir === tid && document.getElementById("tf-body"))
-        box.innerHTML = `<p class="note">يحتاج هذا التفسير إنترنت أول مرة، ثم يبقى في جوالك. أو حمّله كاملاً من «تحميل التفاسير» تحت.</p>`;
+        box.innerHTML = `<p class="note">يحتاج إنترنت أول مرة ثم يبقى في جوالك، أو حمّله كاملاً من «تحميل التفاسير».</p>`;
     }
   };
   document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => (b.onclick = () => showTafsir(b.dataset.tf!)));
   showTafsir(TAFSIRS.some((t) => t.id === settings.tafsir) ? settings.tafsir : "muyassar");
   $("a-play").onclick = () => listenSheet(id);
+  // how many times first, on the same count the player's bar then shows (and changes)
   $("a-rep").onclick = () => {
-    closeSheet();
-    const n = Math.max(5, settings.repeat);
-    player.play(id, id, n);
+    // (once is no repeating: three is offered then, and kept only if he listens or sets a count himself)
+    const was = settings.repeat; let kept = false;
+    if (was < 2 && !settings.repInf) settings.repeat = 3;
+    openSheet("كرّر هذه الآية", `<p class="meta-line">${surahName(ay.s)} · آية ${arNum(ay.a)}</p>${repHtml("ar", "عدد التكرار")}
+      <div class="btns"><button class="btn primary wide" id="ar-go">${ICON.play} استمع</button></div>`, { back: () => ayahSheet(id), onClose: () => { if (!kept) { settings.repeat = was; repLabel(); } } });
+    repWire("ar", "repeat", "repInf", () => { kept = true; });
+    $("ar-go").onclick = () => { kept = true; saveSettings(); repLabel(); closeSheet(); player.play(id, id); };
   };
   $("a-bm").onclick = () => {
     state.bookmarks = isBm ? bms.filter((b) => b !== id) : [...bms, id];

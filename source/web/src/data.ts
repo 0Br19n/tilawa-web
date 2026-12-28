@@ -19,6 +19,16 @@ export function setPageStarts(starts: number[] | null) { pageStart = starts ?? m
 export let layoutVersion = 0;
 /** a day as a key, in the phone's own time: what "today" is for the wirds, the streak and the daily goal */
 export const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+/** (7.38) What was begun on a day belongs to it: a take or a recital that goes on past midnight, and what was counted
+ *  from the widget on a day whose wird is still the one kept. While it lasts, the wird made for that day is still
+ *  «today's»; the new day's is made after it. (Until then a quiz ended at 00:05 was counted passed for the new day's
+ *  pages, not read yet, and the day it was for stayed without it.) */
+let heldBy: () => string = () => "", forced = "";
+export const holdDayBy = (f: () => string) => { heldBy = f; };
+export const isHeldDay = (k: string | undefined) => !!k && k === (forced || heldBy());
+/** the day the wirds shown now are of: today, or the one held */
+export const dayNow = () => forced || heldBy() || dayKey();
+export function onDay<T>(day: string, f: () => T): T { const was = forced; forced = day; try { return f(); } finally { forced = was; } }
 
 const juzStart: number[] = meta.juzStart;
 const rubStart: number[] = meta.rubStart;
@@ -29,10 +39,21 @@ let normIndex: string[] = [];
 
 export async function loadData(): Promise<Ref> {
   if (ref) return ref;
+  // (7.34) The words alone, made from the engine's reference when the app is built (scripts/words.mjs), already in
+  // the Madina mushaf's signs. Until 7.34 the engine's whole reference was fetched and parsed here at every opening
+  // (8.5 MB against 1.4) and all of it stayed in memory: on a weak phone, most of the wait before the mushaf showed.
+  try {
+    const r = await fetch(ASSET_BASE + "words-v3.json");
+    const j = r.ok ? ((await r.json()) as { a?: unknown }) : null;
+    if (j && Array.isArray(j.a) && j.a.length === 6236 && j.a.every((x) => typeof x === "string")) {
+      ref = { ayahs: (j.a as string[]).map((x) => { const i = x.indexOf("|"), k = x.indexOf("|", i + 1); return { s: +x.slice(0, i), a: +x.slice(i + 1, k), w: x.slice(k + 1).split(" ") }; }) };
+      return ref;
+    }
+  } catch { /* not there (an older build's files): the engine's own reference, as before */ }
   const r = await fetch(ENGINE_BASE + "reference/ref-v3.json"); // same words as the engine's reference
-  ref = await r.json();
-  // shown in the King Fahd Complex's Hafs font (the Madina mushaf's): its marks are encoded as that font expects
-  for (const a of ref.ayahs) a.w = a.w.map(madinaText);
+  const full = (await r.json()) as Ref;
+  // the mushaf's own signs for a sukun and the like (the reference's are plain Unicode); the engine's other fields are let go
+  ref = { ayahs: full.ayahs.map((x) => ({ s: x.s, a: x.a, w: x.w.map(madinaText) })) };
   return ref;
 }
 
@@ -80,6 +101,7 @@ export const juzOf = (id: number) => bsearch(juzStart, id);
 export const rubOf = (id: number) => bsearch(rubStart, id);
 export const isSajda = (id: number) => sajda.has(id);
 export const isRubStart = (id: number) => rubStart.includes(id);
+export const juzFirstAyah = (j: number) => must(juzStart[j - 1], "juz", j);
 export const juzFirstPage = (j: number) => pageOf(must(juzStart[j - 1], "juz", j));
 /** the ayah a quarter of a hizb begins with */
 export const rubFirstAyah = (r: number) => must(rubStart[r - 1], "quarter", r);
@@ -162,6 +184,10 @@ export const usesLatinDigits = () => latinDigits;
 /** a number of the mushaf itself (an ayah's number in its ring): always ١٢٣ */
 export const quNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS.charAt(+d));
 export const arNum = (n: number) => (latinDigits ? String(n) : quNum(n));
+/** does this number take the noun in the plural? ٣ to ١٠, and ١٠٣ to ١١٠ and so on («١٠٥ صفحات», but «١١١ صفحة») */
+export const few = (n: number) => n === 0 || (n % 100 >= 3 && n % 100 <= 10);
+/** a surah's length: «٧ آيات», «٢٨٦ آية» */
+export const ayahsN = (n: number) => `${arNum(n)} ${few(n) ? "آيات" : "آية"}`;
 /** fixed text with numerals written in it, in the numerals the reader chose */
 export const dg = (s: string) => (latinDigits ? s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, "%").replace(/٫/g, ".") : s);
 export const surahName = (s: number) => surahAt(s).name;
@@ -197,4 +223,10 @@ export function searchAyahs(q: string, limit = 60): number[] {
     else if (sk.includes(k)) loose.push(i + 1);
   });
   return [...exact, ...words, ...loose].slice(0, limit);
+}
+
+/** (7.32) a name not borne by another wird of its kind: the same name typed again gets a number after it */
+export function uniqName(nm: string, taken: string[]): string {
+  if (!taken.includes(nm)) return nm;
+  for (let i = 2; ; i++) { const x = `${nm.slice(0, 27)} ${arNum(i)}`; if (!taken.includes(x)) return x; }
 }

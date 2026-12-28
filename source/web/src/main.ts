@@ -1,7 +1,9 @@
 // تلاوة: the screen is split by part in ./ui; each part's init() runs here in the order the parts had when this was one file.
+(window as unknown as { __read?: boolean }).__read = true; // (index.html: this script was read, the browser is not too old)
 import { init as init_common } from "./ui/common";
 import { init as init_scrub } from "./ui/scrub";
 import { init as init_veil } from "./ui/veil";
+import { init as init_mode } from "./ui/mode";
 import { init as init_live } from "./ui/live";
 import { init as init_widget } from "./ui/widget";
 import { init as init_thabit } from "./ui/thabit";
@@ -11,13 +13,21 @@ import { init as init_web } from "./ui/web";
 import { init as init_backup } from "./ui/backup";
 import { init as init_player } from "./ui/player";
 import { init as init_lazy } from "./ui/lazy";
+import { init as init_lock } from "./ui/lock";
 import { S, $, sheetBack, closeSheet, esc } from "./ui/common";
 import { live, stopLive, starting, micUI } from "./ui/live";
 import { player, boot } from "./ui/app";
 
+// (a weak phone: few cores or little memory. The look is the same but for the costliest effects: the blur behind the
+// bar below, redrawn at every frame of a page turning under it, and the slow fade of each word as it is recited)
+{
+  const n = navigator as Navigator & { deviceMemory?: number };
+  if ((n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory ?? 8) <= 4 || localStorage.getItem("tasmee.lite") === "1") document.body.classList.add("lite");
+}
 init_common();
 init_scrub();
 init_veil();
+init_mode();
 init_live();
 init_widget();
 init_thabit();
@@ -27,9 +37,11 @@ init_web();
 init_backup();
 init_player();
 init_lazy();
+init_lock();
 
 // ---------- Android back ----------
 (window as unknown as { onBack: () => boolean }).onBack = () => {
+  if (S.pickCancel) { S.pickCancel(); return true; } // («أضف خطأ»: back to the window of mistakes, nowhere else)
   if (S.askClose) { S.askClose(false); return true; }
   if (S.sheetStep && !$("sheet").hidden && S.sheetStep()) return true;
   if (sheetBack && !$("sheet").hidden) { sheetBack(); return true; }

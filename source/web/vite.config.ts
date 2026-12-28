@@ -3,7 +3,40 @@ import fs from "fs";
 // the version shown in the settings is the Android app's own (one number for the app and the site)
 const manifest = fs.readFileSync(new URL("../android/AndroidManifest.xml", import.meta.url), "utf8");
 const version = /versionName="([^"]+)"/.exec(manifest)?.[1] ?? "";
+/**
+ * (7.34) The engine library's microphone tap sends the screen's thread a message for every 128 samples: 375 a second
+ * at 48 kHz, each passed on to the engine's worker, which answers each one: some 750 messages a second on the screen's
+ * thread all through a recitation. Here its worklet is replaced, when the app is built, by one that sends 40 ms of
+ * sound at a time (25 messages a second); the rest of the library's microphone code is as it is. Should the library
+ * change that code, the build stops here rather than ship the old tap unnoticed.
+ */
+const TAP = `registerProcessor("tilawa-tap", class extends AudioWorkletProcessor {
+  constructor() { super(); this.n = Math.max(128, Math.round(sampleRate * 0.04 / 128) * 128); this.b = new Float32Array(this.n); this.i = 0; }
+  process(inputs) {
+    const c = inputs[0] && inputs[0][0];
+    if (c) {
+      if (this.i + c.length > this.n) { this.port.postMessage(this.b.slice(0, this.i)); this.i = 0; }
+      this.b.set(c, this.i); this.i += c.length;
+      if (this.i >= this.n) { this.port.postMessage(this.b.slice(0)); this.i = 0; }
+    }
+    return true;
+  }
+});`;
+let tapped = 0;
+const micBatch = {
+  name: "tilawa-mic-batch",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!/[\\/]@tilawa[\\/]core[\\/]dist[\\/](runtime[\\/])?web\.js$/.test(id.split("?")[0]!)) return null;
+    const a = code.indexOf("const WORKLET = `"), b = a < 0 ? -1 : code.indexOf("`;", a);
+    if (a < 0 || b < 0 || !code.slice(a, b).includes("this.port.postMessage(c.slice(0))")) throw new Error("tilawa-mic-batch: the library's microphone worklet is not as expected in " + id);
+    tapped++;
+    return { code: code.slice(0, a) + "const WORKLET = `" + TAP.replace(/`/g, "") + code.slice(b), map: null };
+  },
+  buildEnd() { if (!tapped) throw new Error("tilawa-mic-batch: the library's microphone worklet was not found: nothing was replaced"); },
+};
 export default defineConfig({
+  plugins: [micBatch],
   base: "/",
   define: { __APP_VERSION__: JSON.stringify(version) },
   // onnxruntime-web's non-bundled build: the SDK loads its .mjs/.wasm from <engine>/runtime/ort/<version>/,

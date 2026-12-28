@@ -1,22 +1,35 @@
 // التحميلات: mushafs, tafsirs and reciters to download (loaded the first time it is opened).
-import { toast, openSheet, ICON, $, esc } from "./common";
+import { toast, openSheet, ICON, $, esc, ask } from "./common";
 import { RECITERS, downloaded, reciterBytes, onJob, job, cancelDownload, download, reciterName, removeDownloads } from "../audio";
 import { settings, saveSettings } from "../store";
 import { fmtMB } from "./shared";
-import { surahName, arNum, surahs } from "../data";
+import { mushaf } from "./app";
+import { surahName, arNum, surahs, ayahsN } from "../data";
 import { settingsSheet, offerMushaf, tajweedKey } from "./settings";
 import { MUSHAFS, isBundled, downloadedPages, downloadMushaf, removeMushaf, type MushafKind } from "../qpc";
 import { TAFSIRS, tafsirDownloaded, downloadTafsir, removeTafsir } from "../tafsir";
+/** (7.44, the review) Before a large download: is there room for it? Asked only when what the browser says is free
+ *  is under what it needs; where the browser does not say, the download goes on as before. */
+async function roomOk(need: number): Promise<boolean> {
+  try {
+    const e = await navigator.storage?.estimate?.();
+    if (!e?.quota) return true;
+    const free = Math.max(0, e.quota - (e.usage ?? 0));
+    if (free >= need * 1.1) return true;
+    return await ask("المساحة قد لا تكفي", `التحميل يحتاج قرابة ${fmtMB(need)}، والمتاح للتطبيق قرابة ${fmtMB(free)}. قد يتوقف قبل أن يكتمل.`, "حمّل على أي حال");
+  } catch { return true; }
+}
+
 export let unJob: (() => void) | null = null;
 export let dlBack: () => void = () => settingsSheet();
 export function downloadsView(back?: () => void) {
   if (back) dlBack = back;
   const body = openSheet("التحميلات", `
     <h3 style="margin-top:0">المصاحف</h3>
-    <p class="note">المصاحف المطبوعة تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة لتقرأ بلا إنترنت.</p>
+    <p class="note">تُحمَّل صفحاتها عند فتحها، أو حمّلها كاملة للقراءة بلا إنترنت.</p>
     <ul class="list" id="ms-list"></ul>
     <h3>التفاسير</h3>
-    <p class="note">الميسر موجود في التطبيق. والبقية تُحمَّل سورةً سورة عند فتحها، أو حمّلها كاملة.</p>
+    <p class="note">الميسر في التطبيق، والبقية تُحمَّل عند فتحها أو كاملة.</p>
     <ul class="list" id="tf-list"></ul>
     <h3>التلاوات</h3>
     <p class="note">حمّل تلاوة قارئ لتستمع إليها بلا إنترنت.</p>
@@ -53,12 +66,13 @@ export async function drawMushafList() {
   const ul = document.getElementById("ms-list");
   if (!ul || my !== msSeq) return; // closed meanwhile, or a newer state is already being drawn
   ul.innerHTML = rows.join("");
-  ul.querySelectorAll<HTMLElement>("[data-msg]").forEach((b) => (b.onclick = () => {
+  ul.querySelectorAll<HTMLElement>("[data-msg]").forEach((b) => (b.onclick = async () => {
     const id = b.dataset.msg as MushafKind;
+    if (!(await roomOk(id === "tajweed" ? 51e6 : 98e6))) return;
     const j: DlJob = { done: 0, sig: { cancelled: false } };
     msJobs.set(id, j); drawMushafList();
     downloadMushaf(id, (n) => { j.done = n; if (msJobs.get(id) === j) setSub("ms-list", id, loadingText(n, 604)); }, j.sig)
-      .then(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); if (!j.sig.cancelled) { toast("اكتمل تحميل المصحف"); offerMushaf(id); } })
+      .then(() => { if (msJobs.get(id) === j) msJobs.delete(id); drawMushafList(); if (id === "madina") mushaf.retryFonts(); if (!j.sig.cancelled) { toast("اكتمل تحميل المصحف"); offerMushaf(id); } })
       .catch((e) => { if (j.sig.cancelled) return; j.err = String((e as Error).message ?? e); drawMushafList(); setTimeout(() => { if (msJobs.get(id) === j) { msJobs.delete(id); drawMushafList(); } }, 5000); });
   }));
   ul.querySelectorAll<HTMLElement>("[data-tjk]").forEach((b) => (b.onclick = () => tajweedKey(() => downloadsView())));
@@ -126,11 +140,11 @@ export function reciterDownloads(rec: string, back?: () => void) {
         <button class="btn primary" id="d-all">${ICON.down} تحميل المصحف كاملاً</button>
         <button class="btn" id="d-use">${rec === settings.reciter ? `${ICON.check} القارئ الحالي` : "اجعله القارئ الحالي"}</button>
       </div>
-      <p class="note">المصحف كاملاً قرابة ${fmtMB(reciterBytes(rec))}، فيُفضّل Wi‑Fi. أو حمّل السور التي تحتاجها فقط.</p>
+      <p class="note">كاملاً قرابة ${fmtMB(reciterBytes(rec))} (يُفضّل Wi‑Fi)، أو حمّل ما تحتاجه من السور.</p>
       <ul class="list">${surahs.map((s, i) => {
         const n = i + 1;
         const st = have.has(n) ? "done" : queued.has(n) ? "q" : "";
-        return `<li><div class="row"><span class="num"><span>${arNum(n)}</span></span><span class="main"><b>${s.name}</b><small>${arNum(s.n)} آية</small></span><button class="dl-btn ${st}" data-s="${n}" aria-label="${st === "done" ? "محمّلة" : "تحميل سورة " + s.name}">${st === "done" ? ICON.check : st === "q" ? '<span class="pill">في الانتظار</span>' : ICON.down}</button></div></li>`;
+        return `<li><div class="row"><span class="num"><span>${arNum(n)}</span></span><span class="main"><b>${s.name}</b><small>${ayahsN(s.n)}</small></span><button class="dl-btn ${st}" data-s="${n}" aria-label="${st === "done" ? "محمّلة" : "تحميل سورة " + s.name}">${st === "done" ? ICON.check : st === "q" ? '<span class="pill">في الانتظار</span>' : ICON.down}</button></div></li>`;
       }).join("")}</ul>
       ${have.size ? `<div class="btns"><button class="btn wide" id="d-del" style="color:var(--carmine)">حذف تحميلات ${reciterName(rec)}</button></div>` : ""}`,
       { back: back ?? (() => downloadsView()), tall: true, onClose: () => { unJob?.(); unJob = null; } });
@@ -140,7 +154,7 @@ export function reciterDownloads(rec: string, back?: () => void) {
       download(rec, [Number(b.dataset.s)]);
       b.classList.add("q"); b.innerHTML = '<span class="pill">في الانتظار</span>';
     }));
-    $("d-all").onclick = () => { download(rec, surahs.map((_, i) => i + 1)); toast("بدأ التحميل، يمكنك متابعة القراءة"); };
+    $("d-all").onclick = async () => { if (!(await roomOk(reciterBytes(rec)))) return; download(rec, surahs.map((_, i) => i + 1)); toast("بدأ التحميل، يمكنك متابعة القراءة"); };
     $("d-use").onclick = () => { settings.reciter = rec; saveSettings(); render(); };
     const del = document.getElementById("d-del");
     if (del) del.onclick = async () => {

@@ -8,7 +8,7 @@ const PRECACHE = [];
 const SHELL = "tilawa-shell-" + BUILD;
 // ملفات لا تتغير (الخطوط، بيانات المصحف، مشغّل محرك التلاوة): تبقى بين التحديثات فلا تُنزَّل من جديد ولا تضيع
 const DATA = "tilawa-data-v1";
-const engine = (u) => /\/v2\/(reference|runtime)\//.test(u);
+const engine = (u) => /\/v\d+\/(reference|runtime)\//.test(u);
 const keeps = (u) => /\/(fonts|v1)\//.test(u) || engine(u);
 
 self.addEventListener("install", (e) => {

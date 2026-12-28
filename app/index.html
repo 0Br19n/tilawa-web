@@ -9,11 +9,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="تلاوة" />
 <title>تلاوة</title>
-  <script type="module" crossorigin src="./assets/index-CRA5gnmM.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-ZLIfgmeR.css">
+  <script type="module" crossorigin src="./assets/index-Dx2z8lAa.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-snktAQSE.css">
 </head>
 <body>
 <div id="splash"><img src="./icon.svg?v=2" alt="" width="104" height="104" /><p>تلاوة</p></div>
+<script>
+// (review 12-24) A browser too old to read the app's script at all stayed on this screen for ever, with no word.
+// Written in the oldest syntax on purpose. The app's own script sets window.__read as its first act.
+// (After the page's «load», by which a script that could be read has run: a slow line alone never shows this.)
+window.addEventListener("load", function () { setTimeout(function () {
+  var sp = document.getElementById("splash");
+  if (!sp || window.__read) return;
+  var p = document.createElement("p");
+  p.style.cssText = "font:15px/1.9 sans-serif;max-width:300px;text-align:center;margin:18px auto 0;padding:0 16px";
+  p.textContent = "لم يفتح التطبيق: متصفح النظام على هذا الجهاز قديم. حدّث «Android System WebView» و«Chrome» من متجر Play ثم افتح التطبيق من جديد.";
+  sp.appendChild(p);
+}, 3000); });
+</script>
 
 <header id="top">
   <span class="tops"><button id="bm" class="icon" aria-label="علامة على هذه الصفحة">
@@ -27,30 +40,36 @@
     <button id="search-top" class="icon" aria-label="البحث في القرآن">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
     </button>
+    <button data-open="settings" id="set-top" class="icon" aria-label="الإعدادات">
+      <svg viewBox="0 0 24 24"><path d="M10.3 3.6a1.8 1.8 0 0 1 3.4 0l.3 1a1.8 1.8 0 0 0 2.6 1.1l.9-.5a1.8 1.8 0 0 1 2.4 2.4l-.5.9a1.8 1.8 0 0 0 1.1 2.6l1 .3a1.8 1.8 0 0 1 0 3.4l-1 .3a1.8 1.8 0 0 0-1.1 2.6l.5.9a1.8 1.8 0 0 1-2.4 2.4l-.9-.5a1.8 1.8 0 0 0-2.6 1.1l-.3 1a1.8 1.8 0 0 1-3.4 0l-.3-1a1.8 1.8 0 0 0-2.6-1.1l-.9.5a1.8 1.8 0 0 1-2.4-2.4l.5-.9a1.8 1.8 0 0 0-1.1-2.6l-1-.3a1.8 1.8 0 0 1 0-3.4l1-.3a1.8 1.8 0 0 0 1.1-2.6l-.5-.9a1.8 1.8 0 0 1 2.4-2.4l.9.5a1.8 1.8 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
   </span>
 </header>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <main id="pager" aria-label="المصحف"></main>
 
+<div id="wird-bar" hidden><span id="wird-name"></span><button id="wird-x" type="button" aria-label="خروج من الورد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="cue" hidden></div>
-<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span><button id="go-here" type="button">تابع من هنا</button></div>
+<div id="tq-bar"><button id="tq-again" class="icon big" type="button" aria-label="أعد السماع"><svg viewBox="0 0 24 24"><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7M5.5 4.5v3.3h3.3"/></svg></button><div class="pl-info"><b>التلقين</b><small id="tq-rec"></small></div><button id="tq-prev" class="icon" type="button" aria-label="المقدار السابق"><svg viewBox="0 0 24 24"><path d="M7 6v12M17 6l-8 6 8 6z"/></svg></button><button id="tq-next" class="icon" type="button" aria-label="المقدار التالي"><svg viewBox="0 0 24 24"><path d="M17 6v12M7 6l8 6-8 6z"/></svg></button><button id="tq-min" class="dk pl-back" type="button" aria-label="رجوع للشريط"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>رجوع</span></button><button id="tq-stop" class="icon" type="button" aria-label="إنهاء التلقين"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+<div id="live-chip" hidden><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></span><span id="live-txt">يبحث عن موضعك…</span><span id="live-count"></span></div>
 
 <section id="blind" hidden aria-live="polite">
   <div class="bl-head"><b id="bl-where">تسميع بلا مصحف</b><small id="bl-sub"></small></div>
   <div id="bl-text" class="bl-text"></div>
   <p id="bl-empty" class="bl-empty">اضغط الميكروفون واقرأ من حفظك من أي موضع.<br>لن يظهر المصحف، وتظهر هنا الكلمات التي قرأتها فقط، والأخطاء بالأحمر.</p>
 </section>
-<button id="hint" hidden aria-label="افتح عليّ"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>افتح عليّ</span></button>
+<div id="hint" hidden role="group" aria-label="افتح عليّ"><button type="button" data-h="word" aria-label="افتح عليّ كلمة">كلمة</button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><button type="button" data-h="ayah" aria-label="افتح عليّ الآية">آية</button></div>
 
 <button id="vmode" hidden aria-label="بلا مصحف"><svg viewBox="0 0 24 24"><path d="M12 6.5C10.2 5.2 7.6 4.6 4 4.8v13c3.6-.2 6.2.4 8 1.7 1.8-1.3 4.4-1.9 8-1.7v-13c-3.6-.2-6.2.4-8 1.7zM12 6.5v13"/></svg><span>بلا مصحف</span></button>
-<div id="player" hidden>
+<div id="player" class="mini" hidden>
   <button id="pl-toggle" class="icon big" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24"><path id="pl-icon" d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
-  <div class="pl-info"><b id="pl-title"></b><small id="pl-reciter"></small></div>
+  <div class="pl-info" id="pl-info"><b id="pl-title"></b><small id="pl-reciter"></small></div>
   <button id="pl-prev" class="icon" aria-label="الآية السابقة"><svg viewBox="0 0 24 24"><path d="M7 6v12M17 6l-8 6 8 6z"/></svg></button>
   <button id="pl-next" class="icon" aria-label="الآية التالية"><svg viewBox="0 0 24 24"><path d="M17 6v12M7 6l8 6-8 6z"/></svg></button>
-  <button id="pl-dl" class="icon" aria-label="تحميل السورة للاستماع بلا إنترنت"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
   <button id="pl-rep" class="rep" aria-label="عدد تكرار كل آية">×١</button>
+  <button id="pl-max" class="icon" aria-label="افتح شريط الاستماع"><svg viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></svg></button>
+  <button id="pl-min" class="dk pl-back" aria-label="رجوع للشريط"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>رجوع</span></button>
   <button id="pl-close" class="icon" aria-label="إغلاق المشغّل"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
 </div>
 
@@ -59,10 +78,11 @@
   <button id="veil" class="dk" aria-pressed="false" aria-label="إخفاء الآيات"><svg viewBox="0 0 24 24"><path class="eye" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle class="eye" cx="12" cy="12" r="2.8"/><path class="slash" d="M4 4l16 16"/></svg><span>إخفاء</span></button>
   <button id="mic" class="mic" aria-label="ابدأ التلاوة">
     <span class="lvl" id="lvl"></span>
+    <span id="mode-tag" hidden></span>
     <svg class="glyph" viewBox="0 0 24 24"><path id="mic-glyph" d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"/></svg>
   </button>
-  <button id="pron" class="dk" aria-pressed="false" aria-label="كشف أخطاء التجويد"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span>التجويد</span></button>
-  <button data-open="settings" class="dk"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>الإعدادات</span></button>
+  <button id="pron" class="dk" aria-pressed="false" aria-label="وضع القراءة"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lg">وضع القراءة</span><span class="sm">القراءة</span></button>
+  <button data-open="listen" class="dk"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>السماع</span></button>
 </nav>
 
 <div id="scrim" hidden></div>

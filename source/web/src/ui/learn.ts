@@ -1,6 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
+import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, plainKeep, ignored, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, skipSpans, extra, liveCount } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, outOfWird, takeBack, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -59,7 +60,7 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   const s0 = itemAt(steps, i), st = heard ? { ...s0, listen: false } : s0;
   const [fs, fa, fw] = unkey(itemAt(st.keys, 0));
   const first = ayahAt(ayahId(fs, fa)).w.slice(fw - 1, fw + 2).join(" ");
-  if (!st.listen) { if (back) toast(`ابدأ من «${esc(first)}»`, "", 2400); return; }
+  if (!st.listen) { if (back) toast(`ابدأ من «<span class="qw">${esc(first)}</span>»`, "", 2400); return; }
   // تلقين: the engine hears nothing while the reciter's voice plays, then the reciter repeats it
   const [ls, la] = unkey(itemAt(st.keys, st.keys.length - 1));
   const l = live;
@@ -67,28 +68,41 @@ export async function drillCue(steps: DrillStep[], i: number, back: boolean, hea
   S.cueSay = "استمع للجزء الملوّن"; syncSeg();
   l.muted = true;
   await new Promise<void>((res) => setTimeout(res, back ? 1100 : 300));
-  await listenOnce(ayahId(fs, fa), ayahId(ls, la));
+  if (live !== l) { S.cueSay = null; syncSeg(); return; } // (stopped in the meantime: the reciter does not start)
+  const said = await listenOnce(ayahId(fs, fa), ayahId(ls, la));
+  if (!said && live === l) toast("تعذّر تشغيل صوت القارئ<br><small>كرّر الجزء من المصحف، أو حمّل السورة للاستماع بلا إنترنت</small>", "", 4000);
   S.cueSay = null;
   if (live !== l) { syncSeg(); return; }
   l.muted = false;
   S.quietUntil = Date.now() + 1200;
   S.cueSay = "كرّر الجزء الملوّن"; syncSeg(); S.cueSay = null;
 }
-/** the reciter reads ayahs from..to once; resolves when it ends (or is stopped) */
-export function listenOnce(from: number, to: number): Promise<void> {
+/** the reciter reads ayahs from..to once; resolves when it ends (or is stopped): true if his voice was really heard.
+ *  (7.32) A sound that never starts (no connection, a line too weak) is given up after a while instead of being waited
+ *  for without end. */
+export function listenOnce(from: number, to: number, cut?: [number, number]): Promise<boolean> {
   return new Promise((resolve) => {
-    let res = resolve;
     const prev = player.onState;
-    let begun = false;
+    let begun = false, heard = false, over = false, still = 0, watch = 0;
+    const end = () => { if (over) return; over = true; clearInterval(watch); player.onState = prev; document.body.classList.remove("talqin"); resolve(heard); };
     player.onState = (playing, err) => {
       prev(playing, err);
       if (playing) begun = true;
-      else if (begun || err) { player.onState = prev; res(); }
+      else if (begun || err) end();
     };
     document.body.classList.add("talqin");
-    const done = res; res = (() => { document.body.classList.remove("talqin"); done(); }) as typeof res;
-    player.play(from, to, 1);
-    setTimeout(() => { if (!begun) { player.onState = prev; res(); } }, 15000); // (no audio: no internet and not downloaded)
+    player.play(from, to, 1, 1, cut);
+    let last = -1;
+    watch = window.setInterval(() => {
+      const at = player.pos;
+      if (at > 0) heard = true;
+      // (stopped, by its end or by the take's: also before its sound had begun, where this used to wait for ever, the
+      // player hidden by «talqin» from then on)
+      if (!player.playing) return end();
+      // (the sound stands still: not begun yet, or cut off in the middle)
+      still = at === last ? still + 1 : 0; last = at;
+      if (still >= 60) { player.stop(); end(); } // (12 seconds)
+    }, 200);
   });
 }
 /** A page of the memorization wird read for its last time: the next page of the same part of the wird comes by itself
@@ -117,6 +131,7 @@ export function wirdNext(p: number, role: "new" | "near" | "far") {
       : tasmeeOf(pl, role).left.length ? "تسميعه" : hasQuiz(pl, role) && !quizOk(pl, role) ? "اختباره" : "";
     stopLive().then(() => {
       toast(owes ? `أتممت قراءة ${name} ✓<br>بقي <b>${owes} غيباً</b>، من ورد الحفظ` : `أتممت ${name} اليوم ✓`, "", 4200);
+      lockDone("hifz"); // (the wird's reading all done: the mushaf is free again; with another part left, it stays locked)
       if ($("sheet").hidden) hifzSheet();
     });
   }, 1600);
@@ -124,7 +139,7 @@ export function wirdNext(p: number, role: "new" | "near" | "far") {
 /** A full pass over a page of today's ورد: count it and tell the reciter. */
 export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   if (S.exam) return null; // a recital from memory is judged by itself, and is not a reading of the wird
-  if (plainTake && !plainKeep) return null; // free reading is not a repetition of what is being memorized
+  if (plainTake && !checkTake) return null; // reading with الأخطاء off, outside the wird, is not a repetition of what is being memorized
   const plan = loadPlan();
   // Outside a take started from a wird: today's new page is not counted at all, and a page of الجوار, المراجعة or
   // التثبيت read to its end is counted quietly, without being started over for its next time.
@@ -136,6 +151,7 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   // ورد التثبيت counts the whole page (a half of the memorization wird is not one)
   const th = !half ? thabitCount(p, !r.role) : null;
   if (r.role || th) S.passes++;
+  syncLock(); // (a page sent back to be read is read: today's pages of the wird may have changed)
   if (!inWird) { if (r.role) syncReminder(); return r.role || th ? { again: false } : null; }
   if (!r.role) return th;
   syncReminder(); // what is left of today's wird has changed
@@ -170,9 +186,21 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
   wirdNext(p, r.role);
   return { again: false };
 }
+/** the start of the basmala in the engine's letters, as it gives what it heard («بِسۡ…», «…ِسۡمِ…») */
+const BASMALA = /^بiس|iسمi/;
 export function onChecker(e: CheckerEvent) {
   if (!settings.showMistakes || plainTake) return;
   const l = e.location;
+  // Between a surah's last words and the first ones heard of the next, the reciter says the basmala, and the engine
+  // lines it up against the words around it: «بسم الله» against «نصر الله» made a mistake of تفخيم there, and its
+  // madds a «تقصير المدّ» some ayahs back (the owner: «البسملة بين السور أحياناً يحسبها خطأ»). What the engine first
+  // says in that gap is not about the reciter's reading; a mistake it had already raised before the gap is.
+  if ((e.state === "suspected" || e.state === "confirmed") && !seenIds.has(e.id)) {
+    seenIds.add(e.id);
+    if (lastPos && surahEnding(lastPos) && typeof e.timeMs === "number" && e.timeMs - lastPosMs > 1500) { ignored.add(e.id); return; }
+    // (and the basmala itself given as the wrong word or the added one at a surah's opening: «بسم الله» for «حمٓ»)
+    if ((e.errorClass === "wrong_word" || e.errorClass === "added_word") && l.ayah === 1 && l.word <= 3 && l.surah !== 1 && BASMALA.test(e.observed ?? "")) { ignored.add(e.id); return; }
+  }
   // starting a page over (repetitions) looks to the engine like a jump: its reaction there is not the reciter's mistake
   if (e.state === "suspected" || e.state === "confirmed") {
     if (ignored.has(e.id) || Date.now() < S.quietUntil || (repeatPage && pageOf(ayahId(l.surah, l.ayah)) !== repeatPage)) { ignored.add(e.id); return; }
@@ -181,11 +209,19 @@ export function onChecker(e: CheckerEvent) {
     if (lastPos && (S.held || run >= SETTLED) && (ord(at) > ord(lastPos) + 6 || halfOf(at) < halfOf(back(lastPos, 2)) - 1)) { ignored.add(e.id); return; }
   }
   const k = wkey(l.surah, l.ayah, l.word);
+  // (a quiz: only its question is judged; what the engine thinks of another place is not the reciter's)
+  if (S.exam && !S.goingOn && (e.state === "suspected" || e.state === "confirmed") && !(S.exam.parts[S.exam.i]?.keys.includes(k) ?? true)) { ignored.add(e.id); return; }
+  // (a wird's take: a place out of what is being read is not followed, and nothing there is a mistake)
+  if ((e.state === "suspected" || e.state === "confirmed") && outOfWird({ id: ayahId(l.surah, l.ayah), w: l.word })) { ignored.add(e.id); return; }
+  // a mistake the reciter removed in this take stays removed, whatever the engine says of that word afterwards
+  if ((e.state === "suspected" || e.state === "confirmed") && dismissed.has(k)) { ignored.add(e.id); return; }
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
+    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
     return;
   }
+  if (omitted.delete(e.id) && e.state !== "confirmed") flushPend(); // (taken back: what waited behind it was read)
   const ow = owed.get(e.id);
   if (ow) { owed.delete(e.id); mushaf.setOwed(ow, false); }
   if (e.state === "confirmed") {
@@ -194,6 +230,8 @@ export function onChecker(e: CheckerEvent) {
     const word = ayahOr(ayahId(l.surah, l.ayah))?.w[l.word - 1] ?? "";
     const from0 = { id: ayahId(l.surah, l.ayah), w: l.word };
     const skip = e.errorClass === "skipped_passage";
+    // (التنقّل: the reciter goes where they like, and nothing is counted for what lies between)
+    if (skip && roam()) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; }
     // the engine can take a while to be sure of a skip. If the reciter was already stopped for it (and may have gone
     // back for it since), it has been announced and dealt with
     const known = skip && stops.some((o) => Math.abs(o - ord(from0)) <= 3);
@@ -204,7 +242,7 @@ export function onChecker(e: CheckerEvent) {
       if (j) ks = [...wordsBetween(from0, back(j.to, 1))];
     }
     const at = back(from0, 1);
-    if (skip && !known && ks.length > SKIP_OK && settings.jump !== "follow" && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
+    if (skip && !known && ks.length > SKIP_OK && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
       // more than a few words were left out and the follow had gone along: stop until the reciter goes back for them
       S.heldBy = e.id; hold("forgot", lastPos, at);
     } else if (!known) {
@@ -213,12 +251,14 @@ export function onChecker(e: CheckerEvent) {
     }
     if (ks.length) {
       // (a word or two at its start may show as read: the engine's guess before it found where the reciter went)
-      mushaf.unsay(ks);
+      takeBack(ks);
       ks.slice(1).forEach((x) => mushaf.setMark(x, "skipped_passage"));
       skipSpans.set(e.id, ks);
     }
   } else if (e.state === "resolved" || e.state === "uncertain") {
-    if (S.heldBy === e.id && S.held) { S.held = null; S.heldBy = ""; $("live-chip").classList.remove("held"); }
+    // (the engine took back the skip it had stopped the follow at: the stop ends as any other, its marker with it.
+    // Until 7.37 the marker stayed, a «⋯» at the end of the text of «بلا مصحف» to the take's end)
+    if (S.heldBy === e.id && S.held) takeBackStop();
     if (S.confirmed.delete(e.id)) {
       mushaf.setMark(k, extra.get(k)?.cls ?? null);
       skipSpans.get(e.id)?.forEach((x) => mushaf.setMark(x, null));

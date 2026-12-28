@@ -1,19 +1,20 @@
 // ورد الحفظ: starting it, its sheet, and choosing what is already memorized.
 import { hifzSetup, mapView } from "./lazy";
-import { ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
+import { markTested, quizPassed, ensureDay, loadPlan, target, nearPages, needTest, tasmeeOf, hasQuiz, quizOk, halfName, dayProgress, revTarget, revCount, roundsRead, readDone, pagesN, lateDone, mustRead, testMax, quizSize, openToday, bumpReview, unbumpReview, savePlan, recordPass, releaseHeld, revNext, unpassPage } from "../hifz";
 import { tasmeePage, revQuiz, nextExam, qlenName } from "./exam";
-import { toast, closeSheet, S, $, ICON, openSheet, undoToast } from "./common";
+import { toast, closeSheet, S, $, ICON, openSheet, undoToast, ask } from "./common";
 import { mushaf } from "./app";
 import { pageSplit, arNum, ayahAt, TOTAL_PAGES, surahFirstPage, pageOf, surahs, juzFirstPage, surahAt, itemAt } from "../data";
-import { startLive, pagePassage, live, syncSeg, wirdSegment } from "./live";
+import { startLive, pagePassage, live, starting, syncSeg, wirdSegment } from "./live";
 import { drillOf, drillCue } from "./learn";
-import { syncReminder, pageLabel, pageFirstWords, widgetRows, wordsAfter, confirmDone } from "./widget";
+import { syncReminder, pageLabel, pageFirstWords, allRows, wordsAfter, confirmDone } from "./widget";
 import { memRanges, plural, wireGo } from "./shared";
-import { ensureThabit, loadThabit } from "../thabit";
-import { khatmToday, loadKhatm } from "../khatm";
 import { hifzHub } from "./hub";
+import { logW, WLOG, WDAYS } from "../wlog";
+import { lockWird, syncLock, partOf } from "./lock";
 
 export function startWird(only?: "new" | "near" | "far") {
+  if (live || starting) return void toast("أوقف التلاوة أولاً");
   const plan = ensureDay(loadPlan());
   if (!plan.day) return;
   const t = target(plan);
@@ -33,14 +34,15 @@ export function startWird(only?: "new" | "near" | "far") {
   const next = plan.day.newPages.find((p) => (plan.day!.reps[p] ?? 0) < t)
     ?? revNext(plan, "near") ?? revNext(plan, "far");
   if (!next) { const ex = nextExam(plan); if (ex) return ex(); }
-  if (!next) return toast("أتممت ورد اليوم، بارك الله فيك ✓");
+  if (!next) return toast("أتممت ورد اليوم ✓");
   readWird(plan, next);
 }
 /** a take of the wird's reading, from this page */
 export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
-  if (!plan.day) return;
+  if (!plan.day || live || starting) return;
   closeSheet();
   S.nextKind = "hifz";
+  lockWird("hifz", partOf(next), next); // (the mushaf keeps to the pages of this part of the wird until ✕ or the part is read)
   mushaf.go(next, false);
   if (plan.day.half && next === plan.day.newPages[0]) {
     const sp = pageSplit(next);
@@ -60,16 +62,21 @@ export function readWird(plan: ReturnType<typeof loadPlan>, next: number) {
 /** where a sheet was scrolled to, when it is drawn again after a tap in it (0 when it is opened afresh) */
 export const sheetAt = (title: string) => ($("sheet-title").textContent === title && !$("sheet").hidden ? $("sheet-body").scrollTop : 0);
 /** which of الجوار / المراجعة is opened page by page (kept: who counts page by page finds it open) */
-export const pbpOpen = new Set<string>((() => { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.pbp") ?? "[]"); return Array.isArray(v) ? v.filter((x) => x === "near" || x === "far") : []; } catch { return []; } })());
+export const pbpOpen = new Set<string>((() => { try { const v: unknown = JSON.parse(localStorage.getItem("tasmee.pbp") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^(m-)?(new|near|far)$/.test(x)) : []; } catch { return []; } })());
 /** the plan put back as it was before a tap made by mistake */
-export function undoPlan(before: string) {
-  localStorage.setItem("tasmee.hifz", before);
+/** `before`: the plan, the wird's log and its days as they were (the three that a counted reading writes to: until
+ *  7.37 the plan alone was put back, and the log kept the lines of a reading taken back) */
+const PLAN_KEYS = ["tasmee.hifz", WLOG, WDAYS];
+export const planNow = () => PLAN_KEYS.map((k) => localStorage.getItem(k));
+export function undoPlan(before: (string | null)[]) {
+  PLAN_KEYS.forEach((k, i) => { try { if (before[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, before[i]!); } catch { /* full: left as it is */ } });
   syncSeg(); syncReminder();
   if ($("sheet-title").textContent === "ورد الحفظ" && !$("sheet").hidden) hifzSheet();
 }
 /** (the automated tests work the sheets with every fold open) */
 export const foldsOpen = !!navigator.webdriver;
 export function hifzSheet() {
+  syncLock();
   const plan = ensureDay(loadPlan());
   if (!plan.enabled || !plan.day) return hifzSetup();
   const d = plan.day;
@@ -107,14 +114,14 @@ export function hifzSheet() {
         if (ts.all.length) { const nx = ts.left.find((p) => needTest(plan, p)); row(r, `تسميع ${nm}`, !ts.left.length ? "اجتزته ✓" : `${ts.all.length > 1 ? `بقي ${pagesN(ts.left.length)} · ` : ""}صفحة صفحة، غيباً · أقصى الأخطاء ${arNum(testMax(plan, r))} للصفحة${nx ? again([nx]) : " · بعد قراءتها"}`, nx ? `<button class="btn" data-tasmee="${nx}">${ICON.mic} ابدأ</button>` : ""); }
         if (hasQuiz(plan, r)) row(r, `اختبار ${nm}`, quizOk(plan, r) ? "اجتزته ✓ · الإعادة للتجربة ونتيجتك محفوظة" : `${plural(quizSize(plan, r).n, "سؤال واحد", "سؤالان", "أسئلة", "سؤالاً")}، كل سؤال ${qlenName(quizSize(plan, r).len)} · أقصى الأخطاء ${arNum(testMax(plan, r, true))}${ready ? again(r === "near" ? near : d.farPages) : ` · بعد إتمام قراءة ${nm}`}`, quizOk(plan, r) ? `<button class="btn" data-quiz="${r}" data-again="1">${ICON.target} أعد</button>` : ready ? `<button class="btn" data-quiz="${r}">${ICON.target} ابدأ</button>` : "");
       }
-      const wr = widgetRows(plan, ensureThabit(loadThabit(), plan.memorized), khatmToday(loadKhatm()));
+      const wr = allRows(plan);
       const newCards = d.newPages.length ? d.newPages.map((p) => {
       const n = d.reps[p] ?? 0;
       const sp = d.half ? pageSplit(p) : null;
       const seg = sp ? (d.half === 1 ? `من أول الصفحة إلى آية ${arNum(ayahAt(sp.id).a)}` : `من بعد آية ${arNum(ayahAt(sp.id).a)} إلى آخر الصفحة`) : "";
       return `<div class="newcard ${n >= t ? "done" : ""}"><button class="nc-main" data-page="${p}"><span class="nc-pg">صفحة ${arNum(p)}${d.half ? ` · ${halfName(d.half)}` : ""}</span><span class="qtxt">${d.half === 2 && sp ? wordsAfter(sp) : pageFirstWords(p)}…</span><small>${seg || pageLabel(p)}</small>${(() => { const dr = drillOf(p); return dr ? `<small class="nc-drill">بالربط: ${dr.step.label} · ${arNum(dr.at.s + 1)} من ${arNum(dr.steps.length)} خطوات</small>` : ""; })()}${n >= t ? `<small class="nc-drill">تمّت القراءة ✓</small>` : ""}</button>
         <div class="nc-count"><button data-rep="-1:${p}" aria-label="أنقص">−</button><output>${arNum(Math.min(n, t))}<small>/${arNum(t)}</small></output><button data-rep="1:${p}" aria-label="زد">+</button></div></div>`;
-    }).join("") : d.heldPages?.length ? `<p class="note held">بقي من مراجعة يومٍ سابق شيء، فالجديد (${d.half ? `${halfName(d.half)} من ` : ""}صفحة ${d.heldPages.map(arNum).join(" و")}) ينتظر حتى تتمّ الجوار والمراجعة، كما اخترت في إعدادات الخطة.</p>` : `<p class="note">${plan.memorized.length >= TOTAL_PAGES ? "أتممت حفظ القرآن كله، بارك الله لك. بقي لك الجوار والمراجعة." : "لا جديد اليوم."}</p>`;
+    }).join("") : d.heldPages?.length ? `<p class="note held">بقي من مراجعة يومٍ سابق شيء، فالجديد (${d.half ? `${halfName(d.half)} من ` : ""}صفحة ${d.heldPages.map(arNum).join(" و")}) ينتظر حتى تتمّ الجوار والمراجعة، كما اخترت في إعدادات الخطة.</p>` : `<p class="note">${plan.memorized.length >= TOTAL_PAGES ? "أتممت حفظ القرآن كله، بقي لك الجوار والمراجعة." : "لا جديد اليوم."}</p>`;
       const part = (k: "new" | "near" | "far", icon: string, name: string, manual: string) => {
         const r = wr.find((x) => x.go === `go:${k}`);
         if (!r) return "";
@@ -122,7 +129,7 @@ export function hifzSheet() {
         const state = r.done ? "تمّ ✓" : r.x ? `${r.n && !/^[٠0]\//.test(r.n) ? `قرأت ${r.n.replace("/", " من ")}` : "لم يُقرأ بعد"}${rows[k].length ? ` · ثم ${k === "new" || tasmeeOf(plan, k as "near" | "far").all.length ? "تسميعه" : "اختباره"} غيباً` : ""}` : `قُرئ ✓${owes ? ` · بقي ${r.a === "اختبار" ? "الاختبار" : "التسميع"}` : ""}`;
         return `<div class="wpart${r.done ? " done" : ""}">
           <div class="wp-top"><span class="wp-ic">${icon}</span><span class="wp-t"><b>${name}</b><small>${r.s}</small></span>
-            ${r.done ? `<span class="wp-ok">${ICON.check}</span>` : `${r.x ? `<button class="wp-b" data-done3="${k}">أتممت</button>` : ""}<button class="wp-b go" data-go3="${k}" ${k === "new" ? 'id="hz-go"' : ""}>${r.a || "ابدأ"}</button>`}</div>
+            ${r.done ? `<span class="wp-ok">${ICON.check}</span>` : `${r.x ? `<button class="wp-b" data-done3="${k}">أتممت</button>` : owes ? `<button class="wp-b" data-sheikh="${k}">عند شيخ</button>` : ""}<button class="wp-b go" data-go3="${k}" ${k === "new" ? 'id="hz-go"' : ""}>${r.a || "ابدأ"}</button>`}</div>
           <details class="wp-more" data-pbp="m-${k}" ${pbpOpen.has(`m-${k}`) || foldsOpen ? "open" : ""}><summary><span>${state}</span><em>تعديل يدوي</em></summary>${manual}${rows[k].join("")}</details></div>`;
       };
       const held = !d.newPages.length && d.heldPages?.length;
@@ -146,7 +153,7 @@ export function hifzSheet() {
   body.querySelectorAll<HTMLElement>("[data-round]").forEach((b) => (b.onclick = () => {
     const [dv, role] = b.dataset.round!.split(":") as [string, "near" | "far"];
     const pl = ensureDay(loadPlan());
-    const before = JSON.stringify(pl);
+    const before = planNow();
     if (dv === "1") {
       if (readDone(pl, role)) return;
       if (bumpReview(pl, role)) toast(`أتممت المراجعة ✓ ظهر جديد اليوم`, "", 3000);
@@ -155,12 +162,15 @@ export function hifzSheet() {
     syncSeg(); syncReminder(); hifzSheet();
   }));
   $("hz-map").onclick = () => mapView(hifzSheet);
+  body.querySelectorAll<HTMLElement>("[data-sheikh]").forEach((b) => (b.onclick = () => sheikhDone(b.dataset.sheikh as "new" | "near" | "far")));
   $("hz-edit").onclick = () => hifzSetup(true);
   body.querySelectorAll<HTMLElement>("[data-rep]").forEach((b) => (b.onclick = () => {
     const [dv = NaN, pg = NaN] = b.dataset.rep!.split(":").map(Number);
     const pl = ensureDay(loadPlan());
     if (!pl.day!.newPages.includes(pg)) return hifzSheet(); // (the day turned while the sheet was open)
-    pl.day!.reps[pg] = Math.max(0, Math.min(t, (pl.day!.reps[pg] ?? 0) + dv));
+    const was = pl.day!.reps[pg] ?? 0;
+    pl.day!.reps[pg] = Math.max(0, Math.min(t, was + dv));
+    if (pl.day!.reps[pg] !== was) logW(`قراءة الجديد · صفحة ${arNum(pg)}: ${arNum(pl.day!.reps[pg]!)} من ${arNum(t)}`, { by: "hand", day: pl.day!.key, ...(pl.day!.reps[pg]! >= t ? { ok: true } : {}) });
     savePlan(pl); syncSeg(); syncReminder(); hifzSheet();
   }));
   body.querySelectorAll<HTMLElement>("[data-tick]").forEach((b) => (b.onclick = () => {
@@ -242,4 +252,23 @@ export function memPicker(host: HTMLElement, has: (pg: number) => boolean, apply
   if (opts.remove) q("#mpk-rm").onclick = () => go(false);
   draw();
   return { redraw: draw, pending: pagesNow, clear };
+}
+
+/** «عند شيخ»: the part's recital from memory (or its quiz) was done before a teacher: counted as passed, and so written
+ *  in سجل الأوراد. With «تراجع». */
+async function sheikhDone(k: "new" | "near" | "far") {
+  if (live) return void toast("أوقف التلاوة أولاً");
+  const name = k === "new" ? "الجديد" : k === "near" ? "الجوار" : "المراجعة";
+  const pl0 = ensureDay(loadPlan());
+  const quiz = k !== "new" && hasQuiz(pl0, k) && !quizOk(pl0, k);
+  const what = quiz ? `اختبار ${name}` : `تسميع ${name}`;
+  if (!(await ask(`سمّعت ${name} عند شيخ؟`, `يُحسب <strong>${what}</strong> مجتازاً اليوم، ويُكتب في سجل الأوراد أنه عند شيخ.`, "نعم، اجتزته", { no: "لا" }))) return;
+  const keys = ["tasmee.hifz", WLOG, WDAYS], before = keys.map((x) => localStorage.getItem(x));
+  const pl = ensureDay(loadPlan()), d = pl.day!;
+  if (k === "new") { for (const p of d.newPages) if (!d.tested?.includes(p)) markTested(pl, p); }
+  else { for (const p of tasmeeOf(pl, k).left) markTested(pl, p); if (hasQuiz(pl, k) && !quizOk(pl, k)) quizPassed(pl, k); }
+  releaseHeld(pl); savePlan(pl);
+  logW(`${what}: اجتزته عند شيخ`, { ok: true, by: "sheikh", day: d.key });
+  syncSeg(); syncReminder(); hifzSheet();
+  undoToast(`حُسب ${what} مجتازاً عند شيخ ✓`, () => { keys.forEach((x, i) => (before[i] == null ? localStorage.removeItem(x) : localStorage.setItem(x, before[i]!))); syncSeg(); syncReminder(); hifzSheet(); }, 8000);
 }

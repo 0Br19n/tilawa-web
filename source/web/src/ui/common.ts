@@ -6,6 +6,7 @@ import type { Exam } from "./exam";
 import { setLatinDigits, arNum, usesLatinDigits, dg } from "../data";
 import { booted, mushaf } from "./app";
 import { syncReminder } from "./widget";
+import { setTjScheme } from "../qpc";
 import { blindDirty } from "./veil";
 
 /** state shared by several parts of the screen (one object, so each part can change it) */
@@ -29,19 +30,31 @@ export const S: {
   /** the ayahs hidden for a recital from memory, and shown again when the take ends */
   veilWas: { veil: boolean; blind: boolean } | null;
   /** The last take, kept until the reciter has looked at its mistakes (and removed false ones). */
-  pending: { rec?: Blob; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
+  pending: { rec?: Blob | Promise<Blob | undefined>; times?: Record<number, [number, number]>; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
   resumeAt: number;
   /** `origin`: where the engine's evidence began when the stop was made (still the same there = the reciter never went back) */
-  held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string } | null;
+  held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string; far: boolean } | null;
   heldBy: string;
   /** (تلقين: «استمع» while the reciter's voice plays) */
   cueSay: string | null;
   /** the page a take of the wird is leaving (its end reached, and the next one is not the page after it) */
   leaving: number;
   exam: Exam | null;
+  /** the day a recital's result, being looked at, belongs to; and the day the take was begun on (data.ts: a day held) */
+  examDay: string;
+  takeDay: string;
   /** «اختبرني» is on: like a quiz, the place is not named */
   meQuiz: boolean;
+  /** «أضف خطأ» after a question: a tap on a word picks it */
+  pickWord: ((k: string) => void) | null;
+  pickCancel: (() => void) | null;
   meCue: string;
+  /** (7.29) the mushaf is locked to a wird's pages (ui/lock.ts): from a take started from the wird, until ✕, until the
+   *  wird's reading is done, or until something else is started */
+  wird: { kind: "hifz" | "thabit" | "khatm"; pages: number[]; part?: "new" | "near" | "far" | "must"; id?: string; done?: number[] } | null;
+  /** (7.30) التلقين (ui/talqin.ts): the stretch to repeat after the reciter now, its last word, the line shown above, and
+   *  what happens when its end is read. `passed`: its end was read (or the reciter is still reading: nothing counts) */
+  talqin: { keys: string[]; end: { id: number; w: number }; cue: string; passed: boolean; onEnd: () => void; again?: () => void; go?: (d: number) => void } | null;
 } = {
   sheetClose: null,
   sheetStep: null,
@@ -62,8 +75,14 @@ export const S: {
   cueSay: null,
   leaving: 0,
   exam: null,
+  examDay: "",
+  takeDay: "",
   meQuiz: false,
+  pickWord: null,
+  pickCancel: null,
   meCue: "",
+  wird: null,
+  talqin: null,
 };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -71,9 +90,10 @@ export const CLASS_AR: Record<string, string> = {
   wrong_word: "كلمة خاطئة", omitted_word: "كلمة ناقصة", added_word: "كلمة زائدة", skipped_passage: "تخطّي مقطع",
   manual: "خطأ سجّلته", hinted: "فُتح عليك", moved: "انتقال لموضع آخر",
   // (pronunciation, when the engine reports it)
-  short_vowel: "خطأ في الحركة", missing_shadda: "ترك الشدّة", madd_natural: "تقصير المدّ",
+  short_vowel: "خطأ في الحركة", long_vowel: "خطأ في حرف المدّ", vowel_length: "مدّ الحركة أو قصرها", missing_shadda: "ترك الشدّة", madd_natural: "تقصير المدّ",
   consonant_h_ha: "الهاء والحاء", consonant_ain_hamza: "العين والهمزة", consonant_sad_sin: "الصاد والسين", consonant_dad_dal: "الضاد والدال",
   consonant_ta_ta: "الطاء والتاء", consonant_qaf_kaf: "القاف والكاف", consonant_dhal_zay: "الذال والزاي", consonant_tha_sin: "الثاء والسين",
+  consonant_zha_dhal: "الظاء والذال", consonant_kha_ha: "الخاء والحاء", consonant_shin_sin: "الشين والسين",
   tafkheem: "التفخيم", ghunna: "الغنّة", qalqalah: "القلقلة",
 };
 export const I = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
@@ -97,6 +117,7 @@ export const ICON = {
   grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
   sliders: I("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"),
   book: I("M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"),
+  log: I("M5 5.5h14v14H5zM5 9.5h14M9 3.5v4M15 3.5v4M8 13h3M8 16h6"),
   up: I("M12 20V9M7 13.5l5-5 5 5M5 4h14"),
 };
 // the last twenty errors of the page, kept on the phone: something to go back to when a reader reports a fault
@@ -128,10 +149,25 @@ export function applyTheme() {
   const sh = (window as unknown as { Shell?: { night?(): boolean } }).Shell;
   const systemDark = sh?.night ? sh.night() : matchMedia("(prefers-color-scheme: dark)").matches;
   const dark = settings.theme === "dark" || (settings.theme === "auto" && systemDark);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0C1211" : "#F7F5EF");
-  (window as unknown as { Shell?: { theme(d: boolean): void } }).Shell?.theme(dark);
+  const de = document.documentElement;
+  de.dataset.theme = dark ? "dark" : "light";
+  de.dataset.accent = settings.accent;
+  de.dataset.nbg = settings.nightBg;
+  de.dataset.dbg = settings.dayBg;
+  // the phone's own bars and the page behind the app take the background chosen
+  const paper = getComputedStyle(de).getPropertyValue("--paper").trim() || (dark ? "#0C1211" : "#F7F5EF");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", paper);
+  const shell = (window as unknown as { Shell?: { theme(d: boolean): void; themeColor?(d: boolean, hex: string): void } }).Shell;
+  if (shell?.themeColor && /^#[0-9a-f]{6}$/i.test(paper)) shell.themeColor(dark, paper); else shell?.theme(dark);
+  applyDock();
   if (booted) syncReminder(); // (the home-screen widget follows the app's look)
+}
+/** the bar below: its four buttons in the order chosen in المظهر, two on each side of the microphone */
+export function applyDock() {
+  const el = (k: string) => (k === "veil" || k === "pron" ? document.getElementById(k) : document.querySelector<HTMLElement>(`#dock [data-open="${k}"]`));
+  settings.dock.forEach((k, i) => { const b = el(k); if (b) { b.style.gridColumn = String([1, 2, 4, 5][i]); b.style.gridRow = "1"; } });
+  const mic = document.getElementById("mic");
+  if (mic) { mic.style.gridColumn = "3"; mic.style.gridRow = "1"; }
 }
 // ---------- toast ----------
 export function toast(html: string, cls = "", ms = 2600): HTMLElement {
@@ -147,6 +183,9 @@ export function toast(html: string, cls = "", ms = 2600): HTMLElement {
 }
 /** a message with «تراجع»: a few seconds to take back what was just done */
 export function undoToast(html: string, undo: () => void, ms = 5000) {
+  // (one at a time: each puts back all that was there before it, so an older one pressed after a newer brought back
+  // what the newer had changed, and the newer after it what the older had taken back)
+  $("toast").querySelectorAll(".undo-t").forEach((x) => x.remove());
   const t = toast(`<span>${html}</span><button class="undo" type="button">تراجع</button>`, "act undo-t", ms);
   t.querySelector<HTMLElement>(".undo")!.onclick = () => { t.remove(); undo(); };
 }
@@ -274,13 +313,12 @@ export function init() {
   { let told = false; addEventListener("tasmee-save-failed", () => { if (told) return; told = true; setTimeout(() => ask("تعذّر الحفظ", "تخزين الجوال ممتلئ، فآخر ما فعلته لم يُحفظ. أفرغ مساحة من الجوال، ثم احفظ نسخة احتياطية من الإعدادات.", "فهمت", { no: "إغلاق" }), 300); }); }
   new MutationObserver(() => numFields($("sheet-body"))).observe($("sheet-body"), { childList: true, subtree: true });
   applyTheme();
+  setTjScheme(settings.tjScheme);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   (window as unknown as { onSystemTheme?: () => void }).onSystemTheme = applyTheme;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && settings.theme === "auto") applyTheme(); });
   // a message sits where the recitation bar is: the bar steps aside while one shows, so the two are never read through each other
-  // (how far down the messages reach: a quiz's question under the bar moves below a tall one instead of being covered)
-  const reach = () => document.body.style.setProperty("--toast-b", $("toast").childElementCount ? `${Math.ceil($("toast").getBoundingClientRect().bottom)}px` : "0px");
-  new MutationObserver(() => { document.body.classList.toggle("toasting", $("toast").childElementCount > 0); reach(); requestAnimationFrame(reach); }).observe($("toast"), { childList: true });
+  new MutationObserver(() => document.body.classList.toggle("toasting", $("toast").childElementCount > 0)).observe($("toast"), { childList: true });
   document.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest?.("#ask")) return;
     for (const sel of document.querySelectorAll<HTMLSelectElement>("select.sel")) {
@@ -312,5 +350,8 @@ export function init() {
       dragging = false; sh.style.transform = "";
       if (dy > 110) closeSheet();
     });
+    // (the phone took the finger for a gesture of its own: until 7.38 the sheet stayed where it had been drawn to, and
+    // the next scroll in it dragged it)
+    sh.addEventListener("touchcancel", () => { dragging = false; sh.style.transform = ""; });
   }
 }

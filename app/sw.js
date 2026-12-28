@@ -2,13 +2,13 @@
 // الصفحة نفسها: من الشبكة أولاً (لتصل التحديثات)، وإلا من النسخة المحفوظة.
 // باقي الملفات: من المحفوظ أولاً.
 // قائمة كل ملفات التطبيق ومحرك التلاوة، يملؤها precache.mjs بعد البناء، حتى يعمل التطبيق بلا إنترنت من أول فتحة
-const BUILD = "b3768c3e18";
-const PRECACHE = ["./assets/downloads-D0lNsDu0.js","./assets/history-Bp2Wh422.js","./assets/index-CRA5gnmM.js","./assets/index-ZLIfgmeR.css","./assets/memmap-DxgUpvx5.js","./assets/setup-B-LknT0Y.js","./assets/tour-B-PKlOzs.js","./assets/worker-DOSXu98g.js","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./fonts/uthmanic-hafs.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","https://tilawa.dev/v3/reference/ref-v3.json","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
+const BUILD = "070ffa65c8";
+const PRECACHE = ["./assets/downloads-DtzFOcoR.js","./assets/history-C75B8_xS.js","./assets/index-Dx2z8lAa.js","./assets/index-snktAQSE.css","./assets/memmap-BM7ujRNy.js","./assets/recworker-BPQPIggT.js","./assets/setup-DQFh3_Qr.js","./assets/tour-B5TY879h.js","./assets/worker-C5Szn164.js","./fonts/readex-pro-arabic-400-normal.woff2","./fonts/readex-pro-arabic-600-normal.woff2","./fonts/uthmanic-hafs.woff2","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./icon.svg","./manifest.webmanifest","./v1/mushaf-v2.json","./v1/tafsir/muyassar.json","./v1/waqf/Abdul_Basit_Murattal_192kbps.json","./v1/waqf/Abu_Bakr_Ash-Shaatree_128kbps.json","./v1/waqf/Alafasy_128kbps.json","./v1/waqf/Husary_128kbps.json","./v1/waqf/Minshawy_Murattal_128kbps.json","./v1/waqf/Saood_ash-Shuraym_128kbps.json","./v1/waqf/stops.json","./v1/words-v3.json","https://tilawa.dev/v3/reference/ref-v3.json","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.mjs","https://tilawa.dev/v3/runtime/ort/1.30.0/ort-wasm-simd-threaded.jsep.wasm"];
 // ملفات هذه النسخة (تتغير مع كل تحديث)
 const SHELL = "tilawa-shell-" + BUILD;
 // ملفات لا تتغير (الخطوط، بيانات المصحف، مشغّل محرك التلاوة): تبقى بين التحديثات فلا تُنزَّل من جديد ولا تضيع
 const DATA = "tilawa-data-v1";
-const engine = (u) => /\/v2\/(reference|runtime)\//.test(u);
+const engine = (u) => /\/v\d+\/(reference|runtime)\//.test(u);
 const keeps = (u) => /\/(fonts|v1)\//.test(u) || engine(u);
 
 self.addEventListener("install", (e) => {

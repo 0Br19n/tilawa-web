@@ -25,7 +25,7 @@ public class Shared extends ContentProvider {
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
         return ParcelFileDescriptor.open(file(u), ParcelFileDescriptor.MODE_READ_ONLY);
     }
-    @Override public String getType(Uri u) { return u.getLastPathSegment() != null && u.getLastPathSegment().endsWith(".wav") ? "audio/wav" : "application/octet-stream"; }
+    @Override public String getType(Uri u) { return u.getLastPathSegment() != null && u.getLastPathSegment().endsWith(".wav") ? "audio/wav" : u.getLastPathSegment().endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream"; }
     @Override public Cursor query(Uri u, String[] proj, String sel, String[] args, String sort) {
         try {
             File f = file(u);

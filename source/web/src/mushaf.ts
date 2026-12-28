@@ -1,6 +1,6 @@
-import { TOTAL_PAGES, arNum, quNum, ayahAt, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageRange, surahAt } from "./data";
+import { TOTAL_PAGES, arNum, quNum, ayahAt, ayahId, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageOf, pageRange, surahAt, ayahsN } from "./data";
 import { settings } from "./store";
-import { family, pageFont, type Layout, type MushafKind } from "./qpc";
+import { family, fontHere, pageFont, type Layout, type MushafKind } from "./qpc";
 
 /** words the printed mushaf writes as one (بعدما، إلياسين): the glyph at this position stands for two of our words */
 const MERGED: Record<string, number> = { "2:181": 3, "8:6": 4, "13:37": 8, "37:130": 3 };
@@ -21,13 +21,70 @@ function pageFoot(p: number) {
 const BASMALA = ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَـٰنِ", "ٱلرَّحِيمِ"].map(madinaText).join(" ");
 /** a surah's heading: its name in a plain framed band, where it was revealed and its ayahs either side */
 const surahBand = (sm: { name: string; mk: boolean; n: number }, cls: string) =>
-  `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${arNum(sm.n)} آية</span></div>`;
+  `<div class="${cls}"><span class="sb-side">${sm.mk ? "مكية" : "مدنية"}</span><span class="sb-name">سورة ${sm.name}</span><span class="sb-side">${ayahsN(sm.n)}</span></div>`;
 
+/**
+ * A finger on what is being read: nothing scrolls by itself under it, nor for a few seconds after it is lifted from a
+ * scroll or a long press; then the view follows the reading again (the owner: holding a word to mark it, the page
+ * moved under the finger and another word was marked). A short tap, which only shows or hides the bars, does not hold
+ * the follow back (the owner: «أضغط أخفي الشريط، بعدين ما يتحرك معي»). One for every view: the pages, the hidden
+ * page, the running text with no mushaf, and a quiz.
+ */
+export const touchHold = { until: 0, on: () => Date.now() < touchHold.until };
+const HOLD_AFTER = 4000, TAP_MS = 350, TAP_PX = 10;
+let thDown = 0, thX = 0, thY = 0, thMoved = false, thWired = false, thWas = 0;
+export function watchTouch(el: HTMLElement) {
+  el.addEventListener("pointerdown", (e) => {
+    thDown = Date.now(); thX = e.clientX; thY = e.clientY; thMoved = false;
+    if (touchHold.until !== Infinity) thWas = touchHold.until; // (what a short tap gives back: a tap changes nothing)
+    touchHold.until = Infinity;
+  }, true);
+  el.addEventListener("pointermove", (e) => { if (thDown && (Math.abs(e.clientX - thX) > TAP_PX || Math.abs(e.clientY - thY) > TAP_PX)) thMoved = true; }, true);
+  el.addEventListener("scroll", () => { if (thDown) thMoved = true; }, { capture: true, passive: true });
+  // (the phone takes the finger over once it starts to scroll: a quick flick is over before the page has moved)
+  el.addEventListener("pointercancel", () => { if (thDown) thMoved = true; }, true);
+  if (thWired) return;
+  thWired = true;
+  // (a finger that starts scrolling is "cancelled" as a pointer while it is still down: the touch itself says when
+  // it is lifted)
+  const lift = () => {
+    if (!thDown) return;
+    const tap = !thMoved && Date.now() - thDown < TAP_MS;
+    thDown = 0;
+    if (touchHold.until === Infinity) touchHold.until = tap ? thWas : Date.now() + HOLD_AFTER;
+  };
+  window.addEventListener("pointerup", lift, true);
+  const touchLift = (e: TouchEvent) => { if (!e.touches.length) lift(); };
+  window.addEventListener("touchend", touchLift, { capture: true, passive: true }); window.addEventListener("touchcancel", touchLift, { capture: true, passive: true });
+}
 export class Mushaf {
   readonly el: HTMLElement;
   private slides: HTMLElement[] = [];
   /** the slide of page p (all 604 are made at the start) */
   private slide(p: number) { return itemAt(this.slides, p - 1); }
+  /** (7.29) the pages that can be shown, in order: a wird's own while the mushaf is locked to it; null: all of them.
+   *  The others are taken out of the pager, so a swipe goes from one of the wird's pages to its next. */
+  private only: number[] | null = null;
+  private idx(p: number) { return this.only ? this.only.indexOf(p) : p - 1; }
+  private pageAt(i: number) { return this.only ? this.only[Math.min(this.only.length - 1, Math.max(0, i))] ?? this.cur : Math.min(TOTAL_PAGES, Math.max(1, i + 1)); }
+  /** can this page be shown now? */
+  shows(p: number) { return !this.only || this.only.includes(p); }
+  get locked() { return !!this.only; }
+  setOnly(pages: number[] | null) {
+    const want = pages && pages.length ? [...new Set(pages)].filter((x) => Number.isInteger(x) && x >= 1 && x <= TOTAL_PAGES).sort((a, b) => a - b) : null;
+    if ((want?.join() ?? "") === (this.only?.join() ?? "")) return;
+    this.only = want && want.length ? want : null;
+    const keep = this.only ? new Set(this.only) : null;
+    // (a page out of the pager is not laid out: it is drawn afresh when it comes back)
+    for (const q of [...this.rendered]) if (keep && !keep.has(q)) { this.slide(q).innerHTML = ""; this.rendered.delete(q); }
+    this.el.replaceChildren(...(this.only ? this.only.map((q) => this.slide(q)) : this.slides));
+    // the page in view stays if it is one of them; else the nearest of them
+    const was = this.cur;
+    const to = this.only ? (keep!.has(was) ? was : this.only.reduce((b, q) => (Math.abs(q - was) < Math.abs(b - was) ? q : b), itemAt(this.only, 0))) : was;
+    this.ensure(to);
+    this.el.scrollTo({ left: -this.idx(to) * this.width(), behavior: "auto" });
+    if (to !== was) { this.cur = to; this.listeners.forEach((f) => f(to)); }
+  }
   private rendered = new Set<number>();
   private cur = 1;
   private listeners: Listener[] = [];
@@ -36,6 +93,8 @@ export class Mushaf {
   readonly said = new Set<string>();
   readonly hints = new Set<string>(); // words revealed by الفتح
   readonly owed = new Set<string>(); // words the engine says were read past (not yet a confirmed mistake)
+  /** the word the reading is stopped at (read from elsewhere than here): shown as the place of a mistake, not revealed */
+  stop: string | null = null;
   heat: Record<string, number> = {}; // past mistakes per word, 1..5
   private curWord: string | null = null;
   private playingAyah: number | null = null;
@@ -97,6 +156,7 @@ export class Mushaf {
       }, 500);
     });
     host.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) cancel(); });
+    watchTouch(host);
     host.addEventListener("pointerup", cancel);
     host.addEventListener("pointercancel", cancel);
     host.addEventListener("scroll", cancel, { passive: true });
@@ -129,13 +189,22 @@ export class Mushaf {
 
   onPage(f: Listener) { this.listeners.push(f); }
   /** the pages' room changed (bars hidden or shown): lay them out again */
-  refit() { this.rendered.forEach((p) => this.fit(p)); this.go(this.cur, false); }
+  refit() {
+    // (7.34) the page in view at once, and the pages beside it one at a time after it has been drawn: all five
+    // measured in the tap that hides the bars made that tap slow to answer
+    const cur = this.cur;
+    if (this.rendered.has(cur)) this.fit(cur);
+    this.go(cur, false);
+    const rest = [...this.rendered].filter((p) => p !== cur).sort((x, y) => Math.abs(x - cur) - Math.abs(y - cur));
+    const step = () => { const p = rest.shift(); if (p === undefined) return; if (this.rendered.has(p)) this.fit(p); setTimeout(step, 0); };
+    requestAnimationFrame(() => setTimeout(step, 0));
+  }
   get page() { return this.cur; }
 
   private width() { return this.el.clientWidth || window.innerWidth; }
 
   private sync() {
-    const p = Math.min(TOTAL_PAGES, Math.max(1, Math.round(Math.abs(this.el.scrollLeft) / this.width()) + 1));
+    const p = this.pageAt(Math.round(Math.abs(this.el.scrollLeft) / this.width()));
     this.ensure(p);
     if (p !== this.cur) {
       this.cur = p;
@@ -145,40 +214,69 @@ export class Mushaf {
 
   go(p: number, smooth = true) {
     p = Math.min(TOTAL_PAGES, Math.max(1, p));
+    if (!this.shows(p)) return; // (locked to a wird: a page outside it is not gone to)
     this.ensure(p);
-    const far = Math.abs(p - this.cur) > 2;
-    this.el.scrollTo({ left: -(p - 1) * this.width(), behavior: smooth && !far ? "smooth" : "auto" });
+    const far = Math.abs(this.idx(p) - this.idx(this.cur)) > 2;
+    this.el.scrollTo({ left: -this.idx(p) * this.width(), behavior: smooth && !far ? "smooth" : "auto" });
     if (p !== this.cur) {
       this.cur = p;
       this.listeners.forEach((f) => f(p));
     }
   }
 
+  private ensT = 0;
+  /** the page and the ones on either side drawn now; the next ones out drawn (and far ones let go) once the swipe
+   *  has settled and the phone is idle: drawing a page in the middle of a swipe made it stutter */
   private ensure(p: number) {
-    for (let q = p - 2; q <= p + 2; q++) if (q >= 1 && q <= TOTAL_PAGES && !this.rendered.has(q)) this.render(q);
-    for (const q of [...this.rendered]) if (Math.abs(q - p) > 4) {
-      this.slide(q).innerHTML = "";
-      this.rendered.delete(q);
-    }
+    // (the neighbours are the pages on either side in the pager: with a wird's pages alone, its next and its one before)
+    const around = (c: number, n: number) => { const i = this.idx(c), out: number[] = []; if (i < 0) return out; for (let j = i - n; j <= i + n; j++) { if (this.only ? j >= 0 && j < this.only.length : j >= 0 && j < TOTAL_PAGES) out.push(this.pageAt(j)); } return out; };
+    // (7.34) nothing drawn yet (the app opening): the page itself first, and its neighbours once it has been shown.
+    // Three pages measured before the first one appeared was most of the wait at opening on a slow phone
+    if (!this.rendered.size) {
+      this.render(p);
+      requestAnimationFrame(() => setTimeout(() => { for (const q of around(this.cur, 1)) if (!this.rendered.has(q)) this.render(q); }, 0));
+    } else for (const q of around(p, 1)) if (!this.rendered.has(q)) this.render(q);
+    clearTimeout(this.ensT);
+    this.ensT = window.setTimeout(() => {
+      const later = (f: () => void) => ((window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((g: () => void) => setTimeout(g, 0)))(f, { timeout: 800 });
+      later(() => {
+        const at = this.cur;
+        for (const q of around(at, 2)) if (!this.rendered.has(q)) this.render(q);
+        const near = new Set(around(at, 4));
+        for (const q of [...this.rendered]) if (!near.has(q)) {
+          this.slide(q).innerHTML = "";
+          this.rendered.delete(q);
+        }
+      });
+    }, 300);
   }
 
   setHeat(h: Record<string, number>) {
     this.heat = h;
-    this.rerenderAll();
+    // the colours of the words drawn now, changed in place (drawing every page again made each mistake marked or
+    // removed slow on a phone)
+    const via = new Map<string, number>();
+    for (const [from, to] of this.alias) { const v = h[from]; if (v) via.set(to, Math.max(via.get(to) ?? 0, v)); }
+    this.el.querySelectorAll<HTMLElement>(".w[data-k]").forEach((el) => {
+      const k = el.dataset.k!, v = Math.max(h[k] ?? 0, via.get(k) ?? 0);
+      const c = el.className.replace(/(^|\s)h\d+(?=\s|$)/g, "");
+      el.className = v ? `${c} h${v}` : c;
+    });
   }
 
   rerenderAll() {
-    for (const q of [...this.rendered]) { this.rendered.delete(q); this.render(q); }
+    for (const q of [...this.rendered]) { this.holdScroll(q); this.rendered.delete(q); this.render(q); } // (held before: render() holds only a page still drawn)
   }
 
   /** switch between our mushaf and a printed one */
-  setKind(kind: MushafKind, layout: Layout | null) {
+  /** `show`: false at opening, when the page to show is not yet set (page 1 was drawn and measured for nothing) */
+  setKind(kind: MushafKind, layout: Layout | null, show = true) {
     this.kind = kind;
     this.layout = layout; // (our own mushaf draws its words with the printed pages' glyphs too)
     document.body.classList.toggle("printed", kind !== "app");
     document.body.dataset.mushaf = kind;
     this.rerenderAll();
-    this.go(this.cur, false);
+    if (show) this.go(this.cur, false);
   }
 
   /** `k2`: the second of two words a printed mushaf writes as one glyph; the glyph shows what either of them carries */
@@ -187,6 +285,7 @@ export class Mushaf {
     if (this.said.has(k) || (k2 && this.said.has(k2))) c += " said";
     if (this.hints.has(k) || (k2 && this.hints.has(k2))) c += " hint";
     if (this.owed.has(k) || (k2 && this.owed.has(k2))) c += " due";
+    if (this.stop && (this.stop === k || this.stop === k2)) c += " stop";
     const h = Math.max(this.heat[k] ?? 0, k2 ? this.heat[k2] ?? 0 : 0);
     if (h) c += " h" + h;
     const m = this.marks.get(k) ?? (k2 ? this.marks.get(k2) : undefined);
@@ -233,8 +332,9 @@ export class Mushaf {
     }
     if (id !== to + 1) console.warn("mushaf layout out of step on page", p, id, to);
     out.push(`</div><div class="qpc-msg">جارٍ تحميل الصفحة…</div></div>${pageFoot(p)}</div>`);
+    this.holdScroll(p);
     slide.innerHTML = out.join("");
-    this.rendered.add(p);
+    this.rendered.add(p); this.partEnds(slide);
     const kind = this.kind;
     pageFont(kind, p).then(() => {
       if (this.kind !== kind || !this.rendered.has(p)) return;
@@ -247,6 +347,7 @@ export class Mushaf {
     });
   }
 
+  private natW = new Map<string, number[]>();
   /** printed pages keep their lines: one size that fits the widest line and all 15 lines on the screen */
   private fitPrinted(p: number) {
     const page = this.slide(p).querySelector<HTMLElement>(".page.ready");
@@ -263,18 +364,27 @@ export class Mushaf {
     if (!H) return void requestAnimationFrame(() => this.fitPrinted(p));
     const rows = [...box.querySelectorAll<HTMLElement>(".ql")];
     const opening = page.classList.contains("opening");
-    box.style.fontSize = "100px";
-    box.style.width = "";
-    box.classList.add("measure");
-    const nat = rows.map((r) => (r.classList.contains("qh") || r.classList.contains("qb") ? 0 : r.scrollWidth));
+    // (the lines' own widths, measured once a page: they do not change with the room)
+    const nk = `${p}|${this.kind}|${rows.length}|${box.textContent?.length ?? 0}`;
+    let nat = this.natW.get(nk);
+    if (!nat) {
+      box.style.fontSize = "100px";
+      box.style.width = "";
+      box.classList.add("measure");
+      nat = rows.map((r) => (r.classList.contains("qh") || r.classList.contains("qb") ? 0 : r.scrollWidth));
+      box.classList.remove("measure");
+      if (nat.some((x) => x > 0)) { if (this.natW.size > 400) this.natW.clear(); this.natW.set(nk, nat); }
+    }
     const maxW = Math.max(1, ...nat);
-    box.classList.remove("measure");
     const n = opening ? 15 : rows.length;
     const byW = (W * 0.97 * 100) / maxW;
-    const fs = wide ? (opening ? Math.min(byW, H / 4) : byW) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
+    // (a long, narrow phone turned: the width alone makes three lines a screen, too big to read on; there the size
+    // shows some five lines, and the page is narrower than the screen. A squarer phone keeps the full width.)
+    const byLines = this.wideLines() ? this.screenH() / (this.wideLines() * 1.75) : Infinity;
+    const fs = wide ? (opening ? Math.min(byW, H / 4) : Math.min(byW, byLines)) : Math.min((W * 0.985 * 100) / maxW, H / (n * 1.45));
     const lh = opening ? fs * 1.9 : wide ? fs * 1.75 : H / n;
     body.classList.toggle("scroll", wide);
-    if (!wide) body.scrollTop = 0;
+    if (!wide) body.scrollTop = 0; else this.restoreScroll(p, body);
     box.style.fontSize = fs + "px";
     box.style.setProperty("--lh", lh + "px");
     const boxW = (maxW * fs) / 100;
@@ -321,17 +431,19 @@ export class Mushaf {
         : `<span class="am${seg}" data-k="${ay.s}:${ay.a}:0"><span>${quNum(ay.a)}</span></span>${isSajda(id) ? '<span class="sajda">۩</span>' : ""}</span> `);
     }
     out.push(`</div></div>${pageFoot(p)}</div>`);
+    this.holdScroll(p);
     slide.innerHTML = out.join("").replace(/<div class="txt"[^>]*><\/div>/g, "");
-    this.rendered.add(p);
-    this.fit(p);
-    if (!g) return;
+    this.rendered.add(p); this.partEnds(slide);
+    // (a page in its own font is hidden until the font is there: laid out then, not twice)
+    if (!g || this.fontReady(p)) this.fit(p);
+    if (!g) { if (this.layout && this.plainPages.has(p)) this.askFont(p); return; }
     // shown once the page's font is there; if it cannot be had (never downloaded, no internet), in the plain font
-    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); if (this.rendered.has(p)) { this.rendered.delete(p); this.render(p); } };
+    const plain = () => { if (this.kind !== "app" || this.plainPages.has(p)) return; this.plainPages.add(p); this.asked.set(p, Date.now()); if (this.rendered.has(p)) { this.holdScroll(p); this.rendered.delete(p); this.render(p); } };
     const late = setTimeout(plain, 4000);
     pageFont("madina", p).then(() => {
       clearTimeout(late);
       if (this.kind !== "app" || !this.rendered.has(p)) return;
-      if (this.plainPages.delete(p)) { this.rendered.delete(p); return this.render(p); } // it came after all
+      if (this.plainPages.delete(p)) { this.holdScroll(p); this.rendered.delete(p); return this.render(p); } // it came after all
       slide.querySelector(".page")?.classList.add("ready");
       this.fit(p);
     }).catch(() => { clearTimeout(late); plain(); });
@@ -339,6 +451,41 @@ export class Mushaf {
 
   /** pages drawn in the plain font because their Madina font could not be had */
   private plainPages = new Set<number>();
+  private glyphMemo = new Map<number, { words: Map<string, string>; ends: Map<number, string> } | null>();
+  /** (7.38: asked of the fonts themselves. A list of its own said «ready» of a font since let go, and the page was then
+   *  measured in another font, and the wrong size kept) */
+  private fontReady(p: number) { return fontHere("madina", p); }
+  /** A page shown in the plain font for want of its own asks for it again, unseen, at most once a minute: the internet
+   *  may be back, or the pages downloaded (until 7.38 it stayed plain until the app was closed). */
+  private asked = new Map<number, number>();
+  private askFont(p: number) {
+    if (Date.now() - (this.asked.get(p) ?? 0) < 60000) return;
+    this.asked.set(p, Date.now());
+    pageFont("madina", p).then(() => {
+      if (!this.plainPages.delete(p) || this.kind !== "app" || !this.rendered.has(p)) return;
+      this.holdScroll(p); this.rendered.delete(p); this.render(p);
+    }).catch(() => {});
+  }
+  /** the Madina pages were downloaded, or the internet is back: asked for now */
+  retryFonts() { this.asked.clear(); for (const p of this.plainPages) if (this.rendered.has(p)) this.askFont(p); }
+  /**
+   * A word as the Madina mushaf writes it (its page's own glyph and font), for text drawn outside the pages (تسميع بلا
+   * مصحف). Null when the page's font is not on the phone yet: it is fetched, and `onFont` is told when it is there.
+   * `skip`: the second of two words the mushaf writes as one glyph (shown with the first).
+   */
+  glyphWord(s: number, a: number, w: number, onFont: () => void): { t: string; fam: string; skip?: boolean } | null {
+    if (!this.layout) return null;
+    const id = ayahId(s, a), p = pageOf(id);
+    if (this.plainPages.has(p)) return null;
+    if (!this.glyphMemo.has(p)) this.glyphMemo.set(p, this.pageGlyphs(p));
+    const g = this.glyphMemo.get(p);
+    if (!g) return null;
+    if (!this.fontReady(p)) { pageFont("madina", p).then(onFont).catch(() => {}); return null; }
+    const m = MERGED[`${s}:${a}`];
+    if (m && w === m + 1) return { t: "", fam: family("madina", p), skip: true };
+    const t = w === 0 ? g.ends.get(id) : g.words.get(wkey(s, a, w));
+    return t ? { t, fam: family("madina", p) } : null;
+  }
   /** the printed page's glyph for each word of page p, and for each ayah's end */
   private pageGlyphs(p: number): { words: Map<string, string>; ends: Map<number, string> } | null {
     const lines = itemAt(this.layout!.pages, p - 1);
@@ -360,6 +507,18 @@ export class Mushaf {
     return id === to + 1 ? { words, ends } : null; // (out of step: the plain font)
   }
 
+  /** a phone turned sideways (not a tablet or a computer): wide, and a phone's height */
+  private isWide() { return this.el.clientWidth > this.el.clientHeight * 1.15 && this.el.clientHeight < 560; }
+  /** how many lines a sideways screen shows: more on a long narrow phone, none set on a squarer one (full width) */
+  private wideLines() { const a = innerWidth / Math.max(1, innerHeight); return a > 2.1 ? 5.5 : a > 1.9 ? 5 : 0; }
+  /** the screen's height: the lines are counted on it (the bars come and go over the page) */
+  private screenH() { return innerHeight; }
+  /** fitted sizes, kept on the phone between openings: a page read before opens without being measured again */
+  private fitSize: Map<string, number> = (() => { try { const o = JSON.parse(localStorage.getItem("tasmee.fit") ?? "{}"); return new Map(o.v === __APP_VERSION__ && o.m ? Object.entries(o.m as Record<string, number>).filter(([, x]) => typeof x === "number" && x > 0) : []); } catch { return new Map(); } })();
+  private fitSaveT = 0;
+  /** the size the last page fitted at, by the room it was fitted in */
+  private fitNear = new Map<string, number>();
+  private fitAgain = new Set<number>();
   /** Largest font size at which the page fits without scrolling (the mushaf look), scaled by the user's setting. */
   fit(p: number) {
     if (this.kind !== "app") return void this.fitPrinted(p);
@@ -368,23 +527,94 @@ export class Mushaf {
     const H = body.clientHeight;
     if (!H) return void requestAnimationFrame(() => this.fit(p));
     const W = body.clientWidth;
-    let lo = 14, hi = Math.min(40, W / 11);
-    for (let i = 0; i < 7; i++) {
-      const mid = (lo + hi) / 2;
-      body.style.fontSize = mid + "px";
-      if (body.scrollHeight <= H + 1) lo = mid; else hi = mid;
+    // the size that fits is found once for a page in a room of this size (seven layouts of the whole page each time
+    // were most of the work of turning a page)
+    const key = `${p}|${W}|${H}|${body.textContent?.length ?? 0}|${this.plainPages.has(p)}|${this.fontReady(p)}`;
+    let lo = this.fitSize.get(key) ?? 0;
+    if (!lo) {
+      // (7.57, the owner: «كبرت الشاشة والخط ما كبر معها») The page slides to its new place when the bars go, and while
+      // it slides its text reaches past its box: measured then, every size but the old one seemed too large, and that
+      // answer was kept. Measured standing still.
+      body.getAnimations?.({ subtree: true }).forEach((a) => a.finish());
+      lo = 14; let hi = Math.min(40, W / 11), n = 7;
+      const fits = (x: number) => { body.style.fontSize = x + "px"; return body.scrollHeight <= H + 1; };
+      // (7.34) in the mushaf's own glyphs most pages have the same lines, so the size of the page fitted before in this
+      // room is tried first:
+      // two layouts of the page where there were seven (the heaviest thing at opening and at a first turn)
+      const shape = `${W}|${H}|${this.plainPages.has(p)}|${this.fontReady(p)}`, g = this.fitNear.get(shape) ?? 0;
+      if (this.fontReady(p) && g > lo && g + .3 < hi) {
+        // (the larger first: when it does not fit and the size itself does, the page is left laid out at its size,
+        // and nothing more is measured)
+        if (fits(g + .3)) lo = g + .3;
+        else if (fits(g)) { lo = g; n = 0; }
+        else { hi = g; n = 6; }
+      }
+      for (let i = 0; i < n; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+      this.fitNear.set(shape, lo);
+      // (kept only when measured in the fonts the page is shown in: before they are in, the size is a guess)
+      if (document.fonts.status === "loaded" && document.fonts.check('16px "Quran"')) {
+        if (this.fitSize.size > 1500) this.fitSize.clear();
+        this.fitSize.set(key, lo);
+        clearTimeout(this.fitSaveT);
+        this.fitSaveT = window.setTimeout(() => { try { localStorage.setItem("tasmee.fit", JSON.stringify({ v: __APP_VERSION__, m: Object.fromEntries(this.fitSize) })); } catch { /* full: measured again next time */ } }, 2000);
+      } else if (document.fonts.status === "loading" && !this.fitAgain.has(p)) {
+        // …and the page is measured again once they are
+        this.fitAgain.add(p);
+        document.fonts.ready.then(() => setTimeout(() => { this.fitAgain.delete(p); if (this.kind === "app" && this.rendered.has(p)) this.fit(p); }, 50), () => this.fitAgain.delete(p));
+      }
     }
+    // A phone turned sideways: nobody turns it to see the whole page small. The words are as big as on a printed
+    // page held sideways (some five lines a screen), and the page scrolls; reciting keeps the word in view.
+    if (this.isWide()) lo = Math.max(lo, Math.min(W / 13, this.screenH() / ((this.wideLines() || 4.5) * 1.95)));
     // enlarged: scale the fitted size, but never past ~6 words a line (short pages already fit big)
     const scaled = settings.fontScale > 1 ? Math.max(lo, Math.min(lo * settings.fontScale, W / 6)) : lo * settings.fontScale;
     body.style.fontSize = scaled + "px";
-    body.classList.toggle("scroll", settings.fontScale > 1.01 || body.scrollHeight > H + 1);
+    body.classList.toggle("scroll", settings.fontScale > 1.01 || this.isWide() || body.scrollHeight > H + 1);
+    this.restoreScroll(p, body);
+  }
+  /** An enlarged page drawn again (a mistake removed, a mark changed) stays where it was scrolled to, not at its top. */
+  private keptScroll = new Map<number, { y: number; t: number }>();
+  private holdScroll(p: number) {
+    const b = this.rendered.has(p) ? this.slide(p).querySelector<HTMLElement>(".pg-body.scroll") : null;
+    if (b && b.scrollTop > 0) this.keptScroll.set(p, { y: b.scrollTop, t: Date.now() });
+  }
+  private restoreScroll(p: number, body: HTMLElement) {
+    const k = this.keptScroll.get(p);
+    if (!k) return;
+    if (Date.now() - k.t > 3000) return void this.keptScroll.delete(p);
+    if (body.classList.contains("scroll")) body.scrollTop = k.y;
+  }
+  /** an enlarged page back to where its reading starts again: its top, or the line of the word `k` (a half of the page,
+   *  a part being learnt: the owner, 7.57: «المفروض يرجع للآيات اللي أنا أريد أقرأها») */
+  toStart(p: number, k?: string) {
+    this.keptScroll.delete(p);
+    const b = this.slide(p).querySelector<HTMLElement>(".pg-body.scroll");
+    if (!b) return;
+    const w = k ? this.q(k) : null;
+    let top = 0;
+    if (w && b.contains(w)) {
+      const r = w.getBoundingClientRect(), y = r.top - b.getBoundingClientRect().top + b.scrollTop;
+      if (w !== b.querySelector(".w[data-k]") && y > r.height * 1.5) top = Math.max(0, y - r.height * 0.35); // (the page's first word: its own top, with the surah's name)
+    }
+    b.scrollTo({ top, behavior: "smooth" });
   }
 
+  /** (7.34) the words found before, by key: a word marked as read was looked for through every page drawn (a few
+   *  thousand elements) each time, several times for every word heard. A page drawn again leaves its old elements out
+   *  of the document, and they are then looked for anew. */
+  private found = new Map<string, HTMLElement>();
   private q(k: string) {
     k = this.alias.get(k) ?? k;
-    return this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
+    const hit = this.found.get(k);
+    if (hit && hit.isConnected && this.el.contains(hit)) return hit;
+    const el = this.el.querySelector<HTMLElement>(`.w[data-k="${k}"]`);
+    if (el) { if (this.found.size > 8000) this.found.clear(); this.found.set(k, el); } else this.found.delete(k);
+    return el;
   }
 
+  /** (the follow held back by a touch: see `touchHold`) */
+  get touchUntil() { return touchHold.until; }
+  set touchUntil(v: number) { touchHold.until = v; }
   setCurrent(k: string | null) {
     if (this.curWord) this.q(this.curWord)?.classList.remove("cur");
     this.curWord = k;
@@ -392,7 +622,7 @@ export class Mushaf {
     const el = this.q(k);
     el?.classList.add("cur");
     // keep the word visible on scrollable (enlarged) pages
-    if (el && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (el && !touchHold.on() && el.closest(".pg-body.scroll")) el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   markSaid(keys: string[]) {
@@ -419,6 +649,18 @@ export class Mushaf {
     const shown = new Set([...next].map((k) => this.alias.get(k) || k));
     document.body.classList.toggle("has-part", next.size > 0);
     this.el.querySelectorAll<HTMLElement>(".w[data-k]").forEach((e) => e.classList.toggle("in-part", shown.has(e.dataset.k!)));
+    this.partEnds();
+    // (what is to be read now is brought into view: on an enlarged page the second half was below the screen)
+    const first = keys?.[0];
+    if (first) { const [a, b] = unkey(first); this.toStart(pageOf(ayahId(a, b)), first); }
+  }
+  /** (7.57) the numbers of the ayahs that end in the part to recite are as clear as its words */
+  private partEnds(root: ParentNode = this.el) {
+    if (!this.part.size && !document.body.classList.contains("has-part")) return;
+    root.querySelectorAll<HTMLElement>(".am[data-k], .qe[data-k]").forEach((e) => {
+      const [a, b] = unkey(e.dataset.k!), id = a && b ? ayahId(a, b) : 0;
+      e.classList.toggle("in-part", !!id && this.part.has(wkey(a, b, ayahAt(id).w.length)));
+    });
   }
 
   setSegEnd(k: string | null) {
@@ -433,6 +675,11 @@ export class Mushaf {
   setOwed(k: string, on: boolean) {
     if (on) this.owed.add(k); else this.owed.delete(k);
     this.q(k)?.classList.toggle("due", on);
+  }
+  setStop(k: string | null) {
+    if (this.stop) this.q(this.stop)?.classList.remove("stop");
+    this.stop = k;
+    if (k) this.q(k)?.classList.add("stop");
   }
   setMark(k: string, cls: string | null) {
     const el = this.q(k);
@@ -450,7 +697,8 @@ export class Mushaf {
     this.owed.clear();
     this.marks.clear();
     this.curWord = null;
-    this.el.querySelectorAll(".said, .m, .cur, .hint, .due").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "due", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
+    this.stop = null;
+    this.el.querySelectorAll(".said, .m, .cur, .hint, .due, .stop").forEach((e) => e.classList.remove("said", "m", "cur", "hint", "due", "stop", "wrong_word", "omitted_word", "added_word", "skipped_passage", "manual", "hinted", "moved"));
   }
 
   setPlaying(id: number | null) {

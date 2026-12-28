@@ -3,189 +3,283 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>تلاوة — مصحف يسمعك ويصحّح حفظك</title>
-<meta name="description" content="تلاوة: تطبيق مجاني يتابع تلاوتك كلمة كلمة ويكشف أخطاء الحفظ، بلا إنترنت. مصحف المدينة، وورد حفظ ومراجعة، وورد ختمة، واختبار من محفوظك، وتفسير." />
-<meta name="theme-color" content="#0C1211" />
+<title>تلاوة: مصحف يسمعك ويصحّح حفظك</title>
+<meta name="description" content="تطبيق مجاني لتسميع القرآن: تقرأ من حفظك فيتابعك كلمة كلمة وينبّهك إذا أخطأت، بلا إنترنت. مصحف المدينة، وورد حفظ ومراجعة وختمة، واختبار من محفوظك، وتلقين." />
+<meta name="theme-color" content="#0F3A2D" />
+<link rel="canonical" href="https://0br19n.github.io/tilawa-web/" />
 <link rel="icon" href="app/icon-192.png?v=2" />
-<meta property="og:title" content="تلاوة — مصحف يسمعك ويصحّح حفظك" />
-<meta property="og:description" content="يتابع تلاوتك كلمة كلمة ويكشف أخطاء الحفظ، بلا إنترنت. مجاني." />
-<meta property="og:image" content="https://0br19n.github.io/tilawa-web/shots/live.webp" />
+<link rel="apple-touch-icon" href="app/icon-192.png?v=2" />
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="ar_AR" />
+<meta property="og:url" content="https://0br19n.github.io/tilawa-web/" />
+<meta property="og:title" content="تلاوة: مصحف يسمعك ويصحّح حفظك" />
+<meta property="og:description" content="تقرأ من حفظك فيتابعك كلمة كلمة وينبّهك إذا أخطأت. مجاني وبلا إنترنت." />
+<meta property="og:image" content="https://0br19n.github.io/tilawa-web/shots/og.png" />
+<meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="preload" href="fonts/amiri-quran.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="app/fonts/readex-pro-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <style>
-/* VOICE: هادئ ووقور، كصفحة مصحف في الليل.
-   IDEA: الصفحة نفسها تتصرّف كمصحف: هامش ذهبي، وعناوين كعناوين السور.
-   PICTURE: شاشات التطبيق الحقيقية في إطار هاتف، الأولى أثناء التلاوة والكلمات تنكشف.
-   COLOUR & TYPE: ليل أخضر داكن، حبر عاجي، ذهب واحد؛ Amiri Quran للعناوين، Readex Pro للنص.
-   LAYOUT: عمود واحد على الجوال؛ على الشاشة الواسعة العنوان بجانب الهاتف. */
-@font-face { font-family: Quran; src: url(fonts/amiri-quran.woff2) format("woff2"); font-display: swap; }
+/* The cover of a printed mushaf (deep green, stamped with a double gold rule), then its open pages.
+   The one bold thing is the first screen: a page that is recited in front of you. All the rest is quiet. */
+@font-face { font-family: Amiri; src: url(fonts/amiri-quran.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Hafs; src: url(app/fonts/uthmanic-hafs.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: Readex; src: url(app/fonts/readex-pro-arabic-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: Readex; src: url(app/fonts/readex-pro-arabic-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }
-:root { color-scheme: dark; --bg: #0C1211; --band: #111a18; --ink: #ECE5D3; --soft: #9aa7a2; --hair: #24302D; --gilt: #D6B36A; --teal: #5CC2B0; }
-* { box-sizing: border-box; min-width: 0; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.75 Readex, system-ui, sans-serif; overflow-x: clip; }
-a { color: var(--gilt); }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 max(5vw, 18px); }
-.band { padding: clamp(40px, 7vw, 96px) 0; }
-.band.alt { background: var(--band); border-block: 1px solid var(--hair); }
-h1, h2 { font-family: Quran, serif; font-weight: 400; line-height: 1.25; margin: 0; text-wrap: balance; }
-h1 { font-size: clamp(56px, 11vw, 112px); color: var(--gilt); line-height: 1.45; }
-h2 { font-size: clamp(30px, 5vw, 44px); margin-bottom: 18px; }
-p { margin: 0 0 14px; max-width: 62ch; }
-.lead { font-size: clamp(19px, 2.6vw, 23px); color: var(--ink); margin: 18px 0 26px; max-width: 30ch; }
-/* hero */
-.hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(28px, 5vw, 72px); align-items: center; padding-top: clamp(28px, 5vw, 64px); }
-.brand { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 15px; margin-bottom: 26px; }
-.brand img { width: 40px; height: 40px; border-radius: 11px; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; }
-.btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 22px; border-radius: 14px; font: 600 17px/1 Readex, sans-serif; text-decoration: none; border: 1px solid var(--hair); color: var(--ink); background: transparent; cursor: pointer; }
-.btn.main { background: var(--gilt); color: #14110a; border-color: var(--gilt); }
-.btn svg { width: 22px; height: 22px; flex: none; }
-.btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-.small { font-size: 14px; color: var(--soft); margin-top: 12px; }
-.phone { justify-self: center; width: min(320px, 78vw); aspect-ratio: 390 / 844; border-radius: 38px; padding: 10px; background: #1b2422; box-shadow: 0 0 0 1px #2c3a37, 0 30px 80px rgba(0,0,0,.55), 0 0 120px rgba(214,179,106,.08); }
-.phone img { width: 100%; height: 100%; object-fit: cover; border-radius: 29px; display: block; }
-/* how it works: one quranic-style line of three moments */
-.flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--hair); border-radius: 18px; overflow: hidden; }
-.flow div { padding: 22px 22px 24px; border-inline-start: 1px solid var(--hair); }
-.flow div:first-child { border-inline-start: 0; }
-.flow b { display: block; font: 400 26px/1.2 Quran, serif; color: var(--gilt); margin-bottom: 6px; }
-.flow span { color: var(--soft); font-size: 16px; }
-/* features */
-.feat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 48px; margin-top: 8px; }
-.feat h3 { font: 600 18px/1.4 Readex, sans-serif; margin: 22px 0 4px; color: var(--ink); }
-.feat p { color: var(--soft); font-size: 16px; margin: 0; }
-/* gallery */
-/* every screen whole, side by side: no strip that cuts the last one at the edge */
-.widget { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 36px; align-items: center; }
-.widget img { width: 100%; height: auto; display: block; filter: drop-shadow(0 24px 50px rgba(0,0,0,.5)); }
-.widget p { color: var(--soft); margin: 12px 0 0; }
-.gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
-.gallery figure { margin: 0; }
-.gallery img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--hair); display: block; aspect-ratio: 585 / 1266; }
-.gallery figcaption { font-size: 15px; color: var(--soft); margin-top: 8px; }
-/* install */
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.way { border: 1px solid var(--hair); border-radius: 18px; padding: 24px; background: var(--bg); }
-.way h3 { font: 400 28px/1.2 Quran, serif; color: var(--gilt); margin: 0 0 10px; }
-.way ol { margin: 0 0 18px; padding-inline-start: 22px; color: var(--soft); font-size: 16px; }
-.way li { margin-bottom: 6px; }
-.way li b { color: var(--ink); font-weight: 600; }
-/* what is new, questions */
-.news { border: 1px solid var(--hair); border-radius: 18px; padding: 22px 24px; }
-.news h3 { font: 600 18px/1.4 Readex, sans-serif; margin: 0 0 8px; color: var(--gilt); }
-.news ul { margin: 0; padding-inline-start: 22px; color: var(--soft); font-size: 16px; }
-.news li { margin-bottom: 6px; }
-.news li b { color: var(--ink); font-weight: 600; }
-.faq details { border-bottom: 1px solid var(--hair); padding: 14px 0; }
-.faq summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style-position: inside; }
-.faq summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-.faq p { color: var(--soft); font-size: 16px; margin: 10px 0 0; }
-footer { padding: 40px 0 56px; color: var(--soft); font-size: 14px; }
-footer p { max-width: 90ch; }
-@media (max-width: 820px) {
-  .hero { grid-template-columns: minmax(0, 1fr); }
-  .lead { max-width: none; }
-  .flow, .feat, .ways { grid-template-columns: minmax(0, 1fr); }
-  .widget { grid-template-columns: 1fr; gap: 22px; } .widget img { max-width: 300px; margin: 0 auto; }
-  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
-  .flow div { border-inline-start: 0; border-top: 1px solid var(--hair); }
-  .flow div:first-child { border-top: 0; }
+:root {
+  color-scheme: light;
+  --cover: #0F3A2D; --cover-2: #0B2D23; --gold: #DDBD78; --gold-ink: #7E5C14; --page: #FAFBF8; --page-2: #EEF2ED;
+  --ink: #14211C; --soft: #52625A; --hair: #D5DDD6; --red: #B3392B; --on-cover: #F1EEDF; --on-cover-soft: #B4C8BD;
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.8 Readex, system-ui, sans-serif; overflow-x: clip; }
+a { color: var(--gold-ink); text-underline-offset: .25em; }
+p { margin: 0; max-width: 60ch; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h2 { font: 600 clamp(27px, 3.6vw, 40px)/1.4 Readex, sans-serif; }
+h3 { font: 600 19px/1.5 Readex, sans-serif; }
+img { display: block; max-width: 100%; height: auto; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+:focus-visible { outline: 3px solid #2F9E83; outline-offset: 3px; border-radius: 6px; }
+.skip { position: absolute; inset-inline-start: -999px; } .skip:focus { inset-inline-start: 12px; top: 12px; z-index: 9; background: #fff; padding: 8px 14px; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 24px; border-radius: 12px; font: 600 17px/1.2 Readex, sans-serif; text-decoration: none; border: 1.5px solid transparent; }
+.btn svg { width: 22px; height: 22px; flex: none; }
+.btn.gold { background: var(--gold); color: #1C1606; } .btn.gold:hover { background: #E8CB8C; }
+.btn.line { border-color: #6E9384; color: var(--on-cover); } .btn.line:hover { border-color: var(--gold); }
+.btn.dark { background: var(--cover); color: #fff; } .btn.dark:hover { background: #16503F; }
+.btn.edge { border-color: var(--cover); color: var(--cover); } .btn.edge:hover { background: #fff; }
+
+/* the bar */
+.bar { position: sticky; top: 0; z-index: 5; background: var(--cover); color: var(--on-cover); border-bottom: 1px solid #24523F; }
+.bar .wrap { display: flex; align-items: center; gap: 26px; min-height: 64px; }
+.bar nav { display: flex; gap: 26px; }
+.bar a { color: var(--on-cover); text-decoration: none; font-size: 16px; }
+.bar a:hover { color: var(--gold); }
+.brand { display: flex; align-items: center; gap: 10px; font: 400 27px/1 Amiri, serif; margin-inline-end: auto; }
+.brand img { width: 36px; height: 36px; border-radius: 9px; }
+.bar .get { background: var(--gold); color: #1C1606; font-weight: 600; padding: 9px 18px; border-radius: 9px; } .bar .get:hover { color: #1C1606; background: #E8CB8C; }
+
+/* the cover */
+.cover { background: var(--cover); color: var(--on-cover); padding: 26px 0 64px; }
+.stamp { position: relative; border: 1.5px solid var(--gold); padding: clamp(26px, 4.6vw, 64px) clamp(20px, 4.6vw, 64px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: clamp(30px, 5vw, 72px); align-items: center; }
+.stamp::before { content: ""; position: absolute; inset: 6px; border: 1px solid #8F7F4E; pointer-events: none; }
+h1 { font: 400 clamp(46px, 6vw, 76px)/1.6 Amiri, serif; color: var(--on-cover); margin: -.3em 0 .18em; white-space: nowrap; }
+.lead { font-size: clamp(18px, 2vw, 21px); line-height: 1.85; color: var(--on-cover); max-width: 34ch; margin: 0 0 28px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.fine { color: var(--on-cover-soft); font-size: 15px; margin-top: 18px; }
+
+/* the page that is recited */
+.leaf { position: relative; background: #FDFCF4; color: #17201B; border-radius: 6px; padding: 18px 20px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.leaf header { display: flex; justify-content: space-between; align-items: center; min-height: 32px; font-size: 15px; color: var(--soft); border-bottom: 1px solid #E4E0CB; padding-bottom: 12px; }
+.leaf .err { color: var(--red); font-weight: 600; visibility: hidden; } .leaf .err.on { visibility: visible; }
+.ayat { font: 400 clamp(25px, 2.75vw, 33px)/2.05 Hafs, serif; text-align: justify; text-align-last: center; margin: 14px 0 8px; max-width: none; min-height: 6.2em; }
+.ayat .w { border-radius: 5px; color: transparent; text-shadow: 0 0 .42em #6b746c; transition: color .25s, text-shadow .25s, background-color .25s; }
+.ayat .w.said { color: #17201B; text-shadow: none; }
+.ayat .w.now { background: #F0E2B8; }
+.ayat .w.bad { color: var(--red); background: #F6DDD7; }
+.ayat .n { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border: 1.5px solid #B99A50; border-radius: 50%; font: 400 .5em/1 Readex, sans-serif; color: var(--gold-ink); vertical-align: middle; }
+.leaf footer { display: flex; align-items: center; gap: 14px; padding: 0; color: var(--soft); font-size: 15px; line-height: 1.6; }
+.mic { flex: none; width: 60px; height: 60px; border-radius: 19px; border: 0; background: #AD8630; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.mic svg { width: 28px; height: 28px; } .mic:hover { background: #96731F; }
+.mic .sq { display: none; } .leaf.on .mic .sq { display: block; } .leaf.on .mic .mc { display: none; }
+
+/* sections */
+section { padding: clamp(56px, 8vw, 104px) 0; }
+section.tint { background: var(--page-2); }
+.head { max-width: 62ch; margin-bottom: clamp(28px, 4vw, 48px); }
+.head p { color: var(--soft); font-size: 18px; margin-top: 10px; }
+.shot { border-radius: 26px; border: 1px solid var(--hair); background: #0C1211; overflow: hidden; }
+.shot img { width: 100%; }
+figure { margin: 0; } figcaption { color: var(--soft); font-size: 15.5px; line-height: 1.7; margin-top: 12px; } figcaption b { display: block; color: var(--ink); font-size: 17px; font-weight: 600; }
+.four { align-items: start; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 6vw, 84px); align-items: center; }
+.split.flip > :first-child { order: 2; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; } .pair > :last-child { margin-top: 44px; }
+.points { list-style: none; margin: 26px 0 0; padding: 0; } .points li { padding: 15px 0; border-top: 1px solid var(--hair); color: var(--soft); } .points li:last-child { border-bottom: 1px solid var(--hair); } .points b { color: var(--ink); font-weight: 600; display: block; }
+.three { align-items: start; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+
+/* the index, as at the back of a mushaf */
+.index { columns: 2; column-gap: 64px; margin: 0; }
+.index div { break-inside: avoid; padding: 14px 0; border-bottom: 1px solid var(--hair); }
+.index dt { font-weight: 600; } .index dd { margin: 2px 0 0; color: var(--soft); font-size: 16px; line-height: 1.75; }
+
+/* privacy */
+.own { background: var(--cover); color: var(--on-cover); } .own .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px 72px; align-items: center; } .own p { color: var(--on-cover-soft); font-size: 18px; } .own h2 { font-size: clamp(28px, 4vw, 44px); }
+
+/* installing, news, questions */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0 72px; } .ways > div { display: flex; flex-direction: column; align-items: flex-start; }
+ol.steps { margin: 14px 0 26px; padding: 0; list-style: none; counter-reset: s; width: 100%; } .steps li { counter-increment: s; position: relative; padding: 12px 46px 12px 0; border-top: 1px solid var(--hair); color: var(--soft); } .steps li b { color: var(--ink); font-weight: 600; }
+.steps li::before { content: counter(s, arabic-indic); position: absolute; inset-inline-start: 0; top: 13px; width: 30px; height: 30px; border: 1.5px solid #B99A50; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; color: var(--gold-ink); }
+.ways .btn { margin-top: auto; } .note { color: var(--soft); font-size: 15.5px; margin-top: 34px; max-width: 80ch; }
+.cols { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr); gap: 24px 72px; align-items: start; }
+.news ul { margin: 0 0 24px; padding-inline-start: 22px; color: var(--soft); } .news li { margin-bottom: 9px; } .news b { color: var(--ink); font-weight: 600; }
+details { border-top: 1px solid var(--hair); } details:last-of-type { border-bottom: 1px solid var(--hair); }
+summary { cursor: pointer; font-weight: 600; padding: 16px 0; list-style: none; display: flex; justify-content: space-between; gap: 16px; align-items: center; } summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: 10px; height: 10px; border: solid var(--gold-ink); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-3px, -3px); transition: transform .2s; margin-inline-end: 6px; } details[open] > summary::after { transform: rotate(-135deg) translate(-3px, -3px); }
+details p { color: var(--soft); padding-bottom: 18px; } details ul { padding-bottom: 6px; }
+.end { background: var(--cover-2); color: var(--on-cover-soft); padding: 48px 0 60px; font-size: 15px; } .end a { color: var(--gold); } .end p { max-width: 95ch; margin-bottom: 12px; }
+.end .brand { color: var(--on-cover); margin-bottom: 20px; }
+.dock { display: none; }
+
+@media (max-width: 900px) {
+  .stamp, .split, .own .wrap, .cols, .ways { grid-template-columns: minmax(0, 1fr); }
+  .split.flip > :first-child { order: 0; }
+  .ways { row-gap: 48px; } .index { columns: 1; }
+  .four { grid-template-columns: 1fr 1fr; gap: 28px 16px; }
+  .lead { max-width: none; }
+}
+@media (max-width: 640px) {
+  .bar nav { display: none; } .cover { padding-top: 14px; padding-bottom: 40px; } .cover .wrap { width: calc(100% - 24px); }
+  .stamp { padding: 30px 20px 26px; } .cta .btn { flex: 1 1 100%; } .ayat { font-size: 25px; min-height: 8.2em; }
+  .three { grid-template-columns: 1fr 1fr; gap: 28px 16px; } .three > :last-child { grid-column: 1 / -1; width: calc(50% - 8px); margin-inline: auto; }
+  .shot { border-radius: 18px; } .pair { gap: 14px; }
+  .ways .btn { width: 100%; }
+  /* the download stays at hand once the cover is passed */
+  .dock { display: block; position: fixed; inset: auto 0 0; z-index: 6; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--hair); transform: translateY(110%); visibility: hidden; transition: transform .25s, visibility .25s; } .dock.on { transform: none; visibility: visible; } .dock .btn { width: 100%; min-height: 50px; }
+  .end { padding-bottom: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">إلى المحتوى</a>
+<div class="bar"><div class="wrap">
+  <a class="brand" href="#top"><img src="app/icon-192.png?v=2" alt="" width="36" height="36" />تلاوة</a>
+  <nav aria-label="أقسام الصفحة"><a class="nv" href="#how">كيف يعمل</a><a class="nv" href="#index">المزايا</a><a class="nv" href="#install">التثبيت</a><a class="nv" href="#faq">أسئلة</a></nav>
+  <a class="get" href="#install">حمّل</a>
+</div></div>
 
-<header class="wrap hero">
+<main id="main">
+<div class="cover" id="top"><div class="wrap"><div class="stamp">
   <div>
-    <div class="brand"><img src="app/icon-192.png?v=2" alt="" width="40" height="40" /> مجاني، وبلا إعلانات، وبلا حساب</div>
-    <h1>تلاوة</h1>
-    <p class="lead">اقرأ من حفظك، والمصحف يسمعك ويتابعك كلمة كلمة، وينبّهك إذا أخطأت. بلا إنترنت.</p>
+    <h1>مصحف يسمعك</h1>
+    <p class="lead">اقرأ من حفظك، فيتابعك تلاوة كلمة كلمة، وينبّهك إذا أخطأت. يعمل بلا إنترنت، وصوتك لا يخرج من جوالك.</p>
     <div class="cta">
-      <a class="btn main" href="https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk" data-goatcounter-click="تحميل-أندرويد" download>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>
-        حمّل لأندرويد
-      </a>
-      <a class="btn" href="app/" data-goatcounter-click="فتح-في-المتصفح">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
-        افتحه في المتصفح
-      </a>
+      <a class="btn gold" id="get" href="https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk" data-goatcounter-click="تحميل-أندرويد" data-goatcounter-title="تحميل أندرويد"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>حمّل لأندرويد</a>
+      <a class="btn line" href="app/" data-goatcounter-click="فتح-في-المتصفح" data-goatcounter-title="فتح في المتصفح">افتحه في المتصفح</a>
     </div>
-    <p class="small">الإصدار ٧٫٠ · أندرويد ٨ فما فوق · قرابة ٣٠ ميجا · على الآيفون استعمله من المتصفح وأضفه للشاشة الرئيسية</p>
+    <p class="fine">مجاني، بلا إعلانات ولا حساب. الإصدار ٧.٦٤ لأندرويد ٨ فما فوق، قرابة ٣٢ ميجا.</p>
   </div>
-  <div class="phone"><img src="shots/live.webp" alt="التطبيق أثناء التلاوة: الآيات مخفية وتنكشف كلمة كلمة مع القراءة، وكلمة خاطئة باللون الأحمر" width="390" height="844" /></div>
-</header>
-
-<section class="band">
-  <div class="wrap">
-    <h2>تقرأ، فيتابعك، فيصحّح لك</h2>
-    <div class="flow">
-      <div><b>اضغط وابدأ</b><span>زر واحد. لا تختار سورة ولا آية؛ يعرف موضعك من أول كلمات.</span></div>
-      <div><b>المصحف يمشي معك</b><span>الكلمات تنكشف مع قراءتك، والصفحة تنقلب عند آخر كلمة فيها.</span></div>
-      <div><b>والخطأ يظهر</b><span>كلمة خاطئة أو ناقصة تتلوّن مكانها. وإن نسيت آية أو انتقلت لموضع آخر يوقفك حتى ترجع، كما يفعل من يسمّع لك.</span></div>
-    </div>
+  <div class="leaf" id="leaf">
+    <header><span id="where">سورة المُلك</span><span class="err" id="err">خطأ واحد</span></header>
+    <p class="ayat" id="ayat"><span class="w">تَبَٰرَكَ</span> <span class="w">ٱلَّذِى</span> <span class="w">بِيَدِهِ</span> <span class="w">ٱلۡمُلۡكُ</span> <span class="w">وَهُوَ</span> <span class="w">عَلَىٰ</span> <span class="w">كُلِّ</span> <span class="w">شَىۡءٍۢ</span> <span class="w">قَدِيرٌ</span> <span class="n">١</span> <span class="w">ٱلَّذِى</span> <span class="w">خَلَقَ</span> <span class="w">ٱلۡمَوۡتَ</span> <span class="w">وَٱلۡحَيَوٰةَ</span> <span class="w">لِيَبۡلُوَكُمۡ</span> <span class="w">أَيُّكُمۡ</span> <span class="w">أَحۡسَنُ</span> <span class="w">عَمَلًۭا</span> <span class="w">وَهُوَ</span> <span class="w">ٱلۡعَزِيزُ</span> <span class="w">ٱلۡغَفُورُ</span> <span class="n">٢</span></p>
+    <footer><button class="mic" id="mic" type="button" aria-label="شغّل المثال"><svg class="mc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><svg class="sq" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button><span id="say">مثال: الآيات مخفية وتظهر كلماتها مع القراءة. اضغط المايك لتشاهده.</span></footer>
   </div>
-</section>
+</div></div></div>
 
-<section class="band alt">
-  <div class="wrap">
-    <h2>معمول للحفظ والمراجعة</h2>
-    <div class="feat">
-      <div><h3>ورد حفظ يعدّ عنك</h3><p>الجديد والجوار والمراجعة، تضبطه في خمس خطوات. صفحة أو نصف صفحة في اليوم، من البقرة أو من الناس سورةً سورة، وتبدأ من أي سورة أو صفحة، ويتجاوز ما حفظته من قبل. وكل تلاوة كاملة للورد تُحسب تكراراً وحدها.</p></div>
-      <div><h3>مراجعة بالصفحات أو بالأيام</h3><p>تحدد صفحات المراجعة في اليوم، أو تقول «أختم محفوظي كل أسبوع» فيحسب صفحات اليوم ويزيدها كلما زاد حفظك.</p></div>
-      <div><h3>ورد ختمة</h3><p>تحدد كم تقرأ في اليوم أو في كم يوم تختم، كثلاثين يوماً بعشرين صفحة في اليوم، ويحسب ما قرأته بالمايك ويخبرك متى تختم.</p></div>
-      <div><h3>ورد تثبيت</h3><p>صفحات من محفوظك تكررها كل يوم عدداً من المرات حتى تثبت، ولها عدّادها وتسميعها.</p></div>
-      <div><h3>ودجت على الشاشة الرئيسية</h3><p>أوراد يومك أمامك بلا فتح التطبيق: ضغطة تبدأ التسميع أو القراءة، وضغطة تقول «أتممت». ويتبع لون التطبيق، وتغيّر لونه وشفافيته وشكل أزراره.</p></div>
-      <div><h3>اختبار كاختبار الشيخ</h3><p>يعطيك أول الآية ولا يخبرك في أي سورة هي ولا أين تقف، وإن كانت من المتشابهات زادك ما يميزها. تقرأ من حفظك بلا مصحف حتى يقول «حسبك». ويسألك أكثر مما أخطأت فيه أو طال عهدك به.</p></div>
-      <div><h3>خريطة الحفظ</h3><p>المصحف كله صفحة صفحة بلون إتقانك لها، وتضيف إليها محفوظك القديم بلمسة.</p></div>
-      <div><h3>تسميع بلا مصحف</h3><p>لا يظهر شكل الصفحة أصلاً، وتظهر الكلمات التي قرأتها فقط كأنك تسمّع لشيخ.</p></div>
-      <div><h3>تذكيرات بأوقاتك</h3><p>أكثر من تذكير، لكل واحد وقته وأيامه ونوعه: الحفظ أو الختمة أو اختبرني. ولا يصلك تذكير ورد أتممته.</p></div>
-      <div><h3>إخفاء الآيات والفتح</h3><p>تُخفى الصفحة وتقرأ من حفظك، وإن توقفت يفتح عليك كلمة أو آية، ويُحفظ الموضع لتراجعه.</p></div>
-      <div><h3>مواضع ضعفك أمامك</h3><p>الكلمة التي تخطئ فيها مراراً يغمق لونها، وتبهت كلما قرأتها صحيحة. وبعد كل تلاوة نتيجتها، وزر يجمع لك أخطاء اليوم لتراجعها.</p></div>
-      <div><h3>مصحف المدينة</h3><p>بأسطر الطبعة الورقية نفسها، أو مصحف التجويد الملوّن ومعه مفتاح ألوانه، أو مصحف بخط تكبّره كما تريد. وضغطة على الصفحة تخفي الأشرطة لتملأ الشاشة.</p></div>
-      <div><h3>تفسير واستماع</h3><p>الميسر والسعدي وابن كثير والطبري، وثمانية قرّاء تحمّل تلاوتهم لتسمعها بلا إنترنت.</p></div>
-      <div><h3>بياناتك عندك</h3><p>لا حساب ولا خادم. صوتك وسجلّك يبقيان في جهازك، وتنقلهما بنسخة احتياطية.</p></div>
-    </div>
+<section id="how"><div class="wrap">
+  <div class="head"><h2>كأنك تسمّع لشيخك</h2><p>زر واحد. لا تختار سورة ولا آية، فهو يعرف موضعك من أول كلمات تقرؤها.</p></div>
+  <div class="four">
+    <figure><div class="shot"><img src="shots/live.webp" width="720" height="1560" alt="الآيات مخفية وتظهر الكلمات التي قُرئت فقط، وكلمة خاطئة باللون الأحمر" loading="lazy" /></div><figcaption><b>يتابعك</b>تُخفى الآيات وتظهر كلماتها مع قراءتك، والخطأ يتلوّن مكانه.</figcaption></figure>
+    <figure><div class="shot"><img src="shots/stop.webp" width="720" height="1560" alt="التتبّع واقف عند كلمة متروكة ورسالة تقول أكمل من موضعها" loading="lazy" /></div><figcaption><b>يوقفك</b>إذا تركت آية أو انتقلت إلى غير موضعك، وقف حتى ترجع إليه.</figcaption></figure>
+    <figure><div class="shot"><img src="shots/blind.webp" width="720" height="1560" alt="تسميع بلا مصحف: الكلمات المقروءة فقط وزرا كلمة وآية" loading="lazy" /></div><figcaption><b>يفتح عليك</b>إن علقت أعطاك كلمة أو آية. ويمكنك أن تسمّع بلا مصحف أصلاً.</figcaption></figure>
+    <figure><div class="shot"><img src="shots/result.webp" width="720" height="1560" alt="نتيجة التلاوة: الصفحات والمدة والأخطاء" loading="lazy" /></div><figcaption><b>يعطيك النتيجة</b>صفحاتك ومدتك وأخطاؤك بعد كل تلاوة، لتراجعها أو ترسلها لشيخك.</figcaption></figure>
   </div>
-</section>
+</div></section>
 
-<section class="band">
-  <div class="wrap widget">
-    <div>
-      <h2>وردك على الشاشة الرئيسية</h2>
-      <p>ودجت يعرض أوراد يومك وما أتممت منها. ضغطة تبدأ التسميع أو الاختبار أو تكمل الختمة من حيث وقفت، وضغطة تقول «أتممت». يكبر ويصغر كما تريد، ويتبع لون التطبيق، وتغيّر لونه وشفافيته من الإعدادات.</p>
-    </div>
-    <img src="shots/widget.webp" alt="ودجت ورد اليوم على الشاشة الرئيسية: المراجعة والختمة والجديد والجوار والتثبيت، وأمام كل ورد زر يبدؤه وزر «أتممت»" loading="lazy" width="939" height="1119" />
+<section class="tint"><div class="wrap split">
+  <div>
+    <h2>وردك محسوب عنك</h2>
+    <ul class="points">
+      <li><b>ورد الحفظ</b>جديد وجوار ومراجعة. صفحة أو نصفها في اليوم، من البقرة أو من الناس، ويتجاوز ما حفظته من قبل.</li>
+      <li><b>ورد التثبيت</b>صفحات من محفوظك تكررها كل يوم حتى تثبت.</li>
+      <li><b>ورد الختمة</b>تحدد في كم يوم تختم، فيقسم لك الصفحات ويخبرك متى تنتهي.</li>
+      <li><b>لا تخرج من وردك</b>يبقى معك على صفحة الورد حتى تتمها بتكراراتها، ثم ينتقل للتي بعدها.</li>
+    </ul>
   </div>
-</section>
+  <div class="pair"><div class="shot"><img src="shots/awrad.webp" width="720" height="1560" alt="صفحة الأوراد: ورد الحفظ والتثبيت والختمة وما أُنجز منها اليوم" loading="lazy" /></div><div class="shot"><img src="shots/hifz.webp" width="720" height="1560" alt="ورد الحفظ اليوم: الجديد والجوار والمراجعة" loading="lazy" /></div></div>
+</div></section>
 
-<section class="band">
-  <div class="wrap">
-    <h2>من داخل التطبيق</h2>
-    <div class="gallery" aria-label="صور من التطبيق">
-      <figure><img src="shots/live.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>أثناء التلاوة مع الإخفاء</figcaption></figure>
-      <figure><img src="shots/result.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>نتيجة التلاوة</figcaption></figure>
-      <figure><img src="shots/madina.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مصحف المدينة، نهاري</figcaption></figure>
-      <figure><img src="shots/full.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>الصفحة كاملة بضغطة</figcaption></figure>
-      <figure><img src="shots/awrad.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>الأوراد</figcaption></figure>
-      <figure><img src="shots/hifz.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>ورد الحفظ</figcaption></figure>
-      <figure><img src="shots/plan.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>خطة حفظ جديدة</figcaption></figure>
-      <figure><img src="shots/khatm.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>ورد الختمة</figcaption></figure>
-      <figure><img src="shots/map.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>خريطة الحفظ</figcaption></figure>
-      <figure><img src="shots/quiz.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>الاختبار بلا مصحف</figcaption></figure>
-      <figure><img src="shots/reminders.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>التذكيرات</figcaption></figure>
-      <figure><img src="shots/tajweed.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مصحف التجويد، ليلي</figcaption></figure>
-      <figure><img src="shots/tajweed-key.webp" alt="" loading="lazy" width="390" height="844" /><figcaption>مفتاح ألوان التجويد</figcaption></figure>
-    </div>
+<section><div class="wrap split flip">
+  <div>
+    <h2>اختبار من محفوظك</h2>
+    <ul class="points">
+      <li><b>كسؤال الشيخ</b>يعطيك أول الآية بلا اسم السورة، وتقرأ من حفظك حتى يقول «حسبك».</li>
+      <li><b>يسأل عن الأضعف</b>أكثر أسئلته مما أخطأت فيه أو طال عهدك به.</li>
+      <li><b>كما تريد</b>من محفوظك كله أو من مقطع، وتحدد عدد الأسئلة وطولها.</li>
+      <li><b>خريطة الحفظ</b>المصحف كله صفحة صفحة، ولون كل صفحة بقدر إتقانك لها.</li>
+    </ul>
   </div>
-</section>
+  <div class="pair"><div class="shot"><img src="shots/quiz.webp" width="720" height="1560" alt="سؤال اختبار بلا مصحف: أول الآية فقط" loading="lazy" /></div><div class="shot"><img src="shots/map.webp" width="720" height="1560" alt="خريطة الحفظ: صفحات المصحف ملوّنة بحسب الإتقان" loading="lazy" /></div></div>
+</div></section>
 
-<section class="band alt">
-  <div class="wrap">
-    <h2>الجديد في هذا الإصدار</h2>
-    <div class="news">
-      <h3>الإصدار ٧٫٢١</h3>
-      <ul>
+<section class="tint"><div class="wrap split">
+  <div>
+    <h2>استمع، وتلقّن</h2>
+    <ul class="points">
+      <li><b>التلقين</b>يقرأ القارئ كلمتين أو ثلاثاً وتعيدها بعده، فينتقل وحده لما يليها. يناسب الأطفال ومن لا يعرف العربية.</li>
+      <li><b>أي مقطع</b>من آية إلى آية، أو صفحة أو سورة أو جزء، وتكرر الآية والمقطع كما تشاء.</li>
+      <li><b>عشرة قرّاء</b>تحمّل تلاوتهم مرة لتسمعها بلا إنترنت، والشاشة مطفأة.</li>
+      <li><b>التفسير</b>الميسر والسعدي وابن كثير والطبري، بضغطة مطوّلة على الكلمة.</li>
+    </ul>
+  </div>
+  <div class="pair"><div class="shot"><img src="shots/talqin.webp" width="720" height="1560" alt="التلقين: جزء قصير من الآية ملوّن وشريط الاستماع أسفل الصفحة" loading="lazy" /></div><div class="shot"><img src="shots/listen.webp" width="720" height="1560" alt="خيارات الاستماع: القارئ والمقطع والتكرار" loading="lazy" /></div></div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="head"><h2>بالمصحف الذي حفظت منه</h2><p>صفحات مصحف المدينة بأسطر الطبعة الورقية نفسها، ليلاً أو نهاراً.</p></div>
+  <div class="three">
+    <figure><div class="shot"><img src="shots/madina.webp" width="720" height="1560" alt="صفحة من مصحف المدينة بالوضع النهاري" loading="lazy" /></div><figcaption><b>مصحف المدينة</b>بخط مجمع الملك فهد.</figcaption></figure>
+    <figure><div class="shot"><img src="shots/tajweed.webp" width="720" height="1560" alt="صفحة من مصحف التجويد الملوّن بالوضع الليلي" loading="lazy" /></div><figcaption><b>مصحف التجويد</b>بألوان الأحكام، ومعه مفتاحها.</figcaption></figure>
+    <figure><div class="shot"><img src="shots/full.webp" width="720" height="1560" alt="الصفحة تملأ الشاشة بلا أشرطة" loading="lazy" /></div><figcaption><b>بملء الشاشة</b>ضغطة على الصفحة تخفي الأشرطة.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="tint"><div class="wrap split flip">
+  <div><h2>وردك على شاشتك الرئيسية</h2><p style="color:var(--soft);font-size:18px;margin-top:14px">ودجت يعرض أوراد يومك. ضغطة تبدأ التسميع، وضغطة تقول «أتممت». يكبر ويصغر كما تريد، وتغيّر لونه وشفافيته من الإعدادات. (أندرويد)</p></div>
+  <img src="shots/widget.webp" width="939" height="1119" alt="ودجت ورد اليوم على الشاشة الرئيسية" loading="lazy" style="width:min(400px,100%);margin-inline:auto" />
+</div></section>
+
+<section id="index"><div class="wrap">
+  <div class="head"><h2>فهرس المزايا</h2></div>
+  <dl class="index">
+    <div><dt>التسميع بالإخفاء</dt><dd>الصفحة مخفية وتظهر كلماتها مع قراءتك.</dd></div>
+    <div><dt>التسميع بلا مصحف</dt><dd>لا يظهر شكل الصفحة، بل ما قرأته فقط.</dd></div>
+    <div><dt>التصحيح بيدك</dt><dd>ضغطة مطوّلة تحسب الكلمة خطأً، وعلى الخطأ تحذفه.</dd></div>
+    <div><dt>قراءة بلا تنبيه</dt><dd>أطفئ «الأخطاء» ليتابعك ويقلب الصفحات فقط.</dd></div>
+    <div><dt>التجويد (تجريبي)</dt><dd>ينبّه على المدّ والغنّة والقلقلة والشدّة.</dd></div>
+    <div><dt>المراجعة بالأجزاء أو بالأيام</dt><dd>«أختم محفوظي كل أسبوع»، فيحسب صفحات كل يوم.</dd></div>
+    <div><dt>أكثر من ورد</dt><dd>للتثبيت وللختمة، ولكل ورد اسمه وعدّاده.</dd></div>
+    <div><dt>مواضع الضعف</dt><dd>ما يتكرر خطؤك فيه مجموع لك في «أخطائي».</dd></div>
+    <div><dt>السجل والتسجيل</dt><dd>كل تلاوة بأخطائها. وإن شئت سجّل صوتك وقارنه بالقارئ آية آية.</dd></div>
+    <div><dt>التذكيرات</dt><dd>لكل ورد وقته وأيامه، ولا يذكّرك بما أتممته. (أندرويد)</dd></div>
+    <div><dt>البحث والعلامات</dt><dd>بالكلمة أو السورة أو الصفحة أو الجزء.</dd></div>
+    <div><dt>النسخة الاحتياطية</dt><dd>ملف تنقل به بياناتك إلى جوال آخر.</dd></div>
+  </dl>
+</div></section>
+
+<section class="own"><div class="wrap"><h2>صوتك وحفظك عندك وحدك</h2><p>الاستماع كله يجري داخل جهازك. لا حساب، ولا خادم يستقبل صوتك أو سجلّك. والكود منشور <a href="https://github.com/0Br19n/tilawa-web" style="color:var(--gold)">في جيت هب</a> لمن أراد أن يتأكد.</p></div></section>
+
+<section id="install"><div class="wrap">
+  <div class="head"><h2>التثبيت</h2></div>
+  <div class="ways">
+    <div><h3>أندرويد</h3>
+      <ol class="steps"><li>اضغط <b>حمّل لأندرويد</b> وانتظر اكتمال الملف.</li><li>افتحه من الإشعار أو من «التنزيلات».</li><li>إن سألك الجوال، اسمح <b>بالتثبيت من هذا المصدر</b>، ثم ثبّت.</li></ol>
+      <a class="btn dark" href="https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk" data-goatcounter-click="تحميل-أندرويد" data-goatcounter-title="تحميل أندرويد">حمّل لأندرويد</a></div>
+    <div><h3>آيفون أو أي متصفح</h3>
+      <ol class="steps"><li>افتح <b>التطبيق في المتصفح</b> (في الآيفون: سفاري).</li><li>من زر المشاركة أو القائمة اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>افتحه منها وأنت متصل، حتى تظهر <b>«صار التطبيق يعمل بلا إنترنت»</b>.</li></ol>
+      <a class="btn edge" href="app/" data-goatcounter-click="فتح-في-المتصفح" data-goatcounter-title="فتح في المتصفح">افتحه في المتصفح</a></div>
+  </div>
+  <p class="note">عندك نسخة أقدم؟ ثبّت الجديدة فوقها، ويبقى محفوظك وسجلّك كما هو. نسخة المتصفح تحمّل نموذج الاستماع في أول فتح (قرابة ٦٠ ميجا)، وليس فيها تذكيرات ولا ودجت.</p>
+</div></section>
+
+<section class="tint" id="news"><div class="wrap cols">
+  <div><h2>الجديد في ٧.٦٤</h2></div>
+  <div class="news">
+    <ul>
+      <li><b>التلقين:</b> يقرأ القارئ وتعيد بعده، والتطبيق ينتقل وحده. تختار المقدار: كلمتان أو ثلاث، أو سطر، أو أطول.</li>
+      <li><b>استماع من جديد:</b> أي مقطع بتكراره، والوصل بين الآيات أسلس.</li>
+      <li><b>اختبرني كما تريد:</b> من مقطع تختاره وبعدد أسئلة تحدده، وتراجع أخطاءك بعد كل سؤال.</li>
+      <li><b>الورد لا تخرج منه:</b> يبقى على صفحتك، أو نصفها إن كان وردك نصف صفحة، حتى تتمها.</li>
+      <li><b>أكثر من ورد:</b> للتثبيت وللختمة، ولكل ورد اسمه وعدّاده.</li>
+      <li><b>قارن بصوت القارئ:</b> تسمع تلاوتك ثم القارئ آية آية، وتشارك تسجيلك.</li>
+      <li><b>مصحف التجويد:</b> ألوانه صارت كألوان المصحف المطبوع.</li>
+      <li><b>أخف على الأجهزة الضعيفة،</b> ومحرك أحدث، وإصلاحات كثيرة.</li>
+    </ul>
+      <details><summary>الإصدار ٧.٢١</summary><ul>
         <li><b>المراجعة بالأجزاء:</b> خيار في إعداد الورد تحت «متقدمة»: كل يوم جزء أو أكثر من محفوظك بالدور، وما لم تحفظه من الجزء لا يدخل.</li>
         <li><b>تكرار المراجعة كما تقرأ أنت:</b> التطبيق يتبع طريقتك: دورات على الصفحات كلها، أو كل صفحة تكرارها ثم التي بعدها. و«أكمل» تأخذك إلى حيث وقفت.</li>
         <li><b>صفحات الجوار والمراجعة:</b> صفوف بعرض الشاشة، وفي كل صف زائد وناقص لعدد القراءات.</li>
@@ -194,9 +288,8 @@ footer p { max-width: 90ch; }
         <li><b>في الورد لا تخرج منه:</b> إذا انتهت صفحة الورد أعادها التطبيق أو انتقل لصفحة الورد التالية، ولا ينتقل لآية متشابهة في صفحة أخرى بل يعلّم الخطأ.</li>
         <li><b>إخفاء أنعم وشاشة أوسع:</b> الصفحة تختفي وتظهر بسلاسة، وسطر الورد في الشاشة المكبّرة صار صفاً واحداً، وسؤال الاختبار لا يختفي حين تظهر رسالة.</li>
         <li>حذف الخطأ من السجل بضغطة مطوّلة بلا نافذة، والمراجعة تبقى كاملة بعد إزالة صفحات من المحفوظ.</li>
-      </ul>
-      <h3 style="margin-top:18px">الإصدار ٧٫١٥</h3>
-      <ul>
+      </ul></details>
+      <details><summary>الإصدار ٧.١٥</summary><ul>
         <li><b>لا قائمة نسخ بالضغط الطويل:</b> الضغط الطويل على أي كلام في التطبيق لم يعد يحدّده ويفتح قائمة النسخ والترجمة.</li>
         <li><b>محرك أدق وأسرع:</b> نماذج جديدة تكشف الأخطاء وتتابع موضعك بدقة أعلى، وتتجاهل السعال والتنفس، وتكشف تغيير آخر الكلمة مثل «مؤمنون» بدل «مؤمنين». والتطبيق يفتح أخف من قبل.</li>
         <li><b>أخطاء الحركات والمخارج:</b> تُكشف دائماً مع أخطاء الحفظ.</li>
@@ -207,9 +300,8 @@ footer p { max-width: 90ch; }
         <li><b>ورد الحفظ:</b> ورقته أُعيد ترتيبها ببطاقات للجديد والجوار والمراجعة، وإعداده صار في خمس خطوات.</li>
         <li><b>الودجت:</b> «أتممت» منه تؤكَّد على الشاشة الرئيسية بلا فتح التطبيق.</li>
         <li>القوائم ومنتقي الوقت بشكل التطبيق، وخيار للأرقام العربية أو الإنجليزية، وإصلاحات في السجل والتحميلات.</li>
-      </ul>
-      <h3 style="margin-top:18px">الإصدار ٧٫٠</h3>
-      <ul>
+      </ul></details>
+      <details><summary>الإصدار ٧.٠</summary><ul>
         <li><b>ودجت جديد للشاشة الرئيسية:</b> يعرض أوراد اليوم بأي حجم تختاره، ومنه تبدأ التسميع أو القراءة أو تقول «أتممت». يتبع لون التطبيق، وتضبط لونه وشفافيته وزواياه وأزراره من الإعدادات.</li>
         <li><b>اختبار أقرب لاختبار الشيخ:</b> لا يذكر السورة ولا موضع النهاية، ويميّز لك الآية المتشابهة، ولا يظهر شكل المصحف، وينتهي بـ«حسبك». والسؤال الذي أنهيته يُحسب لك ولو خرجت ثم رجعت.</li>
         <li><b>ورد التثبيت:</b> صفحات من محفوظك تكررها كل يوم حتى تثبت.</li>
@@ -219,55 +311,54 @@ footer p { max-width: 90ch; }
         <li><b>الحفظ بالربط:</b> المقطع الجديد يُقرأ خمس مرات في الأصل، وتغيّر العدد من الإعدادات.</li>
         <li><b>تطبيق أخف:</b> قرابة ٣٠ ميجا بدل ٨٤. خطوط مصحف المدينة والنموذج الأدق تُحمَّل من داخل التطبيق لمن أرادها، ثم تعمل بلا إنترنت.</li>
         <li>بطاقات التعليمات كُتبت من جديد، ومراجعة شاملة أصلحت أخطاء في الاختبار والخطة والتذكير والنسخة الاحتياطية.</li>
-      </ul>
-    </div>
+      </ul></details>
   </div>
-</section>
+</div></section>
 
-<section class="band" id="install">
-  <div class="wrap">
-    <h2>طريقتان للتثبيت</h2>
-    <div class="ways">
-      <div class="way">
-        <h3>تطبيق أندرويد</h3>
-        <ol>
-          <li>اضغط <b>حمّل لأندرويد</b> وانتظر حتى يكتمل الملف.</li>
-          <li>افتح الملف من الإشعار أو من «التنزيلات».</li>
-          <li>إن سألك الجوال، اسمح <b>بتثبيت التطبيقات من هذا المصدر</b> ثم ثبّت.</li>
-        </ol>
-        <a class="btn main" href="https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk" data-goatcounter-click="تحميل-أندرويد" download>حمّل لأندرويد</a>
-      </div>
-      <div class="way">
-        <h3>من المتصفح</h3>
-        <ol>
-          <li>افتح <b>التطبيق في المتصفح</b>.</li>
-          <li>أندرويد (كروم): القائمة ⋮ ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li>
-          <li>آيفون (سفاري): زر المشاركة ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li>
-          <li>افتحه من الشاشة الرئيسية مرة وأنت متصل بالإنترنت، وانتظر رسالة <b>«صار التطبيق يعمل بلا إنترنت»</b>.</li>
-        </ol>
-        <a class="btn" href="app/" data-goatcounter-click="فتح-في-المتصفح">افتحه في المتصفح</a>
-      </div>
-    </div>
-    <p class="small" style="margin-top:18px">أضفه للشاشة الرئيسية من صفحة التطبيق نفسها، لا من هذه الصفحة. أول فتح يحمّل نموذج الاستماع مرة واحدة، ثم يعمل بلا إنترنت. نسخة المتصفح لا تدعم التذكير اليومي.</p>
+<section id="faq"><div class="wrap cols">
+  <div><h2>أسئلة</h2></div>
+  <div>
+    <details><summary>هل يحتاج إنترنت؟</summary><p>تطبيق أندرويد يعمل بلا إنترنت من أول مرة. ونسخة المتصفح تحتاجه في أول فتح فقط. وتحتاجه مرة لتحميل ما تختاره: التلاوات الصوتية، وخطوط مصحف المدينة، والتفاسير الكبيرة.</p></details>
+    <details><summary>كم دقته؟</summary><p>يلتقط أغلب الأخطاء، ولا يلتقطها كلها: قد تفوته كلمة بدّلتها أو كلمة قصيرة تركتها، وقد ينبّهك أحياناً على صحيح. فهو يعينك على المراجعة ولا يغنيك عن شيخ. ويعمل أفضل مع قراءة واضحة ومكان هادئ.</p></details>
+    <details><summary>حسب عليّ خطأً ولم أخطئ، فماذا أفعل؟</summary><p>اضغط مطوّلاً على الكلمة فيُحذف الخطأ. وبالطريقة نفسها تضيف خطأً فاته.</p></details>
+    <details><summary>أبدأ من أي موضع؟</summary><p>نعم. اضغط المايك واقرأ من أي آية. وإن أردت موضعاً آخر فأوقف المايك وابدأ من جديد.</p></details>
+    <details><summary>هل هو في متجر جوجل؟</summary><p>لا، يُحمَّل من هذه الصفحة. لذلك يطلب الجوال الإذن بالتثبيت من هذا المصدر في أول مرة. وإذا صدرت نسخة جديدة أخبرك التطبيق.</p></details>
+    <details><summary>هل هو مجاني فعلاً؟</summary><p>نعم، بلا إعلانات ولا اشتراك. انشره وشاركه كما تحب، ولا يُباع.</p></details>
   </div>
-</section>
+</div></section>
+</main>
 
-<section class="band alt">
-  <div class="wrap faq">
-    <h2>أسئلة</h2>
-    <details><summary>هل يحتاج إنترنت؟</summary><p>أول فتح فقط، ليحمّل محرك الاستماع ونموذجه (قرابة ٦٠ ميجا في نسخة المتصفح؛ وتطبيق أندرويد فيه كل ذلك جاهزاً). بعدها يعمل بلا إنترنت. التلاوات الصوتية والتفاسير الكبيرة تحمّلها متى شئت.</p></details>
-    <details><summary>هل يُرسل صوتي إلى أي مكان؟</summary><p>لا. الاستماع كله يجري على جهازك، ولا يوجد حساب ولا خادم. سجلّك يبقى عندك، وتنقله بنسخة احتياطية من الإعدادات.</p></details>
-    <details><summary>كم دقته؟</summary><p>يعتمد على محرك Tilawa، ويلتقط أغلب الأخطاء مع قلة التنبيهات الخاطئة. وقد يخطئ أحياناً، فتضغط على العلامة لتلغيها إن لم تكن خطأ. يعمل بأفضل حال مع تلاوة واضحة في مكان هادئ.</p></details>
-    <details><summary>أبدأ من أي موضع؟</summary><p>نعم. اضغط المايك واقرأ من أي آية، يعرف موضعك من أول كلمات. وإن أردت الانتقال لموضع آخر فأوقف المايك وابدأ من جديد، أو اضغط «تابع من هنا».</p></details>
-    <details><summary>والآيفون؟</summary><p>افتحه من سفاري وأضفه للشاشة الرئيسية، ويعمل كتطبيق وبلا إنترنت بعد أول فتح. التذكير اليومي في تطبيق أندرويد فقط.</p></details>
-    <details><summary>هل التطبيق مجاني؟</summary><p>نعم، بلا إعلانات ولا اشتراك. ومصدره مفتوح: انشره وشاركه كما تحب، ولا يُباع.</p></details>
-  </div>
-</section>
+<div class="end"><div class="wrap">
+  <div class="brand"><img src="app/icon-192.png?v=2" alt="" width="36" height="36" />تلاوة</div>
+  <p>تلاوة مبني على محرك <a href="https://github.com/yazinsai/tilawa">Tilawa</a> للتعرّف على التلاوة (رخصة MIT، ونماذجه CC BY 4.0)، جزى الله صاحبه خيراً. وتلاوة تطبيق مستقل، ليس من مشروع Tilawa ولا تابعاً لصاحبه.</p>
+  <p>نص القرآن من <a href="https://tanzil.net">تنزيل</a>، وخطوط مصحف المدينة من مجمع الملك فهد لطباعة المصحف الشريف، والتلاوات من <a href="https://everyayah.com">everyayah.com</a>، وتوقيت الكلمات من <a href="https://quran.com">quran.com</a>.</p>
+  <p>مرخّص برخصة <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ar">المشاع الإبداعي غير التجارية</a>. <a href="https://github.com/0Br19n/tilawa-web">الكود المصدري</a>. هذه الصفحة تعدّ الزيارات والتحميلات فقط (GoatCounter)، بلا كوكيز.</p>
+</div></div>
+<div class="dock" id="dock"><a class="btn dark" href="https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk" data-goatcounter-click="تحميل-أندرويد" data-goatcounter-title="تحميل أندرويد">حمّل لأندرويد</a></div>
 
-<footer class="wrap">
-  <p>تلاوة مبني على محرك <a href="https://github.com/yazinsai/tilawa">Tilawa</a> للتعرّف على التلاوة (رخصة MIT، ونماذجه CC BY 4.0)، جزى الله صاحبه خيراً. وتلاوة تطبيق مستقل، ليس من مشروع Tilawa ولا تابعاً لصاحبه. نص القرآن من <a href="https://tanzil.net">تنزيل</a>، وخطوط مصحف المدينة من مجمع الملك فهد لطباعة المصحف الشريف، والتلاوات من everyayah.com.</p>
-  <p>التطبيق مجاني ومرخّص برخصة <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ar">المشاع الإبداعي غير التجارية</a>: انشره وشاركه كما تحب، ولا يُباع. <a href="https://github.com/0Br19n/tilawa-web">الكود المصدري</a></p>
-</footer>
+<script>
+// the page that is recited: its words appear at a reader's pace; one is said wrong, coloured, then said right
+(function () {
+  var leaf = document.getElementById("leaf"), ws = [].slice.call(document.querySelectorAll("#ayat .w")), err = document.getElementById("err"), say = document.getElementById("say"), mic = document.getElementById("mic");
+  var BAD = 13, t = 0, on = false, i = 0;
+  function end(done) { clearTimeout(t); on = false; leaf.classList.remove("on"); mic.setAttribute("aria-label", "شغّل المثال"); ws.forEach(function (w) { w.classList.remove("now"); }); if (done) say.textContent = "انتهى المثال. اضغط المايك لتعيده."; }
+  function step() {
+    if (i) ws[i - 1].classList.remove("now");
+    if (i >= ws.length) return end(true);
+    var w = ws[i], wait = 260 + w.textContent.length * 26;
+    if (i === BAD && !w.classList.contains("bad")) { w.classList.add("said", "bad"); err.classList.add("on"); say.textContent = "كلمة قُرئت خطأً، فتلوّنت مكانها."; i++; t = setTimeout(step, 1500); return; }
+    w.classList.add("said", "now"); i++;
+    if (i === BAD + 4) say.textContent = "والقراءة تكمل، والخطأ محفوظ لتراجعه.";
+    t = setTimeout(step, wait);
+  }
+  function start() { ws.forEach(function (w) { w.className = "w"; }); err.classList.remove("on"); i = 0; on = true; leaf.classList.add("on"); mic.setAttribute("aria-label", "أوقف المثال"); say.textContent = "يتابع القراءة كلمة كلمة."; step(); }
+  mic.onclick = function () { if (on) { end(); say.textContent = "اضغط المايك لتعيد المثال."; } else start(); };
+  for (var k = 0; k < 5; k++) ws[k].classList.add("said"); // (before it runs: some words out, the rest hidden)
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window) { var o = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { o.disconnect(); setTimeout(function () { if (!on && !i) start(); }, 900); } }, { threshold: .6 }); o.observe(leaf); }
+  var dock = document.getElementById("dock"), inst = document.getElementById("install"), seen = {};
+  if ("IntersectionObserver" in window) { var d = new IntersectionObserver(function (es) { es.forEach(function (e) { seen[e.target.id] = e.isIntersecting; }); dock.classList.toggle("on", !seen.top && !seen.install); }); d.observe(document.getElementById("top")); d.observe(inst); }
+})();
+</script>
 <!-- عدّاد زوار بلا ملفات تتبّع (GoatCounter) -->
 <script data-goatcounter="https://tilawa-hifz.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>

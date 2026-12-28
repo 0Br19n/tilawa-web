@@ -8,6 +8,20 @@ let tilawa: Tilawa | null = null;
 let session: TilawaSession | null = null;
 let received = 0;
 let sid = 0;
+// (التلقين) a take whose engine session is begun again for each stretch repeated after the reciter: the sessions before
+// the current one left their mistakes here, the sound given to them is counted in `base`, and `gen` tells them apart
+let carried: unknown[] = [];
+let base = 0;
+let gen = 0;
+type Ev = { id?: unknown; timeMs?: unknown };
+/** one clock and one set of names for the whole take, whichever of its sessions an event came from */
+const stamp = <T,>(e: T, g: number, baseMs: number): T => {
+  if (!g) return e;
+  const x = { ...(e as object) } as Ev;
+  if (typeof x.timeMs === "number") x.timeMs += baseMs;
+  if (typeof x.id === "string") x.id = `${g}:${x.id}`;
+  return x as T;
+};
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 
 // One model at a time: a second request (the model was changed in the settings while the first was still loading)
@@ -17,7 +31,7 @@ let wanted = 0;
 /** In the Android app the models and the reference are the app's own files (served from the phone itself): they are
  *  read from there each time, never copied into the browser's cache as well (that would hold every model twice). */
 const noStore = { get: async () => null, put: async () => {}, delete: async () => {}, keys: async () => [] as string[] };
-async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number; local?: boolean }) {
+async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number; local?: boolean; verifier?: boolean }) {
   if (m.sid !== wanted) return post({ t: "loaderr", sid: m.sid, msg: "superseded" });
   try {
     session?.dispose();
@@ -34,6 +48,7 @@ async function load(m: { sid: number; base: string; tier: "full" | "lite"; threa
       telemetry: false, // nothing about the reader is sent anywhere
       threads: m.threads,
       ...(m.local ? { storage: noStore } : {}),
+      ...(m.verifier ? {} : { wordVerifier: false as const }),
       onProgress: (p) => {
         done[p.stage] = p.fraction;
         post({ t: "progress", sid: m.sid, f: Object.entries(W).reduce((n, [k, w]) => n + (done[k] ?? 0) * w, 0) });
@@ -61,11 +76,28 @@ self.onmessage = async ({ data: m }) => {
         session = null;
         return post({ t: "starterr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) });
       }
-      received = 0;
+      received = 0; base = 0; gen = 0; carried = [];
       sid = m.sid;
       const s = session;
-      s.subscribe((e) => post({ t: "ev", e }));
+      s.subscribe((e) => post({ t: "ev", sid: m.sid, e })); // (each take hears its own session only)
       post({ t: "started", sid: m.sid });
+      break;
+    }
+    // (التلقين) the reader goes back to the start of a stretch: the engine does not follow a reading that goes back
+    // (heard with a real voice, 7.31: the ayah read again was taken for the ayah after it), so it begins again there
+    case "restart": {
+      const old = session;
+      if (!tilawa || !old || m.sid !== sid) return post({ t: "restarted", sid: m.sid });
+      const g0 = gen, b0 = base / 16;
+      try { if (old.state === "active") await old.end(); } catch {}
+      if (session !== old || m.sid !== sid) return post({ t: "restarted", sid: m.sid }); // the take ended meanwhile
+      carried.push(...old.mistakes().map((e) => stamp(e, g0, b0)));
+      old.dispose();
+      try { session = m.passage ? tilawa.startMemorization(m.passage, m.policy) : tilawa.startFreeRecitation(m.policy); }
+      catch (e) { session = null; return post({ t: "loaderr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) }); }
+      const g = ++gen, b = (base = received) / 16;
+      session.subscribe((e) => post({ t: "ev", sid: m.sid, e: stamp(e, g, b) }));
+      post({ t: "restarted", sid: m.sid });
       break;
     }
     case "audio": {
@@ -73,7 +105,7 @@ self.onmessage = async ({ data: m }) => {
       if (!s || s.state !== "active") return;
       received += m.pcm.length;
       s.pushAudio(m.pcm, 16000).then(
-        () => post({ t: "lag", ms: received / 16 - s.now() }),
+        () => post({ t: "lag", ms: (received - base) / 16 - s.now() }),
         () => {},
       );
       break;
@@ -83,7 +115,7 @@ self.onmessage = async ({ data: m }) => {
       if (!s || m.sid !== sid) return post({ t: "ended", sid: m.sid, mistakes: [] });
       try { if (s.state === "active") await s.end(); } catch {}
       if (session !== s) return; // aborted meanwhile
-      post({ t: "ended", sid: m.sid, mistakes: s.mistakes() });
+      post({ t: "ended", sid: m.sid, mistakes: [...carried, ...s.mistakes().map((e) => stamp(e, gen, base / 16))] });
       s.dispose();
       session = null;
       break;
@@ -92,7 +124,7 @@ self.onmessage = async ({ data: m }) => {
       if (m.sid !== sid) return post({ t: "ended", sid: m.sid, mistakes: [] }); // an older take: leave the current one alone
       const s = session;
       session = null;
-      const mistakes = s ? s.mistakes() : [];
+      const mistakes = [...carried, ...(s ? s.mistakes().map((e) => stamp(e, gen, base / 16)) : [])];
       s?.dispose();
       post({ t: "ended", sid: m.sid, mistakes });
       break;

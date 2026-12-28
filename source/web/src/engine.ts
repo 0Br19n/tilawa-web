@@ -4,6 +4,7 @@ import { Recorder } from "./rec";
 import type { Microphone } from "@tilawa/core/web";
 import type { CheckerEvent, EngineEvent, TilawaSession } from "@tilawa/core";
 import { ENGINE_BASE } from "./data";
+import { isApple } from "./device";
 import { settings } from "./store";
 
 type Msg = { t: string; [k: string]: any };
@@ -56,13 +57,14 @@ spawn();
  *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
 // («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».)
 const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
-  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin"] as const satisfies readonly PronunciationErrorClass[];
+  "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin",
+  // (from the engine's 2.5: a long vowel said as another, and three more pairs of letters)
+  "long_vowel", "consonant_zha_dhal", "consonant_kha_ha", "consonant_shin_sin"] as const satisfies readonly PronunciationErrorClass[];
 export function autoTier(): "full" | "lite" {
   try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
   if (typeof nav.deviceMemory === "number" && nav.deviceMemory < 4) return "lite";
-  // an iPad says it is a Mac: a "Mac" with a touch screen is one
-  if (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "lite";
+  if (isApple()) return "lite";
   return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
 }
 export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }
@@ -80,17 +82,23 @@ export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullSt
 const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
 
 let loadSeq = 0;
+/** «مدقّق الكلمات»: the engine's second look at each finished word (its "word verifier", a 2.3 MB model that came
+ *  with 2.5). Off unless the reciter turns it on in «وضع القراءة»: on correct recitation by the masters (المعيقلي،
+ *  الحصري، العفاسي) it raised 4 to 7 false mistakes a passage (الغنّة، التفخيم، ترك الشدّة، a letter taken for
+ *  another), where the engine without it raised none or one. The owner asked for the switch, and the note beside it. */
+let loadedVerifier = false;
 function loadTier(tier: string, threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp() });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: loadedVerifier });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
-  if (loadP && loadedTier === wantedTier()) return loadP;
+  if (loadP && loadedTier === wantedTier() && loadedVerifier === settings.verifier) return loadP;
   const tier = (loadedTier = wantedTier());
+  loadedVerifier = settings.verifier;
   const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   const p = (async () => {
@@ -115,29 +123,86 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
 
 export type Passage = { surah: number; fromAyah: number; toAyah: number };
 
+/**
+ * (7.34) The microphone opened at the engine's own rate, 16 kHz, where the browser can: it then brings the sound to
+ * that rate in its own audio code, off the screen's thread. At the phone's native rate (48 kHz) the engine's library
+ * does it in JavaScript on the screen's thread: a windowed sinc of a hundred taps, a sine and a cosine each, for every
+ * one of sixteen thousand samples a second, all through a recitation; on a weak phone a good part of what made the
+ * page heavy while reciting. Only in Chromium (the Android app's WebView, Chrome): Firefox refuses a microphone in a
+ * context of another rate, and Safari has garbled it. If a take at this rate hears a voice and recognises nothing,
+ * the next ones go back to the library's own way after three such takes (`mic16Take`).
+ */
+const MIC16_OFF = "tasmee.mic16off", MIC16_BAD = "tasmee.mic16bad";
+/** A take at that rate ended. `deaf`: a voice was heard for a good while and nothing was recognised. Three such takes
+ *  in a row turn that rate off (one alone may be a noisy room or a reading that is not the Quran: 7.34 turned it off at
+ *  the first, for good, and the page was heavy again from then on); a take that recognised words starts the count anew. */
+export function mic16Take(deaf: boolean) {
+  try {
+    if (!deaf) return void localStorage.removeItem(MIC16_BAD);
+    const n = (Number(localStorage.getItem(MIC16_BAD)) || 0) + 1;
+    if (n >= 3) { localStorage.setItem(MIC16_OFF, "1"); localStorage.removeItem(MIC16_BAD); } else localStorage.setItem(MIC16_BAD, String(n));
+  } catch { /* counted again next time */ }
+}
+function prepareMic(): ReturnType<typeof prepareMicrophone> {
+  let off = false;
+  try { off = !!localStorage.getItem(MIC16_OFF); } catch { /* as if never set */ }
+  const md = globalThis.navigator?.mediaDevices;
+  if (off || !md?.getUserMedia || !/Chrome\/\d+/.test(navigator.userAgent)) return prepareMicrophone();
+  let context: AudioContext;
+  try { context = new AudioContext({ sampleRate: 16000 }); } catch { return prepareMicrophone(); }
+  if (context.sampleRate !== 16000) { void context.close().catch(() => {}); return prepareMicrophone(); }
+  void context.resume().catch(() => {});
+  // (the same microphone as the library asks for: one channel, the sound as it is)
+  const stream = md.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  stream.catch(() => {});
+  let released = false;
+  return {
+    context,
+    stream,
+    release() {
+      if (released) return;
+      released = true;
+      void stream.then((st) => st.getTracks().forEach((t) => t.stop()), () => {});
+      void context.close().catch(() => {});
+    },
+  };
+}
+
 export class Live {
   mic: Microphone | null = null;
   started = Date.now();
+  /** when (on the phone's clock) the engine's own clock began: the first sound given to it */
+  audioAt = 0;
   /** while the reciter's audio plays (تلقين): the engine hears silence, not the loudspeaker */
-  muted = false;
+  private mute = false;
+  /** the engine is given silence (the reciter's voice is playing: التلقين) */
+  get muted() { return this.mute; }
+  set muted(v: boolean) { this.mute = v; if (v) this.everMuted = true; }
+  /** the reciter's voice played in this take: what the microphone heard was not all the reader's */
+  everMuted = false;
   /** the take's recording, when recordings are kept */
   rec: Recorder | null = null;
   maxLag = 0;
   private off: ((m: Msg) => void) | null = null;
   readonly sid = nextSid++;
+  private policy: unknown = null;
   constructor(public passage: Passage | null) {}
 
+  /** this take's microphone is at the engine's own rate (see `prepareMic`) */
+  native16 = false;
   async start(onEvent: (e: EngineEvent) => void, onLevel: (db: number) => void, onProgress: (f: number) => void, onLag?: (ms: number) => void, onCrash?: (msg: string) => void) {
-    const prepared = prepareMicrophone(); // inside the tap, for the audio permission
+    const prepared = prepareMic(); // inside the tap, for the audio permission
+    this.native16 = prepared.context.sampleRate === 16000;
     try {
       await loadEngine(onProgress);
       const policy = { confirm: settings.confirm === "next-word" ? { after: "next-word" } : { after: "delay", ms: 2500 }, pronunciation: settings.pron ? true : { classes: LAHN_CLASSES } };
+      this.policy = policy;
       const started = waitFor(["started", "starterr", "loaderr"], undefined, 15000, this.sid);
       worker.postMessage({ t: "start", sid: this.sid, passage: this.passage, policy });
       const s = await started;
       if (s.t !== "started") throw new Error(s.msg);
       this.off = (m) => {
-        if (m.t === "ev") onEvent(m.e);
+        if (m.t === "ev") { if (m.sid === undefined || m.sid === this.sid) onEvent(m.e); }
         else if (m.t === "lag") { this.maxLag = Math.max(this.maxLag, m.ms); onLag?.(m.ms); }
         else if (m.t === "loaderr") onCrash?.(m.msg ?? ""); // the engine died mid-take: don't leave the mic listening to nothing
       };
@@ -147,6 +212,7 @@ export class Live {
       const bridge = {
         state: "active",
         pushAudio(pcm: Float32Array, rate?: number) {
+          if (!self.audioAt) self.audioAt = Date.now() - (pcm.length / (rate ?? 16000)) * 1000;
           self.rec?.push(pcm, rate);
           const copy = pcm.slice();
           if (self.muted) copy.fill(0);
@@ -157,12 +223,22 @@ export class Live {
       } as unknown as TilawaSession;
       this.started = Date.now();
       this.mic = await startMicrophone(bridge, { onLevel, prepared });
+      for (const t of (await prepared.stream).getAudioTracks()) t.addEventListener("ended", () => { if (this.off) onCrash?.("انقطع المايك، فتوقفت التلاوة. ما قرأته محفوظ."); });
     } catch (e) {
       prepared.release();
       if (this.off) listeners.delete(this.off);
       worker.postMessage({ t: "abort", sid: this.sid });
       throw e;
     }
+  }
+
+  /** (التلقين) The engine begins again at this passage, the microphone and the take as they are: the reader goes back to
+   *  the start of a stretch, and the engine does not follow a reading that goes back. */
+  async reanchor(passage: Passage | null) {
+    if (!this.off) return;
+    const done = waitFor(["restarted"], undefined, 6000, this.sid).catch(() => null);
+    worker.postMessage({ t: "restart", sid: this.sid, passage, policy: this.policy });
+    await done;
   }
 
   /** Stops the microphone at once; waits a little for the engine to settle the last word, then gives up on the backlog. */
