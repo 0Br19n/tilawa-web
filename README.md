@@ -26,10 +26,17 @@ https://github.com/user-attachments/assets/04351e1a-8164-462e-9460-a03c71c1ee81
 - **يلقّنك:** يقرأ القارئ كلمات قليلة وتعيدها بعده. مناسب للأطفال ومن يبدأ الحفظ.
 - **مصحف المدينة ومصحف التجويد الملوّن**، والتفسير، وعشرة قرّاء.
 
-<table>
-<tr><td align="center" width="25%"><img src="shots/live.webp" alt="الآيات مخفية وتظهر مع قراءتك"><br><sub>الآيات مخفية وتظهر مع قراءتك</sub></td><td align="center" width="25%"><img src="shots/result.webp" alt="نتيجة التلاوة وأخطاؤها"><br><sub>نتيجة التلاوة وأخطاؤها</sub></td><td align="center" width="25%"><img src="shots/stop.webp" alt="يقف عند ما تركته"><br><sub>يقف عند ما تركته</sub></td><td align="center" width="25%"><img src="shots/awrad.webp" alt="أوراد اليوم"><br><sub>أوراد اليوم</sub></td></tr>
-<tr><td align="center" width="25%"><img src="shots/madina.webp" alt="مصحف المدينة"><br><sub>مصحف المدينة</sub></td><td align="center" width="25%"><img src="shots/tajweed.webp" alt="مصحف التجويد الملوّن"><br><sub>مصحف التجويد الملوّن</sub></td><td align="center" width="25%"><img src="shots/talqin.webp" alt="التلقين: يقرأ وتعيد"><br><sub>التلقين: يقرأ وتعيد</sub></td><td align="center" width="25%"><img src="shots/map.webp" alt="خريطة محفوظك"><br><sub>خريطة محفوظك</sub></td></tr>
+<table align="right">
+<tr><td align="center" width="50%"><a href="shots/live.webp"><img src="shots/live.webp" width="180" alt="الآيات مخفية وتظهر مع قراءتك"></a><br><sub>الآيات مخفية وتظهر مع قراءتك</sub></td><td align="center" width="50%"><a href="shots/result.webp"><img src="shots/result.webp" width="180" alt="نتيجة التلاوة وأخطاؤها"></a><br><sub>نتيجة التلاوة وأخطاؤها</sub></td></tr>
+<tr><td align="center" width="50%"><a href="shots/madina.webp"><img src="shots/madina.webp" width="180" alt="مصحف المدينة"></a><br><sub>مصحف المدينة</sub></td><td align="center" width="50%"><a href="shots/tajweed.webp"><img src="shots/tajweed.webp" width="180" alt="مصحف التجويد الملوّن"></a><br><sub>مصحف التجويد الملوّن</sub></td></tr>
 </table>
+
+<table align="right">
+<tr><td align="center" width="50%"><a href="shots/stop.webp"><img src="shots/stop.webp" width="180" alt="يقف عند ما تركته"></a><br><sub>يقف عند ما تركته</sub></td><td align="center" width="50%"><a href="shots/awrad.webp"><img src="shots/awrad.webp" width="180" alt="أوراد اليوم"></a><br><sub>أوراد اليوم</sub></td></tr>
+<tr><td align="center" width="50%"><a href="shots/talqin.webp"><img src="shots/talqin.webp" width="180" alt="التلقين: يقرأ وتعيد"></a><br><sub>التلقين: يقرأ وتعيد</sub></td><td align="center" width="50%"><a href="shots/map.webp"><img src="shots/map.webp" width="180" alt="خريطة محفوظك"></a><br><sub>خريطة محفوظك</sub></td></tr>
+</table>
+
+<br clear="all">
 
 ## مهم أن تعرف
 
