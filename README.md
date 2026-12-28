@@ -9,7 +9,11 @@
 <p align="center" dir="rtl">الإصدار <b>7.65</b> · أندرويد 8 فأحدث · نحو ٣٢ م.ب · مجاني كله، بلا إعلانات ولا حساب<br>
 <a href="https://0br19n.github.io/tilawa-web/">الموقع</a> · <a href="https://github.com/0Br19n/tilawa-web/releases">الإصدارات</a> · <a href="https://github.com/0Br19n/tilawa-web/issues">أبلغ عن مشكلة</a> · <a href="#english">English</a></p>
 
+<table align="center"><tr><td width="360">
+
 https://github.com/user-attachments/assets/04351e1a-8164-462e-9460-a03c71c1ee81
+
+</td></tr></table>
 
 <div dir="rtl">
 
