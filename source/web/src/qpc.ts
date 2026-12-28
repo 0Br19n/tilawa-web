@@ -46,7 +46,6 @@ function trimFonts() {
     if (!f) continue; // still loading
     document.fonts.delete(f);
     faces.delete(fam); families.delete(fam);
-    if (colourFamilies.delete(fam)) paletteCss();
   }
 }
 
@@ -55,6 +54,7 @@ export const fontHere = (k: MushafKind, p: number) => faces.has(family(k, p));
 /** Load page p's font (from the phone if downloaded, else from the internet, keeping a copy). */
 export function pageFont(k: MushafKind, p: number): Promise<string> {
   const fam = family(k, p);
+  if (k === "tajweed" && p > 1 && Math.abs(p - around) > AROUND - 5) { around = p; paletteCss(); }
   let pr = families.get(fam);
   if (pr) { families.delete(fam); families.set(fam, pr); return pr; } // used again: the latest
   pr = (async () => {
@@ -75,7 +75,6 @@ export function pageFont(k: MushafKind, p: number): Promise<string> {
     try { await face.load(); } catch (e) { await cache.delete(url).catch(() => false); throw e; }
     document.fonts.add(face);
     faces.set(fam, face);
-    if (k === "tajweed") { colourFamilies.add(fam); paletteCss(); }
     trimFonts();
     return fam;
   })();
@@ -103,9 +102,9 @@ export const TAJWEED: { i: number[]; light: string; dark: string; name: string; 
   { i: [4], light: "#E9712F", dark: "#FF9A55", name: "برتقالي", rule: "مدّ جائز", note: "٢ أو ٤ أو ٦ حركات: المنفصل والعارض للسكون" },
   { i: [5], light: "#A07628", dark: "#D2A65A", name: "كمّوني", rule: "مدّ طبيعي", note: "حركتان، مثل: قَالَ" },
   { i: [6], light: "#2F6E48", dark: "#5DB683", name: "أخضر", rule: "غنّة وإخفاء", note: "حركتان: النون والميم المشددتان، والإخفاء، والإدغام بغنة، والإقلاب" },
-  { i: [7], light: "#1F4A85", dark: "#7C8FE0", name: "أزرق غامق", rule: "تفخيم", note: "الراء المفخّمة" },
-  { i: [8], light: "#2272D0", dark: "#55C0FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
-  { i: [1, 2, 15], light: "#8C8F93", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، وهمزة الوصل، والحرف المدغم" },
+  { i: [7], light: "#1F4A85", dark: "#4F93E6", name: "أزرق غامق", rule: "تفخيم الراء", note: "الراء المفخّمة، مثل: رَبِّ" },
+  { i: [8], light: "#2272D0", dark: "#7AD6FF", name: "أزرق فاتح", rule: "قلقلة", note: "حروف (قطب جد) الساكنة" },
+  { i: [1, 2], light: "#8C8F93", dark: "#8E9698", name: "رمادي", rule: "لا يُلفظ", note: "ما يُكتب ولا يُنطق: اللام الشمسية، والحرف المدغم، وهمزة الوصل بعد حرف متصل بها" },
 ];
 /**
  * Other colours for the same rules, chosen in the settings (the owner: «أي مصحف تجويد يريد»). Only colours change:
@@ -115,26 +114,102 @@ export const TAJWEED: { i: number[]; light: string; dark: string; name: string; 
 export type TjScheme = "classic" | "soft" | "bold";
 export const TJ_SCHEMES: { id: TjScheme; name: string; c: [string, string][] }[] = [
   { id: "classic", name: "الأصلية", c: TAJWEED.map((t) => [t.light, t.dark]) },
-  { id: "soft", name: "هادئة", c: [["#9E3B3B", "#D9776F"], ["#C25B4E", "#E99085"], ["#C28A45", "#E3B074"], ["#A8925A", "#CDB884"], ["#4E8F5E", "#7DBF8C"], ["#4F5FA8", "#93A3E6"], ["#4C93B8", "#82BFDD"], ["#A3A39B", "#7E8784"]] },
-  { id: "bold", name: "واضحة", c: [["#8B0000", "#FF4D4D"], ["#E00000", "#FF7A7A"], ["#E65C00", "#FFA040"], ["#B8860B", "#FFD24D"], ["#008A00", "#3DE07A"], ["#1A1AFF", "#8FA0FF"], ["#0091EA", "#4FD3FF"], ["#8C8C8C", "#9AA5A2"]] },
+  { id: "soft", name: "هادئة", c: [["#9E3B3B", "#D9776F"], ["#C25B4E", "#E99085"], ["#C28A45", "#E3B074"], ["#A8925A", "#CDB884"], ["#4E8F5E", "#7DBF8C"], ["#3F689F", "#7FA5DB"], ["#4C93B8", "#93CFE8"], ["#A3A39B", "#7E8784"]] },
+  { id: "bold", name: "واضحة", c: [["#8B0000", "#FF4D4D"], ["#E00000", "#FF7A7A"], ["#E65C00", "#FFA040"], ["#B8860B", "#FFD24D"], ["#008A00", "#3DE07A"], ["#0A48C4", "#5B9BFF"], ["#0091EA", "#6FE0FF"], ["#8C8C8C", "#9AA5A2"]] },
 ];
 let tjScheme: TjScheme = "classic";
 export const tjColors = (s: TjScheme = tjScheme) => (TJ_SCHEMES.find((x) => x.id === s) ?? TJ_SCHEMES[0]!).c;
 export function setTjScheme(s: TjScheme) { tjScheme = s; paletteCss(); }
-const tjOver = (night: boolean) => TAJWEED.flatMap((t, k) => t.i.map((i) => `${i} ${tjColors()[k]?.[night ? 1 : 0] ?? (night ? t.dark : t.light)}`)).join(", ");
-const colourFamilies = new Set<string>();
+
+// The font and the print do not colour the same letters. (7.65, the owner, with a page of the print: «بعضها ملوّن لون في
+// المصحف وعندك لون ثاني») Every word of the font was compared with the scan of the whole printed mushaf, and the print's
+// colouring is kept:
+//  - dark blue is the heavy ra alone; the font gives it to every heavy letter and to the lam of «الله» as well;
+//  - a word before a waqf mark inside an ayah is coloured as it is read on; the font colours it as when stopping (the madd
+//    of «ٱلۡعَٰلَمِينَۖ», the qalqala of «ٱلۡكِتَٰبَۖ», a ra made heavy or light by stopping), and rings what stopping drops;
+//  - the hamza of wasl is grey only after a letter joined to it (وَٱ، فَٱ، بِٱ), and the ayah marks are ink.
+// A word's glyph has one layer a colour, so a whole colour is changed by a palette. Where one layer holds both a ra and
+// other letters (صِرَٰطَ), it is left out of the word and drawn twice over it, each part within its own clip.
+// tajweed-v1.json: `t` the kinds of word («4>5 7>0 /7»: colour 4 as 5, 7 as ink, 7 drawn in two parts, `<` under the word and not over it), `p` a page's words
+// (a letter each, the index in `t`), `r` the ra's rectangles of its two-part words (x0,x1,y0,y1 in 250ths of an em).
+type TjData = { t: string[]; p: string[]; r: string[] };
+let tj: TjData | null = null;
+const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+let used = false; // (the tajweed mushaf is the one shown: its palettes are written only then)
+export async function loadTajweed(): Promise<void> {
+  if (tj) return;
+  used = true;
+  try {
+    const r = await fetch(ASSET_BASE + "tajweed-v1.json");
+    if (!r.ok) throw new Error(String(r.status));
+    tj = await r.json();
+  } finally { paletteCss(); } // (without the file: the font's own colouring, in the app's colours)
+}
+const em = (n: number) => `${+(n / 250).toFixed(3)}em`;
+/** for page p's words in their order: the word's class, and what is drawn over it */
+export function tjWords(p: number): (code: string) => { cls: string; over: string } {
+  const kinds = tj?.p[p - 1], rects = (tj?.r[p - 1] ?? "").split(";");
+  let n = 0, two = 0;
+  return (code) => {
+    const i = kinds ? B62.indexOf(kinds[n++] ?? "0") : 0;
+    const kind = tj?.t[i] ?? "", cut = /\/(\d+)/.exec(kind)?.[1];
+    if (!cut) return { cls: i > 0 ? ` t${i}` : "", over: "" };
+    const R = (rects[two++] ?? "").split(" ").map((q) => q.split(",").map(Number));
+    // (one outline through all the rectangles, back to the first corner after each)
+    const at = (x: number, y: number) => `${em(x)} ${em(y)}`;
+    const o = at(R[0]![0]!, R[0]![2]!);
+    const holes = R.map(([a, b, c, d]) => `${at(a!, c!)},${at(b!, c!)},${at(b!, d!)},${at(a!, d!)},${at(a!, c!)},${o}`).join(",");
+    const all = `${at(-150, -150)},${at(3000, -150)},${at(3000, 800)},${at(-150, 800)},${at(-150, -150)}`;
+    const part = (c: string, clip: string) => `<i class="tj ${c}${cut}${kind.endsWith("<") ? " under" : ""}" data-g="${code}" style="clip-path:polygon(${clip})"></i>`;
+    return { cls: ` t${i} two`, over: part("ta", holes) + part("tb", `evenodd,${all},${holes},${at(-150, -150)}`) };
+  };
+}
+const INK = { day: "#1A2220", night: "#ECE5D3", dayErr: "#C0392B", nightErr: "#EE7A6C" };
+const NONE = "transparent";
+const AROUND = 25;
+let around = 1;
 let paletteTimer = 0;
 function paletteCss() {
+  if (!used) return;
   clearTimeout(paletteTimer);
   paletteTimer = window.setTimeout(() => {
     let el = document.getElementById("tj-palettes");
     if (!el) { el = document.createElement("style"); el.id = "tj-palettes"; document.head.append(el); }
-    const fams = [...colourFamilies].map((f) => `"${f}"`).join(", ");
-    el.textContent = `
-@font-palette-values --tj-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #1A2220, 13 #1A2220, 14 #1A2220, ${tjOver(false)}; }
-@font-palette-values --tj-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #ECE5D3, 13 #ECE5D3, 14 #ECE5D3, ${tjOver(true)}; }
-@font-palette-values --tj-err-light { font-family: ${fams}; base-palette: 0; override-colors: 0 #C0392B, 13 #C0392B, 14 #C0392B, ${tjOver(false)}; }
-@font-palette-values --tj-err-dark { font-family: ${fams}; base-palette: 1; override-colors: 0 #EE7A6C, 13 #EE7A6C, 14 #EE7A6C, ${tjOver(true)}; }`;
+    // (for the pages around the one shown, and page 1 for the basmala: written again with every page, the whole mushaf's
+    // styles were drawn anew at each turn; for all the 604 at once, opening the app waited for it)
+    const near = [1]; for (let i = Math.max(2, around - AROUND); i <= Math.min(604, around + AROUND); i++) near.push(i);
+    const fams = near.map((i) => `"${family("tajweed", i)}"`).join(",");
+    const out: string[] = [];
+    const page = `body[data-mushaf="tajweed"] .qlines`;
+    for (const night of [false, true]) for (const err of [false, true]) {
+      const ink = night ? (err ? INK.nightErr : INK.night) : err ? INK.dayErr : INK.day;
+      const rule = new Map<number, string>();
+      TAJWEED.forEach((t, k) => t.i.forEach((i) => rule.set(i, tjColors()[k]?.[night ? 1 : 0] ?? (night ? t.dark : t.light))));
+      const full = new Map<number, string>([[0, ink], ...rule, [10, ink], [11, ink], [12, NONE], [13, ink], [14, NONE], [15, ink]]);
+      const put = (name: string, sel: string, c: Map<number, string>) => {
+        const id = `--tj-${night ? "d" : "l"}${err ? "e" : ""}-${name}`;
+        out.push(`@font-palette-values ${id} { font-family: ${fams}; base-palette: ${night ? 1 : 0}; override-colors: ${[...c].map(([i, v]) => `${i} ${v}`).join(", ")}; }`);
+        out.push(`${night ? `[data-theme="dark"] ` : ""}${page}${err ? " .w.m" : ""}${sel} { font-palette: ${id}; }`);
+      };
+      put("0", "", full);
+      const cuts = new Set<string>();
+      (tj?.t ?? []).forEach((t, i) => {
+        if (!i) return;
+        const c = new Map(full);
+        for (const [, a, b] of t.matchAll(/(\d+)>(\d+)/g)) c.set(Number(a), full.get(Number(b))!);
+        const cut = /\/(\d+)/.exec(t)?.[1];
+        if (cut) { cuts.add(cut); for (const x of cut) c.set(Number(x), NONE); }
+        put(`${i}`, err ? `.t${i}` : ` .t${i}`, c);
+      });
+      for (const cut of cuts) for (const part of ["ta", "tb"] as const) {
+        const c = new Map([...full.keys()].map((k) => [k, NONE]));
+        // a ra: blue, the rest ink; a last letter whose qalqala is only for stopping: ink, the rest as it was
+        const v = cut === "8" ? (part === "ta" ? ink : full.get(8)!) : part === "ta" ? full.get(7)! : ink;
+        for (const x of cut) c.set(Number(x), v);
+        put(part + cut, ` .${part}${cut}`, c);
+      }
+    }
+    el.textContent = out.join("\n");
   }, 30);
 }
 
