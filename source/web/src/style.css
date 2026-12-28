@@ -109,7 +109,9 @@ body.veiled .w:not(.said):not(.m):not(.cur):not(.hint) { color: transparent; tex
 
 /* ---------- live chip & toast ---------- */
 /* while reciting, the status sits in the header in place of the page/juz line, never over the Quran text */
-#live-chip { position: fixed; top: calc(env(safe-area-inset-top) + 15px); inset-inline-start: 50%; transform: translateX(50%); height: 20px;
+/* (between the bookmark and the search button, and never over them: a surah's long name is cut short, not the count.
+   Stopped, its line is longer: the search button gives it its place, and what does not fit is the count, which goes) */
+#live-chip { position: fixed; top: calc(env(safe-area-inset-top) + 15px); inset-inline: 92px; width: fit-content; max-width: calc(100vw - 184px); margin-inline: auto; height: 20px;
   display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--soft); z-index: 6; white-space: nowrap; pointer-events: none; }
 body.live #w-meta { visibility: hidden; }
 .wave { display: flex; gap: 2px; align-items: center; height: 14px; }
@@ -117,7 +119,9 @@ body.live #w-meta { visibility: hidden; }
 .wave i { width: 3px; border-radius: 2px; background: var(--live); height: 14px; transform: scaleY(.29); transition: transform .08s linear; }
 #live-chip:not(.locked) .wave i { background: var(--soft); }
 #live-count:not(:empty) { color: var(--carmine); font-weight: 600; border-inline-start: 1px solid var(--hair); padding-inline-start: 8px; }
-#live-txt { color: var(--ink); }
+@media (max-width: 370px) { #live-chip:not(.held) { font-size: 11px; gap: 6px; } #live-chip:not(.held) #live-count:not(:empty) { padding-inline-start: 6px; } }
+@media (max-width: 340px) { #live-chip:not(.held) .wave { display: none; } }
+#live-txt { color: var(--ink); overflow: hidden; text-overflow: ellipsis; } #live-count, .wave { flex: none; }
 @keyframes blink { 50% { opacity: .25; } }
 #toast { position: fixed; top: calc(6px + env(safe-area-inset-top)); inset-inline: 16px; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .t { background: var(--sheet); color: var(--ink); border: 1px solid var(--hair); padding: 8px 14px; border-radius: 12px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); animation: tin .25s ease-out; max-width: 100%; }
@@ -452,7 +456,9 @@ body.blind #veil::after { content: ""; position: absolute; top: 7px; inset-inlin
 /* انتقال لموضع آخر، وحالة التوقف حتى يرجع القارئ */
 .w.moved { color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
 .chip.moved { color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, transparent); }
-#live-chip.held { background: color-mix(in srgb, var(--carmine) 20%, var(--paper)); color: var(--carmine); }
+#live-chip.held { background: color-mix(in srgb, var(--carmine) 20%, var(--paper)); color: var(--carmine); inset-inline: 48px; max-width: calc(100vw - 96px); height: 26px; margin-top: -3px; padding: 0 10px; border-radius: 9px; flex-wrap: wrap; justify-content: center; align-content: flex-start; overflow: hidden; }
+#live-chip.held > * { height: 26px; line-height: 26px; } #live-chip.held .wave { line-height: 0; }
+body.live:not(.bare):has(#live-chip.held) #search-top { visibility: hidden; }
 #live-chip.held .wave i { background: var(--carmine); }
 .pg-in { width: 6.5em; text-align: center; font: inherit; }
 #row-su[hidden], #row-pg[hidden] { display: none; }
@@ -501,7 +507,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 body.bare #top { transform: translateY(-100%); }
 body.bare #dock, body.bare #player { transform: translateY(calc(100% + 90px + var(--safe-b))); }
 body.bare #pager, body.bare #blind { top: env(safe-area-inset-top); bottom: calc(6px + var(--safe-b)); }
-body.bare #live-chip { top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
+body.bare #live-chip { inset-inline: 10px; max-width: calc(100vw - 20px); margin-top: 0; top: calc(env(safe-area-inset-top) + 2px); background: var(--paper); padding: 0 10px; border-radius: 10px; height: 24px; }
 body.bare #hint, body.bare #vmode { bottom: calc(16px + var(--safe-b)); }
 /* full screen while a wird's line is shown: the line has a row of its own above the page, and covers none of it */
 body.bare.cue-room #pager { top: calc(env(safe-area-inset-top) + 34px); }
@@ -999,7 +1005,7 @@ body.veiled .w.stop:not(.said):not(.m):not(.hint) { text-shadow: 0 0 .45em var(-
 .bw.stop { color: var(--carmine); border: 1.5px dashed var(--carmine); border-radius: 6px; padding: 0 .35em; }
 /* (said again while the reciter is still elsewhere) */
 #live-chip.again { animation: chip-again .5s; }
-@keyframes chip-again { 0%, 100% { transform: translateX(50%) scale(1); } 35% { transform: translateX(50%) scale(1.14); } }
+@keyframes chip-again { 0%, 100% { transform: scale(1); } 35% { transform: scale(1.1); } }
 
 /* (7.29) the mushaf locked to a wird's pages: a line above the page with the wird's name and its pages, and ✕ to leave
    it. It goes with the other bars when the page is tapped to hide them. */

@@ -9,16 +9,16 @@
 
 **Website, download and web version:** https://0br19n.github.io/tilawa-web/ (the web app is at `/app/`; it loads the Tilawa models from tilawa.dev).
 
-**Current version: 7.63** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
+**Current version: 7.64** · [Download the APK](https://github.com/0Br19n/tilawa-web/raw/downloads/tilawa.apk) (Android 8+) · [Open in the browser](https://0br19n.github.io/tilawa-web/app/)
 
 | | | | |
 |---|---|---|---|
 | ![](shots/live.webp) | ![](shots/result.webp) | ![](shots/madina.webp) | ![](shots/full.webp) |
 | Reciting with the page hidden | Result of a take | Madina mushaf | Full page on a tap |
-| ![](shots/awrad.webp) | ![](shots/hifz.webp) | ![](shots/plan.webp) | ![](shots/khatm.webp) |
-| الأوراد (daily plans) | Today's memorization wird | New plan in five steps | Khatm wird |
-| ![](shots/map.webp) | ![](shots/quiz.webp) | ![](shots/reminders.webp) | ![](shots/tajweed.webp) |
-| Memorization map | Quiz without the mushaf | Reminders | Tajweed mushaf |
+| ![](shots/awrad.webp) | ![](shots/hifz.webp) | ![](shots/stop.webp) | ![](shots/khatm.webp) |
+| الأوراد (daily plans) | Today's memorization wird | Stopped at a left-out word | Khatm wird |
+| ![](shots/map.webp) | ![](shots/quiz.webp) | ![](shots/talqin.webp) | ![](shots/tajweed.webp) |
+| Memorization map | Quiz without the mushaf | التلقين (repeat after the reciter) | Tajweed mushaf |
 
 ## What this app adds on top of the engine
 
@@ -37,7 +37,7 @@
 
 ## Changes
 
-- **7.63** — Tilawa 2.5.1; a word left out stops the follow; listening rewritten on Web Audio with no gap between ayahs (iPhone keeps the sound element, which plays with the switch on silent), any passage, repeat counts for the ayah and the passage; التلقين in short, line-long or longer stretches, long ayahs parted where the reciter pauses or where the meaning allows; «اختبرني» on a range, with a number and length of questions; mistakes reviewed after each question; several consolidation and khatm wirds; a take compared with the reciter ayah by ayah and shared as MP3; tajweed colours as printed; much lighter on weak phones; many fixes from full reviews.
+- **7.64** — Tilawa 2.5.1; a word left out stops the follow; listening rewritten on Web Audio with no gap between ayahs (iPhone keeps the sound element, which plays with the switch on silent), any passage, repeat counts for the ayah and the passage; التلقين in short, line-long or longer stretches, long ayahs parted where the reciter pauses or where the meaning allows; «اختبرني» on a range, with a number and length of questions; mistakes reviewed after each question; several consolidation and khatm wirds; a take compared with the reciter ayah by ayah and shared as MP3; tajweed colours as printed; a wird's reading stays on its page (or its half) until it is done; the status line no longer covers the search button; much lighter on weak phones; many fixes from full reviews.
 - **7.21** — review by juz (an advanced option: one to four juz a day in turn, only what is memorized of each); pages read several times are gone through the reciter's own way (rounds over all the pages, or each page all its times), detected from how he reads, with an advanced override; the pages of الجوار and المراجعة as full-width rows with − and +; each page is named as at the top of the printed mushaf of Madinah (checked against its 51 pages that hold more than one surah); a passed quiz can be retaken as a trial without touching the result; a wird's reading stays inside the wird, and a similar ayah on another page is marked as a mistake instead of being followed; hiding the page is one smooth cross-fade; a quiz's question stays when a message appears; a missing shadda is now part of «التجويد».
 - **7.15** — a long press on text anywhere in the app no longer selects it and opens the system's copy/translate menu (typing boxes keep it).
 - **7.14** — Tilawa 2.4.0 (changed word endings such as مؤمنون/مؤمنين are caught; a much quieter pronunciation mode); mistakes in harakat, shadda and makharij are always checked with the memorization mistakes, and «التجويد» adds the rules of tajweed, now with the obligatory madd; a button opposite «افتح عليّ» switches between hidden ayahs and no mushaf while reciting; going back to repeat a phrase and reading on is no longer taken for a forgotten ayah (a phrase like one in an earlier ayah could be heard there for a moment); a «ترك الشدّة» note on a word with no shadda is dropped; a line's last word is no longer cut at the page's edge.
