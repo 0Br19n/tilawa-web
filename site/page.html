@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>تلاوة: مصحف يسمعك ويصحّح حفظك</title>
+<meta name="description" content="تطبيق مجاني لتسميع القرآن: تقرأ من حفظك فيتابعك كلمة كلمة وينبّهك إذا أخطأت، بلا إنترنت. مصحف المدينة، وورد حفظ ومراجعة وختمة، واختبار من محفوظك، وتلقين." />
+<meta name="theme-color" content="#0c1211" />
+<link rel="canonical" href="https://0br19n.github.io/tilawa-web/" />
+<link rel="icon" href="app/icon-192.png?v=2" />
+<link rel="apple-touch-icon" href="app/icon-192.png?v=2" />
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="ar_AR" />
+<meta property="og:url" content="https://0br19n.github.io/tilawa-web/" />
+<meta property="og:title" content="تلاوة: مصحف يسمعك ويصحّح حفظك" />
+<meta property="og:description" content="تقرأ من حفظك فيتابعك كلمة كلمة وينبّهك إذا أخطأت. مجاني وبلا إنترنت." />
+<meta property="og:image" content="https://0br19n.github.io/tilawa-web/shots/og.png" />
+<meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="preload" href="app/fonts/uthmanic-hafs.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/amiri-quran.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+@CSS@</style>
+</head>
+<body>
+<a class="skip" href="#main">إلى المحتوى</a>
+<header class="bar"><div class="container"><a class="name" href="#top" aria-label="تلاوة، أول الصفحة">@MARK@</a><a class="btn main small" href="#install">حمّل</a></div></header>
+<main id="main">
+
+<section class="cover" id="top"><div class="container">
+  <h1>تطبيق يسمّع لك القرآن</h1>
+  <p class="lead">تقرأ من حفظك بصوتك، فيتابعك كلمة كلمة، وإذا أخطأت نبّهك.</p>
+  <div class="cta"><a class="btn main" id="get" href="@APK@" data-goatcounter-click="تحميل-أندرويد" data-goatcounter-title="تحميل أندرويد">{{ic:down}}حمّل لأندرويد</a><a class="btn" href="app/" data-goatcounter-click="فتح-في-المتصفح" data-goatcounter-title="فتح في المتصفح">للآيفون: افتحه في المتصفح</a></div>
+  <p class="fine">مجاني كله، بلا إعلانات ولا اشتراك.</p>
+</div></section>
+
+<section id="how"><div class="container">
+  <h2>كيف يعمل؟</h2>
+  <div class="demo" id="demo">
+    <ol class="steps" id="steps"><li><b>اقرأ من حفظك</b><span>تضغط المايك وتبدأ من أي آية، وهو يعرف موضعك.</span></li><li><b>تظهر الكلمات معك</b><span>الآيات مخفية، وكل كلمة تقرؤها تظهر.</span></li><li><b>الخطأ يحمرّ</b><span>فتعرف مكانه وتصححه.</span></li></ol>
+    <div class="leaf"><p class="which">سورة المُلك <span>(مثال)</span></p><p class="ayat" id="ayat">@DEMO@</p><button class="btn" id="mic" type="button">أعد المثال</button></div>
+  </div>
+</div></section>
+
+<section id="know"><div class="container">
+  <h2>مهم أن تعرف</h2>
+  <ul class="know">
+    <li>{{ic:lock}}<b>صوتك لا يخرج من جوالك</b><span>الاستماع كله داخل جهازك. لا حساب، ولا أحد يستقبل صوتك أو سجلّك.</span></li>
+    <li>{{ic:off}}<b>يعمل بلا إنترنت</b><span>تحتاجه مرة فقط لتحميل ما تختاره من تلاوات القرّاء وخط مصحف المدينة والتفاسير.</span></li>
+    <li>{{ic:ask}}<b>يعينك ولا يغنيك عن شيخ</b><span>يلتقط أغلب الأخطاء لا كلها، وقد ينبّهك أحياناً على صحيح.</span></li>
+    <li>{{ic:hand}}<b>حسب عليك خطأً ولم تخطئ؟</b><span>اضغط مطوّلاً على الكلمة فيُحذف. وبالطريقة نفسها تضيف خطأً فاته.</span></li>
+  </ul>
+</div></section>
+
+<section id="what"><div class="container">
+  <h2>ماذا يفعل لك؟</h2>
+  <div class="panels">
+    <article class="panel"><div><h3>يسمّع لك</h3><p>الآيات مخفية، وكل كلمة تظهر بعد أن تقرأها. وإذا تركت آية وقف حتى ترجع إليها.</p></div><img src="shots/part-live.webp" width="720" height="500" alt="الآيات مخفية وتظهر الكلمات التي قُرئت، وكلمة خاطئة بالأحمر" loading="lazy" /></article>
+    <article class="panel"><div><h3>يجمع أخطاءك</h3><p>بعد كل تلاوة ترى أين أخطأت، لتراجعه أو ترسله إلى شيخك.</p></div><img src="shots/part-result.webp" width="720" height="500" alt="نتيجة التلاوة وفيها الخطأ" loading="lazy" /></article>
+    <article class="panel"><div><h3>ينظّم وردك</h3><p>تختار كم تحفظ وكم تراجع في اليوم، وهو يحسب لك ويعرف أين وصلت.</p></div><img src="shots/part-awrad.webp" width="720" height="500" alt="أوراد اليوم: الحفظ والتثبيت والختمة" loading="lazy" /></article>
+    <article class="panel"><div><h3>يختبرك</h3><p>يعطيك بداية آية من محفوظك، وأنت تكمل.</p></div><img src="shots/part-quiz.webp" width="720" height="500" alt="سؤال اختبار فيه أول الآية فقط" loading="lazy" /></article>
+    <article class="panel"><div><h3>يلقّنك</h3><p>يقرأ القارئ كلمات قليلة وتعيدها بعده. مناسب للأطفال ومن يبدأ الحفظ.</p></div><img src="shots/part-talqin.webp" width="720" height="500" alt="التلقين: كلمتان ملوّنتان من الآية" loading="lazy" /></article>
+    <article class="panel"><div><h3>مصحف المدينة</h3><p>الصفحات التي تعرفها بأسطرها نفسها، ومعها مصحف التجويد الملوّن.</p></div><img src="shots/part-madina.webp" width="720" height="500" alt="صفحة من مصحف المدينة" loading="lazy" /></article>
+  </div>
+  <details class="more"><summary>كل المزايا{{ic:plus}}</summary><dl class="index">
+    <div><dt>التسميع بالإخفاء</dt><dd>الصفحة مخفية وتظهر كلماتها مع قراءتك.</dd></div>
+    <div><dt>التسميع بلا مصحف</dt><dd>لا يظهر شكل الصفحة، بل ما قرأته فقط.</dd></div>
+    <div><dt>التصحيح بيدك</dt><dd>ضغطة مطوّلة تحسب الكلمة خطأً، وعلى الخطأ تحذفه.</dd></div>
+    <div><dt>قراءة بلا تنبيه</dt><dd>أطفئ «الأخطاء» ليتابعك ويقلب الصفحات فقط.</dd></div>
+    <div><dt>التجويد (تجريبي)</dt><dd>ينبّه على المدّ والغنّة والقلقلة والشدّة.</dd></div>
+    <div><dt>المراجعة بالأجزاء أو بالأيام</dt><dd>«أختم محفوظي كل أسبوع»، فيحسب صفحات كل يوم.</dd></div>
+    <div><dt>أكثر من ورد</dt><dd>للتثبيت وللختمة، ولكل ورد اسمه وعدّاده.</dd></div>
+    <div><dt>مواضع الضعف</dt><dd>ما يتكرر خطؤك فيه مجموع لك في «أخطائي».</dd></div>
+    <div><dt>السجل والتسجيل</dt><dd>كل تلاوة بأخطائها. وإن شئت سجّل صوتك وقارنه بالقارئ آية آية.</dd></div>
+    <div><dt>التذكيرات</dt><dd>لكل ورد وقته وأيامه، ولا يذكّرك بما أتممته. (أندرويد)</dd></div>
+    <div><dt>البحث والعلامات</dt><dd>بالكلمة أو السورة أو الصفحة أو الجزء.</dd></div>
+    <div><dt>النسخة الاحتياطية</dt><dd>ملف تنقل به بياناتك إلى جوال آخر.</dd></div>
+  </dl></details>
+  <details id="news"><summary>ما الجديد في @VER@؟{{ic:plus}}</summary><ul class="news">
+      <li><b>التلقين:</b> يقرأ القارئ وتعيد بعده، والتطبيق ينتقل وحده. تختار المقدار: كلمتان أو ثلاث، أو سطر، أو أطول.</li>
+      <li><b>استماع من جديد:</b> أي مقطع بتكراره، والوصل بين الآيات أسلس.</li>
+      <li><b>اختبرني كما تريد:</b> من مقطع تختاره وبعدد أسئلة تحدده، وتراجع أخطاءك بعد كل سؤال.</li>
+      <li><b>الورد لا تخرج منه:</b> يبقى على صفحتك، أو نصفها إن كان وردك نصف صفحة، حتى تتمها.</li>
+      <li><b>أكثر من ورد:</b> للتثبيت وللختمة، ولكل ورد اسمه وعدّاده.</li>
+      <li><b>قارن بصوت القارئ:</b> تسمع تلاوتك ثم القارئ آية آية، وتشارك تسجيلك.</li>
+      <li><b>مصحف التجويد:</b> ألوانه صارت كألوان المصحف المطبوع.</li>
+      <li><b>أخف على الأجهزة الضعيفة،</b> ومحرك أحدث، وإصلاحات كثيرة.</li>
+    </ul><div class="olds">@OLD@</div></details>
+</div></section>
+
+<section id="install"><div class="container">
+  <h2>كيف أحصل عليه؟</h2>
+  <div class="ways">
+    <div class="panel"><h3>أندرويد</h3>
+      <ol><li><span>اضغط <b>حمّل لأندرويد</b>.</span></li><li><span>افتح الملف بعد اكتماله.</span></li><li><span>إن سألك الجوال، اسمح <b>بالتثبيت من هذا المصدر</b>، ثم ثبّت.</span></li></ol>
+      <a class="btn main" href="@APK@" data-goatcounter-click="تحميل-أندرويد" data-goatcounter-title="تحميل أندرويد">{{ic:down}}حمّل لأندرويد</a><p class="fine">ليس في متجر جوجل، لذلك يسألك الجوال عن الإذن أول مرة. وإن كانت عندك نسخة أقدم فثبّت فوقها، وتبقى بياناتك.</p><p class="fine">الإصدار @VER@، قرابة @MB@&nbsp;ميجا، لأندرويد ٨ فما فوق.</p></div>
+    <div class="panel"><h3>آيفون</h3>
+      <ol><li><span>افتح التطبيق في <b>سفاري</b>.</span></li><li><span>من زر المشاركة اختر <b>إضافة إلى الشاشة الرئيسية</b>.</span></li><li><span>افتحه منها وأنت متصل، حتى تظهر <b>«صار التطبيق يعمل بلا إنترنت»</b>.</span></li></ol>
+      <a class="btn" href="app/" data-goatcounter-click="فتح-في-المتصفح" data-goatcounter-title="فتح في المتصفح">افتحه في المتصفح</a><p class="fine">يحمّل قرابة ٦٠&nbsp;ميجا في أول مرة، وليس فيه تذكيرات ولا ودجت.</p></div>
+  </div>
+</div></section>
+
+</main>
+<footer class="end"><div class="container">
+  <a class="mark" href="#top">@MARK@</a>
+  <div><p>تلاوة مبني على محرك <a href="https://github.com/yazinsai/tilawa">Tilawa</a> للتعرّف على التلاوة (رخصة MIT، ونماذجه CC BY 4.0)، جزى الله صاحبه خيراً. وتلاوة تطبيق مستقل، ليس من مشروع Tilawa ولا تابعاً لصاحبه.</p>
+  <p>نص القرآن من <a href="https://tanzil.net">تنزيل</a>، وخطوط مصحف المدينة من مجمع الملك فهد لطباعة المصحف الشريف، والتلاوات من <a href="https://everyayah.com">everyayah.com</a>، وتوقيت الكلمات من <a href="https://quran.com">quran.com</a>.</p>
+  <p>مرخّص برخصة <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ar">المشاع الإبداعي غير التجارية</a>. <a href="https://github.com/0Br19n/tilawa-web">الكود المصدري</a>. هذه الصفحة تعدّ الزيارات والتحميلات فقط (GoatCounter)، بلا كوكيز.</p></div>
+</div></footer>
+<script>
+// the example: two ayahs are recited, their words appear, one is said wrong; the step that tells it lights with it
+(function () {
+  var ws = [].slice.call(document.querySelectorAll("#ayat .w")), li = document.getElementById("steps").children, b = document.getElementById("mic"), BAD = 13, t = 0, i = 0, on = false;
+  function lit(n) { for (var k = 0; k < 3; k++) li[k].className = k === n ? "on" : ""; }
+  function step() { if (i) ws[i - 1].classList.remove("now"); if (i >= ws.length) { on = false; return; } var w = ws[i]; if (i === BAD) { w.className = "w said bad"; lit(2); i++; t = setTimeout(step, 2600); return; } w.className = "w said now"; if (i === 3) lit(1); i++; t = setTimeout(step, 300 + w.textContent.length * 28); }
+  function start() { clearTimeout(t); ws.forEach(function (w) { w.className = "w"; }); i = 0; on = true; lit(0); t = setTimeout(step, 900); }
+  b.onclick = start;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) { ws.forEach(function (w, k) { w.className = "w said" + (k === BAD ? " bad" : ""); }); return; }
+  new IntersectionObserver(function (e, o) { if (e[0].isIntersecting) { o.disconnect(); start(); } }, { threshold: .5 }).observe(document.querySelector(".leaf"));
+})();
+</script>
+<!-- عدّاد زوار بلا ملفات تتبّع (GoatCounter) -->
+<script data-goatcounter="https://tilawa-hifz.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
