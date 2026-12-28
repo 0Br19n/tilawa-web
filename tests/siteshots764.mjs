@@ -1,10 +1,11 @@
 // the site's and the README's pictures, from the current build: 360×780 at 2× → /tmp/site-shots/*.png
 import { chromium } from "playwright-core"; import fs from "fs";
-fs.mkdirSync("/tmp/site-shots", { recursive: true });
+const TH = process.env.THEME, OUT = TH ? `/tmp/site-shots-${TH}` : "/tmp/site-shots"; fs.mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2), want = (n) => !only.length || only.includes(n);
 const b = await chromium.launch({ executablePath: process.env.CH, args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${process.cwd()}/jump/silence.wav`] });
 const W = (k) => { const [surah, ayah, word] = k.split(":").map(Number); return { surah, ayah, word }; };
 async function open(settings = {}, page = 562, extra = {}) {
+  if (TH) settings = { ...settings, theme: TH };
   const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2 }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
   p.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
   await p.route("**/everyayah.com/**", (r) => { const f = `/tmp/ay2/${r.request().url().split("/").slice(-2).join("_")}`; return fs.existsSync(f) ? r.fulfill({ status: 200, contentType: "audio/mpeg", body: fs.readFileSync(f), headers: { "access-control-allow-origin": "*" } }) : r.continue(); });
@@ -24,7 +25,7 @@ async function open(settings = {}, page = 562, extra = {}) {
     live: async () => { await p.click("#mic"); await p.waitForFunction(() => document.getElementById("mic").classList.contains("live"), null, { timeout: 90000 }); await p.waitForTimeout(500); },
     read: async (ks, from = ks[0]) => { for (const k of ks) { await p.evaluate((e) => window.inj(e), { type: "position", state: "locked", timeMs: 1000, observed: [{ word: W(k), span: { start: W(from), end: W(k) } }] }); await p.waitForTimeout(70); } await p.waitForTimeout(900); },
     chk: (id, state, cls, k) => p.evaluate((e) => window.inj(e), { type: "checker", v: 1, id, timeMs: 1000, state, errorClass: cls, location: W(k), expected: "x", confidence: 0.95, occurrence: 1 }),
-    shot: async (n) => { await p.waitForTimeout(600); await p.screenshot({ path: `/tmp/site-shots/${n}.png` }); console.log("shot", n); }, close: () => ctx.close() };
+    shot: async (n) => { await p.waitForTimeout(600); await p.screenshot({ path: `${OUT}/${n}.png` }); console.log("shot", n); }, close: () => ctx.close() };
   return h;
 }
 const hub = async (h, f) => { await h.p.click('[data-open="hifzhub"]'); await h.p.waitForTimeout(500); if (f) { await h.p.click(`[data-f="${f}"]`); await h.p.waitForTimeout(500); } };
