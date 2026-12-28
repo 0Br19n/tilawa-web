@@ -1,6 +1,6 @@
 import { TOTAL_PAGES, arNum, quNum, ayahAt, ayahId, itemAt, juzOf, rubOf, madinaText, isRubStart, isSajda, pageOf, pageRange, surahAt, ayahsN } from "./data";
 import { settings } from "./store";
-import { family, fontHere, pageFont, type Layout, type MushafKind } from "./qpc";
+import { family, fontHere, pageFont, tjWords, type Layout, type MushafKind } from "./qpc";
 
 /** words the printed mushaf writes as one (بعدما، إلياسين): the glyph at this position stands for two of our words */
 const MERGED: Record<string, number> = { "2:181": 3, "8:6": 4, "13:37": 8, "37:130": 3 };
@@ -303,6 +303,7 @@ export class Mushaf {
     const out: string[] = [];
     out.push(`<div class="page qpc${p <= 2 ? " opening" : ""}"><div class="pg-body"><div class="qlines" style="font-family:'${family(this.kind, p)}'">`);
     let id = from, pos = 1;
+    const colour = this.kind === "tajweed" ? tjWords(p) : null;
     const count = (x: number) => { const a = ayahAt(x); return a.w.length - (MERGED[`${a.s}:${a.a}`] ? 1 : 0); };
     for (const line of lines) {
       if (typeof line === "string") {
@@ -325,7 +326,8 @@ export class Mushaf {
         const k = wkey(ay.s, ay.a, w);
         const k2 = m && pos === m ? wkey(ay.s, ay.a, m + 1) : undefined;
         if (k2) this.alias.set(k2, k);
-        out.push(`<span class="${ac}" data-id="${id}"><span class="${this.wordClass(k, k2)}" data-k="${k}">${code}</span></span>`);
+        const tj = colour?.(code);
+        out.push(`<span class="${ac}" data-id="${id}"><span class="${this.wordClass(k, k2)}${tj?.cls ?? ""}" data-k="${k}">${code}${tj?.over ?? ""}</span></span>`);
         pos++;
       }
       out.push(`</div>`);
@@ -336,6 +338,13 @@ export class Mushaf {
     slide.innerHTML = out.join("");
     this.rendered.add(p); this.partEnds(slide);
     const kind = this.kind;
+    // (the tajweed mushaf's basmala has its colours too: it is written with the glyphs of al-Fatiha's first ayah)
+    const bs = colour ? slide.querySelectorAll<HTMLElement>(".qb") : null;
+    if (bs?.length) pageFont(kind, 1).then((fam) => {
+      const w = tjWords(1), codes = this.layout!.pages[0]!.find((l) => typeof l !== "string")!.slice(0, 4) as string[];
+      const html = codes.map((c) => { const t = w(c); return `<span class="${t.cls.trim()}">${c}${t.over}</span>`; }).join("");
+      bs.forEach((b) => { b.style.fontFamily = `'${fam}'`; b.classList.add("own"); b.innerHTML = html; });
+    }).catch(() => {});
     pageFont(kind, p).then(() => {
       if (this.kind !== kind || !this.rendered.has(p)) return;
       slide.querySelector(".page")?.classList.add("ready");

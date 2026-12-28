@@ -9,7 +9,7 @@ import { toast, openSheet, esc, ICON, errCount, secs, ask, applyTheme, $, errLis
 import { live, starting } from "./live";
 import { modeSheet } from "./mode";
 import { arNum, pageRange, setPageStarts, pageOf } from "../data";
-import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, downloadedPages, type MushafKind } from "../qpc";
+import { mushafInfo, MUSHAFS, TAJWEED, TJ_SCHEMES, tjColors, setTjScheme, loadLayout, loadTajweed, downloadedPages, type MushafKind } from "../qpc";
 import { Recorder, clearRecs } from "../rec";
 import { shell, syncReminder } from "./widget";
 import { autoBackupNote, autoBackup, saveBackup, openBackup } from "./backup";
@@ -216,6 +216,7 @@ export async function useMushaf(k: MushafKind) {
   const keepAyah = pageRange(page)[0]; // stay on the same place: pages break slightly differently
   try {
     const lay = await loadLayout().catch((e) => { if (k !== "app") throw e; return null; });
+    if (k === "tajweed") await loadTajweed();
     setPageStarts(lay?.pageStart ?? null);
     settings.mushaf = k; saveSettings();
     mushaf.setKind(k, lay);

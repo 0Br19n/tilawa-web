@@ -419,6 +419,7 @@ body.show-heat:not(.veiled) .w.h3, body.show-heat:not(.veiled) .w.h4, body.show-
 .ql.qh { font: 400 .68em/1 Quran; height: auto; margin: .25em 4px; padding: .18em .9em .26em; }
 .ql.qh .sb-side { font-size: max(10px, .42em); }
 .ql.qb { justify-content: center; font: 400 .6em/1 Quran; color: var(--soft); }
+.ql.qb.own { font-size: .86em; gap: .1em; }
 .qpc-msg { display: none; position: absolute; inset: 40% 16px auto; text-align: center; font: 14px/1.8 Plex; color: var(--soft); }
 .qpc:not(.ready) .qpc-msg { display: block; }
 .qpc-msg .btn { margin-top: 10px; display: inline-flex; }
@@ -426,10 +427,11 @@ body.show-heat:not(.veiled) .w.h3, body.show-heat:not(.veiled) .w.h4, body.show-
 body[data-mushaf="tajweed"].veiled .qlines .w:not(.said):not(.m):not(.cur):not(.hint) { filter: blur(.22em); opacity: .35; }
 body[data-mushaf="tajweed"] .qlines .w.m { background: color-mix(in srgb, var(--carmine) 18%, transparent); }
 .stepper.off { opacity: .4; pointer-events: none; }
-body[data-mushaf="tajweed"] .qlines { font-palette: --tj-light; }
-[data-theme="dark"] body[data-mushaf="tajweed"] .qlines { font-palette: --tj-dark; }
-body[data-mushaf="tajweed"] .qlines .w.m { font-palette: --tj-err-light; }
-[data-theme="dark"] body[data-mushaf="tajweed"] .qlines .w.m { font-palette: --tj-err-dark; }
+/* (the palettes and who takes them: qpc.ts) a word drawn in two colours: its two parts over it, each within its clip */
+.qlines .two { position: relative; isolation: isolate; }
+.qlines .tj { position: absolute; inset: 0; font-style: normal; line-height: normal; white-space: nowrap; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.qlines .tj.under { z-index: -1; }
+.qlines .tj::before { content: attr(data-g); }
 
 /* ---------- تسميع بلا مصحف ---------- */
 body.blind #pager { visibility: hidden; }
