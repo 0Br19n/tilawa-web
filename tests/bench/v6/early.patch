@@ -1,0 +1,80 @@
+--- a/dist/runtime/v6-session.js
++++ b/dist/runtime/v6-session.js
+@@ -790,7 +790,7 @@
+         }
+         if (match) {
+             // Require positive verifier support: never confirm `wrong_word` when verifier prefers the expected legal form!
+-            return { keep: match.gate.state === "confirmed" && match.features.verifierLlr > 0, vetted: true };
++            return { keep: match.gate.state === "confirmed" && match.features.verifierLlr > 0, vetted: true, vet: { p: match.gate.probability, llr: match.features.verifierLlr, r: match.gate.reason, q: match.features.signalQuality, obs: match.observedTokens } };
+         }
+         return { keep: false, vetted: true };
+     }
+@@ -885,7 +885,7 @@
+         if (match) {
+             // Require positive verifier support for `added_word`: never confirm when verifier prefers L+R/repeat/Basmalah!
+             const verifierAgrees = !isAdded || match.features.verifierLlr > 0;
+-            return { keep: match.gate.state === "confirmed" && verifierAgrees, vetted: true };
++            return { keep: match.gate.state === "confirmed" && verifierAgrees, vetted: true, vet: { p: match.gate.probability, llr: match.features.verifierLlr, r: match.gate.reason, q: match.features.signalQuality, obs: match.observedTokens } };
+         }
+         // Fail closed when verifier returns no valid finding (e.g. > 6.0 s speech crop or no interior added phonemes).
+         if (onCandidate) {
+@@ -1233,6 +1233,8 @@
+     const rawTimeline = [];
+     const recorded = [];
+     const pendingVet = [];
++    const earlyVet = [];
++    const EARLY = [50, 100, 200];
+     const latestChecker = new Map();
+     const confirmedMemWords = new Set();
+     const verifiedPronStartsByWi = new Map();
+@@ -1421,6 +1423,7 @@
+                     pendingVet.push(e);
+                 }
+                 else {
++                    if (e.type === "checker" && e.state === "suspected" && /word|passage/.test(e.errorClass)) earlyVet.push({ ev: e, at: total20 * 2, n: 0 });
+                     if (e.type === "checker" && e.state === "resolved" && pendingVet.length) {
+                         for (let i = pendingVet.length - 1; i >= 0; i--) {
+                             if (pendingVet[i].id === e.id)
+@@ -1472,6 +1475,19 @@
+             shift10ms,
+         });
+     };
++    const flushEarly = async () => {
++        const audioEnd10 = total20 * 2; const out = [];
++        for (let i = 0; i < earlyVet.length;) {
++            const q = earlyVet[i];
++            if (audioEnd10 < q.at + EARLY[q.n]) { i++; continue; }
++            const tl = getAlignedTimeline(false);
++            const res = await vetSingleV6MemorizationEvent({ ev: q.ev, timeline: tl, wordSpanByWi: buildV6WordSpanIndex(tl), vad20: vad20Buf, total20, cmvn: listener.cmvn, verifier, index, wordMap, gateCfg, declaredMode: mode === "memorization", pf, tokenToId, shift10ms, minWi: pMinWi, maxWi: effectiveMaxWi() });
++            out.push({ type: "early", id: q.ev.id, errorClass: q.ev.errorClass, location: q.ev.location, state: res.keep ? "keep" : "no", confidence: q.ev.confidence, timeMs: q.ev.timeMs, observed: EARLY[q.n], vet: res.vet ?? { p: 0, r: "none" } });
++            q.n++;
++            if (q.n >= EARLY.length) earlyVet.splice(i, 1);
++        }
++        if (out.length) for (const e of out) for (const f of subscribers) f(e);
++    };
+     const flushPendingVet = async (forceAll) => {
+         if (!verifier || !pendingVet.length)
+             return [];
+@@ -1515,12 +1531,12 @@
+                 onCandidate: opts.onCandidate,
+             });
+             if (res.keep) {
+-                vettedOut.push(ev);
++                vettedOut.push({ ...ev, vet: res.vet });
+                 if (ev.location)
+                     confirmedMemWords.add(v6WordKey(ev.location));
+             }
+             else {
+-                vettedOut.push({ ...ev, state: "uncertain" });
++                vettedOut.push({ ...ev, state: "uncertain", vet: res.vet ?? { p: 0, r: "none" } });
+             }
+         }
+         return emit(vettedOut);
+@@ -1631,6 +1647,7 @@
+                 appendChunkBuffers(ch);
+                 emitted.push(...stepEvidence(ch.evidence));
+             }
++            if (verifier && earlyVet.length) await flushEarly();
+             if (verifier && pendingVet.length) {
+                 emitted.push(...(await flushPendingVet(false)));
+             }
