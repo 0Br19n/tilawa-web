@@ -1,6 +1,6 @@
 // The ear as the app has it: node ee.mjs <pfdir> <evdir|-> <jsondir|-> [filter]   (hearing + the engine's places → gaps, returns)
 import fs from "fs"; import { Ear } from "/home/claude/eng/ear.mjs"; import { ref, wi, load, name } from "/home/claude/eng/teval.mjs";
-const man = JSON.parse(fs.readFileSync("/home/claude/eng/m6/manifest.json")); export const ids = new Map([...man.tokens].map((c, i) => [c, i + 1]));
+import { tok } from "/home/claude/eng/teval.mjs"; export const ids = tok;
 export function ear(pf, ev, start) { // start: [word] when there is no engine log
   const out = []; let now = 0; const E = new Ear((e) => out.push(e.from ? { ...e, now, f: wi.get(Object.values(e.from).join(':')), t: wi.get(Object.values(e.to ?? e.at).join(':')) } : { ...e, now, f: wi.get(Object.values(e.to ?? e.at).join(':')), t: wi.get(Object.values(e.to ?? e.at).join(':')) }));
   const P = ev ? ev.filter(([, e]) => e.type === "p" && e.o?.length && e.state === "locked") : [[0.33, { timeMs: 0, state: "locked", o: [{ w: name(start).split(":").map(Number) }] }]]; let i = 0;

@@ -1,7 +1,7 @@
 import fs from "fs";
 globalThis.location = { href: "http://x/" }; globalThis.document = { baseURI: "http://x/" };
 const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] };
-globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v2/reference/ref-v3.json", "utf8")) });
+globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v1/words-v3.json", "utf8")) });
 const { hifz: H, data: D } = await import("./bundle.mjs"); await D.loadData();
 let now = new Date(2026, 11, 1, 10).getTime(); const RD = Date; globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } };
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  :" : "FAIL:", m); };

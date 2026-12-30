@@ -39,6 +39,15 @@ const EDITS = [
   // what the verifier measured of a vowel or a letter goes with its event: `llr`, how much better the other sound fits,
   // and `edit`, how much of the word was heard otherwise (the app tells only the clear ones: `clearLahn` in gate.ts)
   ["                confidence: f.gate.probability,\n                expected: index.phonemes.slice(w.start, w.end),\n                observed: f.observedTokens,\n", "                confidence: f.gate.probability,\n                expected: index.phonemes.slice(w.start, w.end),\n                observed: f.observedTokens,\n                llr: f.features.verifierLlr, edit: f.features.verifierEditRatio,\n"],
+  // The verifier hears a word at several times the listener's cost, and was asked about the harakat of every word read:
+  // half of the engine's work on a phone. A word in which the listener itself heard nothing but one of its lawful forms is
+  // not asked about (measured in tests/bench/v6: none of the true ones is lost); with tajweed on, every word still is.
+  ["    const streamSeqNll = makeStreamWordSeqNll(pf, sp.start10, sp.end10, shift10ms);\n    const findings = await verifier.verifyCandidate({\n        kind: \"aligned_word\",", "    if (allowedClasses && streamLlr < 0.001) return { findings: [], events: [] };\n    const streamSeqNll = makeStreamWordSeqNll(pf, sp.start10, sp.end10, shift10ms);\n    const findings = await verifier.verifyCandidate({\n        kind: \"aligned_word\","],
+  // Following the reader comes before his harakat: while the engine is behind his voice (`globalThis.tilawaBehind`, ms,
+  // set by the app's worker) none is asked about; a word left waiting for ten seconds is let go, and at the take's end
+  // they are given two seconds in all.
+  ["        lastPronRawLen = rawTimeline.length;\n        const audioEnd10 = total20 * 2;\n", "        const behind = globalThis.tilawaBehind, tEnd = Date.now() + 2000;\n        if (!forceAll && behind && behind() > 350) return [];\n        lastPronRawLen = rawTimeline.length;\n        const audioEnd10 = total20 * 2;\n"],
+  ["            markPronVerified(sp.wi, sp.start10);\n            const res = await verifyV6PronunciationNode({", "            if (behind) {\n                if (forceAll ? Date.now() > tEnd : behind() > 350) { lastPronRawLen = -1; break; }\n                if (!forceAll && audioEnd10 - sp.end10 > 1000) { markPronVerified(sp.wi, sp.start10); continue; }\n            }\n            markPronVerified(sp.wi, sp.start10);\n            const res = await verifyV6PronunciationNode({"],
   // (the take's end: what was suspected in its last half second is asked now)
   ["            const teEnd = tracker.end();\n            const ceEnd = checker.end(teEnd);\n            for (const e of teEnd) {", "            if (verifier && earlyVet.length) await flushEarlyVet(true);\n            const teEnd = tracker.end();\n            const ceEnd = checker.end(teEnd);\n            for (const e of teEnd) {"],
 ];

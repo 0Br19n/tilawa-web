@@ -1,2 +1,2 @@
-cd /home/claude/app768/web2 && npx tsc -p . --noUnusedLocals --noUnusedParameters | head; npx esbuild src/trail.ts --bundle --format=esm --outfile=/home/claude/eng/trail.mjs --log-level=error
+cd /home/claude/app/web2 && npx tsc -p . --noUnusedLocals --noUnusedParameters | head; npx esbuild src/trail.ts --bundle --format=esm --outfile=/home/claude/eng/trail.mjs --log-level=error
 npx esbuild src/ear.ts --bundle --external:./trail --format=esm --outfile=/home/claude/eng/ear.mjs --log-level=error; sed -i 's#"./trail"#"./trail.mjs"#' /home/claude/eng/ear.mjs; npx esbuild src/trail.ts --bundle --format=esm --outfile=/home/claude/eng/trail.mjs --log-level=error

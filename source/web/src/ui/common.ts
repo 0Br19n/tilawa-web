@@ -8,6 +8,7 @@ import { booted, mushaf } from "./app";
 import { syncReminder } from "./widget";
 import { setTjScheme } from "../qpc";
 import { blindDirty } from "./veil";
+import { diag } from "./diag";
 
 /** state shared by several parts of the screen (one object, so each part can change it) */
 export const S: {
@@ -171,6 +172,7 @@ export function applyDock() {
 }
 // ---------- toast ----------
 export function toast(html: string, cls = "", ms = 2600): HTMLElement {
+  diag("say", html.replace(/<[^>]*>/g, ""));
   const t = document.createElement("div");
   t.className = "t " + cls;
   t.innerHTML = dg(html);

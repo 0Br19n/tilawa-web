@@ -52,6 +52,23 @@ Told wrongly by the ear: in 17 hours of recordings (some of them the same passag
 - **Lost, the search finds itself a place anywhere**: a gap counts only after three words followed up to it.
 - **Words read already** (he went back over some, and on from where he had reached) are no gap.
 
+## Speed (7.71)
+
+`tests/speed.mjs` runs the app's own worker in the browser through a minute of sound, one thread as in Android's WebView (times real time on the machine the tests run on; a phone is some three to four times slower):
+
+| | |
+|---|---|
+| 7.70, harakat asked about for every word | 3.1–3.6 |
+| 7.70, harakat off | 5.5–7.3 |
+| 7.71 | 5.1–5.2 |
+| 7.67 on engine 2.5.1 | 5.0–6.3 |
+
+So 7.70 was below real time on a phone four times slower. The sound sent four times as fast as it was said (`LIVE=4`), a minute and a half of it: how far behind the engine was, median / nine in ten / most: 7.70 4.5 / 6.0 / 7.8 s and growing, 7.71 0.3 / 1.5 / 2.2 s.
+
+A word is asked about when the listener's likelihood ratio for something other than a lawful form of it is over 0.001 (`streamLlr`): 46 of the 46 harakat told, one of the two false ones, for 102 words of 233. Over 3 and over 5, three and six of the 46 are lost. The planted mistakes in words are as they were (115 of 185 by the engine's own end, 1 false).
+
+How loud the recording is changes nothing: 12, 24 and 36 dB quieter, the same is heard.
+
 Showing the `uncertain` ones by the verifier's likelihood ratio looked good on clean sound and failed on phone sound (35 false) and on real learners: not to be used.
 
 Real learners: `nurlingo/quran-recitation-events` (CC BY 4.0), `unpack.py`. The recordings are not in this repository.

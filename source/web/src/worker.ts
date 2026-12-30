@@ -22,6 +22,10 @@ const listen = (s: TilawaSession, policy: Policy, to: (e: unknown) => void) => {
 const mistakesOf = (s: TilawaSession, g: Gate | null) => (g ? g.list(s.mistakes()) : s.mistakes());
 let received = 0;
 let sid = 0;
+/** when each piece of sound the engine has not finished with was sent (the phone's clock): how far behind the voice it is.
+ *  Harakat are asked about only while it is not behind (scripts/early.mjs) */
+let waiting: number[] = [];
+(globalThis as unknown as { tilawaBehind: () => number }).tilawaBehind = () => Date.now() - (waiting[0] ?? Date.now());
 // (التلقين) a take whose engine session is begun again for each stretch repeated after the reciter: the sessions before
 // the current one left their mistakes here, the sound given to them is counted in `base`, and `gen` tells them apart
 let carried: unknown[] = [];
@@ -88,7 +92,7 @@ self.onmessage = async ({ data: m }) => {
         session = null;
         return post({ t: "starterr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) });
       }
-      received = 0; base = 0; gen = 0; carried = [];
+      received = 0; base = 0; gen = 0; carried = []; waiting = [];
       sid = m.sid;
       const s = session;
       listen(s, m.policy, (e) => post({ t: "ev", sid: m.sid, e })); // (each take hears its own session only)
@@ -117,7 +121,9 @@ self.onmessage = async ({ data: m }) => {
       const s = session;
       if (!s || s.state !== "active") return;
       received += m.pcm.length;
-      s.pushAudio(m.pcm, 16000).then(
+      const mine = waiting;
+      mine.push(m.at ?? Date.now());
+      s.pushAudio(m.pcm, 16000).finally(() => mine.shift()).then(
         // (what the engine has been given; how far that is behind the voice only the screen's side can tell: sound waiting
         // while the engine is at work has not even reached this thread)
         () => post({ t: "lag", heard: base / 16 + s.now() }),

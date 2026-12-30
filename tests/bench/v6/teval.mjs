@@ -1,8 +1,9 @@
 // node teval.mjs <kind> <pfdir> <evdir> [json dir] : the app's own ear against the truth
 import fs from "fs"; import { Trail, P } from "/home/claude/eng/trail.mjs"; if (process.env.P) Object.assign(P, JSON.parse(process.env.P));
 const D = "/home/claude/eng/e310/node_modules/@tilawa/core/dist/"; const { loadReferenceIndex } = await import(D + "index.js");
-export const ref = loadReferenceIndex(JSON.parse(fs.readFileSync("/home/claude/app768/web2/public/v6/reference/ref-v6-45.json")));
-const man = JSON.parse(fs.readFileSync("/home/claude/eng/m6/manifest.json")); const tok = new Map([...man.tokens].map((c, i) => [c, i + 1])); const ns = tok.get("§") ?? -1;
+const V2 = !!process.env.V2; const lib2 = V2 ? await import("/home/claude/eng/e251/node_modules/@tilawa/core/dist/index.js") : null;
+export const ref = V2 ? lib2.loadReferenceIndex(JSON.parse(fs.readFileSync("/home/claude/app748/web2/public/v3/reference/ref-v3.json"))) : loadReferenceIndex(JSON.parse(fs.readFileSync("/home/claude/app/web2/public/v6/reference/ref-v6-45.json")));
+const toks = V2 ? [..."|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"] : [...JSON.parse(fs.readFileSync("/home/claude/eng/m6/manifest.json")).tokens]; export const tok = new Map(toks.map((c, i) => [c, i + 1])); const ns = tok.get("§") ?? -1;
 export const wi = new Map(ref.words.map((w, i) => [`${w.surah}:${w.ayah}:${w.word}`, i]));
 export function load(f) { const b = fs.readFileSync(f), n = b.readUInt32LE(0); const ids = new Uint8Array(b.subarray(4, 4 + n * 5)); const probs = new Float32Array(b.buffer.slice(b.byteOffset + 4 + n * 5, b.byteOffset + 4 + n * 25)); const v2 = new Float32Array(b.buffer.slice(b.byteOffset + 4 + n * 25, b.byteOffset + b.length)), voice = new Float32Array(n); for (let i = 0; i < n; i++) voice[i] = Math.max(v2[2 * i] ?? 0, v2[2 * i + 1] ?? 0); return { n, ids, probs, voice }; }
 export function run(pf, ev, at0) {

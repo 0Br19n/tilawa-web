@@ -160,7 +160,7 @@ export class Live {
   everMuted = false;
   /** the take's recording, when recordings are kept */
   rec: Recorder | null = null;
-  maxLag = 0;
+
   /** how far behind the voice the engine was, each time it had heard some (ms) */
   lags: number[] = [];
   /** samples given to the engine's thread */
@@ -213,7 +213,7 @@ export class Live {
       if (s.t !== "started") throw new Error(s.msg);
       this.off = (m) => {
         if (m.t === "ev") { if (m.sid === undefined || m.sid === this.sid) onEvent(m.e); }
-        else if (m.t === "lag") { const ms = this.sent / 16 - m.heard; this.maxLag = Math.max(this.maxLag, ms); this.lags.push(ms); if (this.lags.length > 6000) this.lags.splice(0, 3000); onLag?.(ms); }
+        else if (m.t === "lag") { const ms = this.sent / 16 - m.heard; this.lags.push(ms); if (this.lags.length > 6000) this.lags.splice(0, 3000); onLag?.(ms); }
         else if (m.t === "loaderr") onCrash?.(m.msg ?? ""); // the engine died mid-take: don't leave the mic listening to nothing
       };
       listeners.add(this.off);
@@ -228,7 +228,7 @@ export class Live {
           const copy = pcm.slice();
           self.sent += copy.length;
           if (self.muted) copy.fill(0);
-          worker.postMessage({ t: "audio", pcm: copy }, [copy.buffer]);
+          worker.postMessage({ t: "audio", pcm: copy, at: Date.now() }, [copy.buffer]);
           return Promise.resolve([]);
         },
         end: () => Promise.resolve([]),

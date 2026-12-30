@@ -17,6 +17,7 @@ import { init as init_lock } from "./ui/lock";
 import { S, $, sheetBack, closeSheet, esc } from "./ui/common";
 import { live, stopLive, starting, micUI } from "./ui/live";
 import { player, boot } from "./ui/app";
+import { trialRec } from "./ui/diag";
 
 // (a weak phone: few cores or little memory. The look is the same but for the costliest effects: the blur behind the
 // bar below, redrawn at every frame of a page turning under it, and the slow fade of each word as it is recited)
@@ -25,6 +26,7 @@ import { player, boot } from "./ui/app";
   if ((n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory ?? 8) <= 4 || localStorage.getItem("tasmee.lite") === "1") document.body.classList.add("lite");
 }
 init_common();
+trialRec();
 init_scrub();
 init_veil();
 init_mode();

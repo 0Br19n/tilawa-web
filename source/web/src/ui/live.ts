@@ -22,6 +22,7 @@ import { askSound, micTaken } from "../sound";
 import { loadThabit } from "../thabit";
 import { lockedMic, lockedOut, unlockWird } from "./lock";
 import { plain } from "../shortcuts";
+import { diag, diagEvent, diagLag, diagStart, trial, withReport } from "./diag";
 
 // ---------- live recitation ----------
 export let live: Live | null = null;
@@ -296,6 +297,7 @@ export async function startLive(passage: Passage | null = null, check = false, j
   $("live-chip").classList.remove("locked");
   micUI("loading");
   const l = new Live(passage);
+  diagStart();
   if (settings.recordTakes) l.rec = new Recorder();
   // (7.67) a call, or another app that records, has the microphone: the phone gives this one silence and says nothing of
   // it, and the take looked as if it heard
@@ -382,7 +384,7 @@ export async function stopLive(review = false) {
   }));
   for (const [k, m] of extra) if (!ms2.some((x) => wkey(x.s, x.a, x.w) === k)) ms2.push(m);
   ms2.sort((x, y) => ayahId(x.s, x.a) - ayahId(y.s, y.a) || x.w - y.w);
-  S.pending = { rec: l.rec && l.rec.seconds > 4 ? l.rec.file() : (l.rec?.close(), undefined), times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
+  S.pending = { rec: l.rec && l.rec.seconds > 4 ? withReport(l.rec.file(), { app: __APP_VERSION__, kind: liveKind, passage: l.passage, ms, native16: l.native16, mistakes: ms2, stops, exam: cut?.kind ?? "" }) : (l.rec?.close(), undefined), times: Object.fromEntries(ayahTimes), started: l.started, ms, recited, mistakes: ms2, said: [...mushaf.said], saved: false, plain: plainTake, kind: liveKind, hints: S.hintsUsed, passes: S.passes };
   const quiet = S.goingOn; S.goingOn = false;
   if (review) { /* kept in hand for the caller's window */ }
   else if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
@@ -393,7 +395,7 @@ export async function stopLive(review = false) {
   else if (recited.length) toast(ms2.length ? `انتهت التلاوة · ${ms2.length === 1 ? "خطأ واحد" : ms2.length === 2 ? "خطآن" : `${arNum(ms2.length)} ${few(ms2.length) ? "أخطاء" : "خطأ"}`}` : "انتهت التلاوة", "", 2500);
   // (the trial: how late this phone hears, to tell a slow phone from a slow engine)
   const sorted = [...l.lags].sort((a, b) => a - b), sec = (ms: number) => { const t = Math.round(Math.max(0, ms) / 100); return `${arNum(Math.floor(t / 10))}٫${arNum(t % 10)}`; };
-  if (sorted.length > 20 && (window as unknown as { Shell?: { trial?(): boolean } }).Shell?.trial?.()) toast(`تأخر السماع: ${sec(itemAt(sorted, sorted.length >> 1))} ث · الأعلى ${sec(itemAt(sorted, sorted.length - 1))} ث`, "", 6000);
+  if (sorted.length > 20 && trial()) toast(`تأخر السماع: ${sec(itemAt(sorted, sorted.length >> 1))} ث · الأعلى ${sec(itemAt(sorted, sorted.length - 1))} ث`, "", 6000);
   if (cut) toast(cut.quiz && cut.i > 0 && cut.id ? `أُوقف ${cut.title}. ما أنهيته من الأسئلة محفوظ (${arNum(cut.i)} من ${arNum(cut.parts.length)})، وتكمل من السؤال الذي وقفت عنده` : `أُوقف ${cut.title} قبل نهايته، فلم يُحسب${cut.kind === "quiz" ? "" : ". أعده من ورده متى شئت"}`, "", 4600);
   dropDraft();
   if (!quiet) newDay(); // (it went on past midnight)
@@ -544,6 +546,7 @@ let openAt = 0, openN = 0, openLoud = 0;
 const begunBefore = () => openN >= 5 && openLoud >= openN * 0.5;
 let lvlDrawn = 0, lvlEl: HTMLElement | null = null, waveEls: HTMLElement[] | null = null;
 export function onLag(ms: number) {
+  diagLag(ms);
   if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة", "", 4000); }
 }
 export function* wordsBetween(a: { id: number; w: number }, b: { id: number; w: number }) {
@@ -666,6 +669,7 @@ function heardPlace(e: PlaceEvent) {
 }
 export function onEvent(e: EngineEvent | EarEvent) {
   if (!live && !starting) return;
+  diagEvent(e);
   if (e.type === "gap" || e.type === "back" || e.type === "ear" || e.type === "unheard") onEar(e);
   else if (e.type === "position") onPosition(e);
   else if (e.type === "checker") {
@@ -791,6 +795,7 @@ export function hold(kind: "forgot" | "moved", cur: { id: number; w: number }, a
   // (a quiz does not name the place)
   const where = hidePlace() ? "حيث وقفت" : `${surahName(na.s)} آية ${arNum(na.a)}`;
   S.held = { at, msg: counts ? `خطأ · أكمل من ${where}` : "للانتقال فعّل «التنقّل»", origin, kind, key: first ? k : "", far };
+  diag("stop", kind, k, lastPos ? wkey(ayahAt(lastPos.id).s, ayahAt(lastPos.id).a, lastPos.w) : "", first ? 1 : 0, far ? 1 : 0);
   $("live-chip").classList.add("held");
   $("live-txt").textContent = S.held.msg;
   if (settings.vibrate) navigator.vibrate?.([90, 60, 90]);
@@ -830,6 +835,7 @@ export function unhold(moved: boolean) {
   if (moved && h.far && h.key) { extra.delete(h.key); stopKeys.delete(h.key); if (mushaf.marks.get(h.key) === "moved") mushaf.setMark(h.key, null); }
   // (the word is read now, or left behind: the mistake of its place shows on it)
   else if (k && extra.has(k) && !mushaf.marks.has(k)) mushaf.setMark(k, extra.get(k)!.cls);
+  diag("go");
   S.held = null; S.heldBy = "";
   for (const g of gaps) if (g.till === Infinity) g.till = (h.ms ?? 0) + (Date.now() - wrongFrom);
   $("live-chip").classList.remove("held", "again");
