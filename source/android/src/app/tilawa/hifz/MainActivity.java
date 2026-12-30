@@ -177,6 +177,9 @@ public class MainActivity extends Activity {
         });
         Listening.act = new java.lang.ref.WeakReference<>(this);
         web.addJavascriptInterface(new Object() {
+            /** the trial app, installed beside the app (build.sh, TRIAL) */
+            @android.webkit.JavascriptInterface
+            public boolean trial() { return getPackageName().endsWith(".next"); }
             // the WebView always reports a light system theme (the app theme is a light one), so the page asks here
             @android.webkit.JavascriptInterface
             public boolean night() {

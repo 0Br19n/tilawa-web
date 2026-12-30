@@ -21,6 +21,37 @@ Both engines alone in Node, free recitation, `confirm: next-word`. Nothing here 
 - **Harakat** (`genhar.py`: 99 words put in place of the same word with another last vowel): 2.5.1 tells 29, 3.1.0 tells 68 with false ones; by `clearLahn` (llr ≥ 8, edit ≤ 0.26) 46, with 5 false in two hours of right reading. A threshold on `confidence` does not work: at 0.93 one of the 99 is left.
 - **Taken back after the verifier agreed**: with real learners the reading had always gone back for the word (16 of 16); in the planted recordings where it had only gone on, the word had been left out (30 of 30). So a stop is not undone by it.
 
+## The app's own ear (7.69)
+
+The owner tried 7.68: mistakes noticed late, after he had gone on, and many not at all, forgotten ayahs above all. On the recordings the engine hears what is said well enough; what is slow is its place. It holds to the ayah it expects, and gives it up only after some words of the next do not fit. So the app now reads the same hearing itself (`source/web/src/trail.ts`: the engine's five likeliest sounds for each 40 ms, laid against 400 words around the place; `ear.ts`: what it means for the reader). It costs about a hundredth of the engine's own time.
+
+The app's own measure of how far behind the voice the engine is was wrong until 7.69: sound sent while the engine was at work had not reached its thread, and was not counted. It is counted from the screen's side now, and the trial says it after each take («تأخر السماع»).
+
+`post.mjs` keeps the engine's hearing of a recording (`.pf`), so the ear is tried in minutes; `ee.mjs` runs it as the app does, with the engine's places from `run.mjs`; `stop.py`, `union.py` compare. `fast.py` makes the same recordings read 1.6 and 2.1 times as fast.
+
+When the follow would stop, in seconds after the reader has gone on (median / nine in ten / most):
+
+| ayahs passed over | 7.68 | the ear | both, as in 7.69 |
+|---|---|---|---|
+| one (36) | 36: 1.9 / 3.0 / 5.2 | 34: 2.0 / 3.7 / 4.1 | 36: 1.7 / 2.8 / 4.1 |
+| three (36) | 36: 5.6 / 9.7 / 14.3 | 36: 1.6 / 3.2 / 4.7 | 36: 1.6 / 3.1 / 4.5 |
+| five (22) | 22: 4.9 / 7.3 / 14.8 | 22: 1.9 / 3.8 / 5.8 | 22: 1.9 / 3.6 / 5.6 |
+| three, read 1.6 times as fast (24) | 24: 3.3 / 4.7 / 5.4 | 24: 1.2 / 1.5 / 3.1 | 24: 1.2 / 1.5 / 1.7 |
+
+(In the app 7.68 did worse than this column: its own rules for a move asked for more.)
+
+| planted mistakes in words | 7.68 | the ear | both |
+|---|---|---|---|
+| clean sound (565) | 75.8%, median 1.8 s, nine in ten 5.2 | 58.6%, 1.0, 3.0 | 82.8%, 1.1, 3.2 |
+| as a phone hears (185) | 75.1%, 1.8, 4.0 | 48.6%, 1.0, 2.8 | 81.6%, 1.2, 3.0 |
+
+Told wrongly by the ear: in 17 hours of recordings (some of them the same passage with other ayahs left out), right but for what was planted, six places, four of them in one master's readings, whose voice the engine hears badly. With real learners (`ereal.mjs`, 162 recordings, 236 minutes): 41 told; 35 are in the annotations, and the other 6, listened to sound by sound in what the engine heard, are words the learner did leave out or say in another order.
+
+- **A spell in which the engine makes nothing out** (two or three seconds of a voice, no sound) looks like words left out. Where it is long enough for them (60 ms a sound, 0.8 s at least) nothing is said (`unheard`), and the engine's own «skipped» there is not taken either.
+- **Read fast, the engine misses short words.** Above 8 sounds a second a few words left out must be clearer; above 12 they are not told, ayahs still are. At 2.1 times the speed, without that: 52 wrong in two hours; with it 14 (all in stretched recordings; no one read so fast in them).
+- **Lost, the search finds itself a place anywhere**: a gap counts only after three words followed up to it.
+- **Words read already** (he went back over some, and on from where he had reached) are no gap.
+
 Showing the `uncertain` ones by the verifier's likelihood ratio looked good on clean sound and failed on phone sound (35 false) and on real learners: not to be used.
 
 Real learners: `nurlingo/quran-recitation-events` (CC BY 4.0), `unpack.py`. The recordings are not in this repository.

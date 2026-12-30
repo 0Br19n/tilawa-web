@@ -161,6 +161,10 @@ export class Live {
   /** the take's recording, when recordings are kept */
   rec: Recorder | null = null;
   maxLag = 0;
+  /** how far behind the voice the engine was, each time it had heard some (ms) */
+  lags: number[] = [];
+  /** samples given to the engine's thread */
+  private sent = 0;
   private off: ((m: Msg) => void) | null = null;
   readonly sid = nextSid++;
   private policy: unknown = null;
@@ -209,7 +213,7 @@ export class Live {
       if (s.t !== "started") throw new Error(s.msg);
       this.off = (m) => {
         if (m.t === "ev") { if (m.sid === undefined || m.sid === this.sid) onEvent(m.e); }
-        else if (m.t === "lag") { this.maxLag = Math.max(this.maxLag, m.ms); onLag?.(m.ms); }
+        else if (m.t === "lag") { const ms = this.sent / 16 - m.heard; this.maxLag = Math.max(this.maxLag, ms); this.lags.push(ms); if (this.lags.length > 6000) this.lags.splice(0, 3000); onLag?.(ms); }
         else if (m.t === "loaderr") onCrash?.(m.msg ?? ""); // the engine died mid-take: don't leave the mic listening to nothing
       };
       listeners.add(this.off);
@@ -222,6 +226,7 @@ export class Live {
           self.rec?.push(pcm, rate);
           self.hear(pcm, rate ?? 16000);
           const copy = pcm.slice();
+          self.sent += copy.length;
           if (self.muted) copy.fill(0);
           worker.postMessage({ t: "audio", pcm: copy }, [copy.buffer]);
           return Promise.resolve([]);
@@ -240,6 +245,9 @@ export class Live {
       throw e;
     }
   }
+
+  /** a stretch is begun again: the app's own ear forgets what was read of it before */
+  fresh() { worker.postMessage({ t: "fresh", sid: this.sid }); }
 
   /** (التلقين) The engine begins again at this passage, the microphone and the take as they are: the reader goes back to
    *  the start of a stretch, and the engine does not follow a reading that goes back. */

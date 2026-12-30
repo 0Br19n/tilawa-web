@@ -4,16 +4,20 @@ import { createTilawa } from "@tilawa/core/web";
 import type { Tilawa } from "@tilawa/core/web";
 import type { EngineEvent, TilawaSession } from "@tilawa/core";
 import { Gate, type Vet } from "./gate";
+import { Ear } from "./ear";
 
 let tilawa: Tilawa | null = null;
 let session: TilawaSession | null = null;
 /** what the app is told of this session's mistakes (src/gate.ts) */
 let gate: Gate | null = null;
+/** the app's own ear for this session (src/ear.ts) */
+let ear: Ear | null = null;
 type Policy = { confirm?: { after?: string } } | undefined;
-/** the session's events to the app, its mistakes through the gate */
+/** the session's events to the app, its mistakes through the gate, and what the app's own ear makes of the reading (src/ear.ts) */
 const listen = (s: TilawaSession, policy: Policy, to: (e: unknown) => void) => {
   const g = (gate = new Gate(policy?.confirm?.after === "next-word", to));
-  s.subscribe((e) => g.on(e as EngineEvent | Vet));
+  const own = (ear = new Ear(to));
+  s.subscribe((e) => { own.on(e); if ((e.type as string) !== "heard") g.on(e as EngineEvent | Vet); });
 };
 const mistakesOf = (s: TilawaSession, g: Gate | null) => (g ? g.list(s.mistakes()) : s.mistakes());
 let received = 0;
@@ -108,12 +112,15 @@ self.onmessage = async ({ data: m }) => {
       post({ t: "restarted", sid: m.sid });
       break;
     }
+    case "fresh": { if (m.sid === sid) ear?.fresh(); break; }
     case "audio": {
       const s = session;
       if (!s || s.state !== "active") return;
       received += m.pcm.length;
       s.pushAudio(m.pcm, 16000).then(
-        () => post({ t: "lag", ms: (received - base) / 16 - s.now() }),
+        // (what the engine has been given; how far that is behind the voice only the screen's side can tell: sound waiting
+        // while the engine is at work has not even reached this thread)
+        () => post({ t: "lag", heard: base / 16 + s.now() }),
         () => {},
       );
       break;

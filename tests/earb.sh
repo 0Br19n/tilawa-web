@@ -1,0 +1,4 @@
+# bash earb.sh <outdir> name:secs[:mode] …   two at a time
+O=$1; shift; mkdir -p $O; one(){ IFS=, read n s m x <<< "$1"; RAW=$O/$n.json TL=2 timeout $((s+60)) node ev.mjs ${n%%@*} $s ${m:-free} "$(case $x in veil) echo "{\"veil\":true}";; blind) echo "{\"veil\":true,\"blind\":true}";; plain) echo "{\"plain\":true}";; roam) echo "{\"jump\":\"follow\"}";; esac)" > $O/$n.txt 2>&1; node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));for(const x of e)if(x.type=="gap"||x.type=="back")console.log("  ear:",x.type,Object.values(x.from??{}).join(":"),"→",Object.values(x.to).join(":"),x.at?"at "+Object.values(x.at).join(":"):"",(x.timeMs/1000).toFixed(1))' $O/$n.json >> $O/$n.txt; }
+export -f one; export O; printf '%s\n' "$@" | xargs -P 2 -I{} bash -c 'one {}'
+for a in "$@"; do n=${a%%,*}; grep -v "console.error" $O/$n.txt | cut -c1-900; done

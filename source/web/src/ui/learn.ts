@@ -1,7 +1,7 @@
 // Learning a new page by its parts (ربط) or by listening first (تلقين), and going on through a wird's pages.
 import { lockDone, syncLock } from "./lock";
 import { ensureDay, loadPlan, savePlan, target, needTest, tasmeeOf, hasQuiz, quizOk, mustRead, setMustRead, recordPass, halfName, revTarget, revStyle, revNext } from "../hifz";
-import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, outOfWird, takeBack, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
+import { wirdSegment, syncSeg, live, liveKind, stopLive, stopping, plainTake, checkTake, roam, ignored, seenIds, lastPosMs, surahEnding, repeatPage, lastPos, run, SETTLED, ord, halfOf, back, owed, stops, jumps, wordsBetween, SKIP_OK, hold, omitted, stopForOmitted, inGap, notHeard, earHas, posK, stopped, outOfWird, takeBack, takeBackStop, flushPend, skipSpans, extra, liveCount, dismissed } from "./live";
 import { mushaf, player } from "./app";
 import { arNum, ayahAt, ayahId, pageOf, ayahOr, itemAt } from "../data";
 import { toast, esc, S, $, CLASS_AR } from "./common";
@@ -222,6 +222,9 @@ export function onChecker(e: AppChecker) {
   if (S.exam && !S.goingOn && (e.state === "suspected" || e.state === "confirmed") && !(S.exam.parts[S.exam.i]?.keys.includes(k) ?? true)) { ignored.add(e.id); return; }
   // (a wird's take: a place out of what is being read is not followed, and nothing there is a mistake)
   if ((e.state === "suspected" || e.state === "confirmed") && outOfWird({ id: ayahId(l.surah, l.ayah), w: l.word })) { ignored.add(e.id); return; }
+  // (words the follow was stopped for already, by the app's own ear: one mistake, not another for each of them)
+  if ((e.state === "suspected" || e.state === "confirmed") && !S.confirmed.has(e.id) && inGap({ id: ayahId(l.surah, l.ayah), w: l.word }, e.timeMs, e.errorClass === "omitted_word" || e.errorClass === "skipped_passage")) { ignored.add(e.id); return; }
+  if ((e.state === "suspected" || e.state === "confirmed") && !S.confirmed.has(e.id) && e.errorClass === "skipped_passage" && notHeard({ id: ayahId(l.surah, l.ayah), w: l.word })) { ignored.add(e.id); omitted.delete(e.id); return; }
   // a mistake the reciter removed in this take stays removed, whatever the engine says of that word afterwards
   if ((e.state === "suspected" || e.state === "confirmed") && dismissed.has(k)) { ignored.add(e.id); return; }
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
@@ -230,7 +233,7 @@ export function onChecker(e: AppChecker) {
   if (e.state === "suspected" && !e.soft && e.errorClass === "omitted_word" && roam() && settings.confirm === "next-word") e = { ...e, state: "confirmed" };
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
-    if (omits) { omitted.set(e.id, { ...omitted.get(e.id), id: ayahId(l.surah, l.ayah), w: l.word, soft: e.soft }); stopForOmitted(); }
+    if (omits) { omitted.set(e.id, { ...omitted.get(e.id), id: ayahId(l.surah, l.ayah), w: l.word, soft: e.soft, many: e.errorClass === "skipped_passage" }); stopForOmitted(); }
     return;
   }
   if (e.state === "confirmed" && S.confirmed.has(e.id)) return; // (told already)
@@ -261,10 +264,11 @@ export function onChecker(e: AppChecker) {
       const j = jumps.find((j) => ord(j.from) <= ord(from0) + 3 && ord(j.to) > ord(from0));
       if (j) ks = [...wordsBetween(from0, back(j.to, 1))];
     }
+    if (ks.length > SKIP_OK && earHas(from0, posK(itemAt(ks, ks.length - 1)))) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; } // (the app's own ear heard them read)
     const at = back(from0, 1);
     if (skip && !known && ks.length > SKIP_OK && !plainTake && live && !S.held && lastPos && run >= SETTLED && ord(lastPos) > ord(from0) && ord(at) < ord(from0)) {
       // more than a few words were left out and the follow had gone along: stop until the reciter goes back for them
-      S.heldBy = e.id; hold("forgot", lastPos, at);
+      S.heldBy = e.id; hold("forgot", lastPos, at); const h = stopped(); if (h) h.long = true;
     } else if (!known) {
       toast(`${CLASS_AR[e.errorClass] ?? "خطأ"}: <b>${esc(word)}</b>`, "", 2400);
       if (settings.vibrate) navigator.vibrate?.(70);

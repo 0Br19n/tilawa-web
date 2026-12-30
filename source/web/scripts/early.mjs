@@ -9,6 +9,9 @@
  */
 export const EARLY_FILE = /[\\/]@tilawa[\\/]core[\\/]dist[\\/]runtime[\\/]v6-session\.js$/;
 const EDITS = [
+  // what the engine heard goes to the app's own ear (src/ear.ts, in the same worker), which sees a word or an ayah left out
+  // seconds before the engine does
+  ["            pf.append(ch.evidence.posteriors);\n", "            { pf.append(ch.evidence.posteriors); for (const f of subscribers) f({ type: \"heard\", post: ch.evidence.posteriors, vad: ch.vadProbs20ms, n20: ch.nFrames20ms, index, ids: tokenToId }); }\n"],
   // how sure the verifier is goes with its answer
   ["return { keep: match.gate.state === \"confirmed\" && match.features.verifierLlr > 0, vetted: true };", "return { keep: match.gate.state === \"confirmed\" && match.features.verifierLlr > 0, vetted: true, p: match.gate.probability, llr: match.features.verifierLlr };"],
   ["return { keep: match.gate.state === \"confirmed\" && verifierAgrees, vetted: true };", "return { keep: match.gate.state === \"confirmed\" && verifierAgrees, vetted: true, p: match.gate.probability, llr: match.features.verifierLlr };"],

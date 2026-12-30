@@ -33,7 +33,7 @@ export const S: {
   pending: { rec?: Blob | Promise<Blob | undefined>; times?: Record<number, [number, number]>; started: number; ms: number; recited: number[]; mistakes: Mistake[]; said: string[]; saved: boolean; plain?: boolean; kind?: TakeKind; hints?: number; passes?: number; sid?: string; before?: Record<string, number> } | null;
   resumeAt: number;
   /** `origin`: where the engine's evidence began when the stop was made (still the same there = the reciter never went back) */
-  held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string; far: boolean } | null;
+  held: { at: Pos; msg: string; origin: string; kind: "forgot" | "moved"; key: string; far: boolean; /** stopped by the app's own ear (src/ear.ts): the word the reading went on with, and when */ to?: Pos; ms?: number; near?: { n: number; last: number }; /** more than a few words: the follow does not go along, however far he reads on */ long?: boolean } | null;
   heldBy: string;
   /** (تلقين: «استمع» while the reciter's voice plays) */
   cueSay: string | null;
