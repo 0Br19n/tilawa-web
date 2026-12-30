@@ -21,7 +21,11 @@ const VOWELS = new Set<string>(["short_vowel", "long_vowel"]);
  * guide: asked to be sure, it told one of the 99.)
  */
 export const LLR = 8, EDIT = 0.26;
-export const clearLahn = (e: { errorClass: string; llr?: number; edit?: number }) => !VOWELS.has(e.errorClass) || ((e.llr ?? 0) >= LLR && (e.edit ?? 1) <= EDIT);
+// (7.70) And only one vowel heard in the place of another, as many sounds as the word has. One not heard at all («بالغيب» for
+// «بالغيبِ», «يرثن» for «يرثني»), or one too many, was never a mistake of the 46: it was five of the seven told wrongly in the
+// recordings, and all three in the app's own trials.
+const swapped = (e: { expected?: string; observed?: string }) => e.expected === undefined || e.observed === undefined || e.expected.length === e.observed.length;
+export const clearLahn = (e: { errorClass: string; llr?: number; edit?: number; expected?: string; observed?: string }) => !VOWELS.has(e.errorClass) || ((e.llr ?? 0) >= LLR && (e.edit ?? 1) <= EDIT && swapped(e));
 
 /**
  * A word left out stops the reader, so the verifier's word is taken only when nothing in it is weak: how sure the engine

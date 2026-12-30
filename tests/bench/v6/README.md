@@ -18,7 +18,7 @@ Both engines alone in Node, free recitation, `confirm: next-word`. Nothing here 
 ## Afterwards, for the trial (7.68)
 
 - **A word left out stops the reader, so the verifier's word is taken only when nothing in it is weak** (`sureOmit` in `src/gate.ts`: confidence ≥ 0.85, llr ≥ 20, p ≥ 0.35). In the app the early check had stopped two right readings of six (مريم ٦، الكهف ٢). Over 255 minutes of right reading (`good`, four phases of the engine's frames): 5 false without the rule, 0 with it. Planted: 77.7 → 75.8% on clean sound, 76.2 → 75.1% as a phone hears. Real learners: the same 46 events reached.
-- **Harakat** (`genhar.py`: 99 words put in place of the same word with another last vowel): 2.5.1 tells 29, 3.1.0 tells 68 with false ones; by `clearLahn` (llr ≥ 8, edit ≤ 0.26) 46, with 5 false in two hours of right reading. A threshold on `confidence` does not work: at 0.93 one of the 99 is left.
+- **Harakat** (`genhar.py`: 99 words put in place of the same word with another last vowel): 2.5.1 tells 29, 3.1.0 tells 68 with false ones; by `clearLahn` (llr ≥ 8, edit ≤ 0.26) 46, with 5 false in two hours of right reading. From 7.70 the two must also have as many sounds (`swapped`): the 46 all have, and five of the seven false ones have not. A threshold on `confidence` does not work: at 0.93 one of the 99 is left.
 - **Taken back after the verifier agreed**: with real learners the reading had always gone back for the word (16 of 16); in the planted recordings where it had only gone on, the word had been left out (30 of 30). So a stop is not undone by it.
 
 ## The app's own ear (7.69)

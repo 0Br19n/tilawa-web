@@ -39,6 +39,8 @@ eq(run(true, V("z", true)), "", "a verdict of something unknown");
 const lahn = (cls, llr, edit) => run(true, ev("p", "confirmed", cls, { llr, edit }));
 eq(lahn("short_vowel", LLR, EDIT), "confirmed", "a clear haraka: told");
 eq(lahn("short_vowel", LLR - 0.1, 0.1), "", "one the other sound fits hardly better: not told");
+eq(run(true, ev("v", "confirmed", "short_vowel", { llr: 15, edit: 0.1, expected: "بiلغaيبi", observed: "بiلغaيبu" })), "confirmed", "one vowel said for another: told");
+eq(run(true, ev("v", "confirmed", "short_vowel", { llr: 15, edit: 0.1, expected: "بiلغaيبi", observed: "بiلغaيب" })), "", "a vowel not heard at all: not told");
 eq(lahn("short_vowel", 15, EDIT + 0.01), "", "one where much of the word was heard otherwise: not told");
 eq(lahn("long_vowel", 18, 0.5), "", "a long vowel, the same");
 eq(run(true, ev("p", "confirmed", "short_vowel")), "", "a haraka with nothing measured: not told");
