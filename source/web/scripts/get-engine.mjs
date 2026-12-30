@@ -1,8 +1,8 @@
 // The engine's files (listening models, runtime, reference) are not in this repository: they are the Tilawa project's.
-// This brings them from tilawa.dev into public/v3/, checks each against the engine's own manifest, and skips what is
+// This brings them from tilawa.dev into public/v6/, checks each against the engine's own manifest, and skips what is
 // already here. Run once before the first build: npm run engine
 import fs from "fs"; import path from "path"; import crypto from "crypto"; import { fileURLToPath } from "url";
-const BASE = "https://tilawa.dev/v3/", dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/v3");
+const BASE = "https://tilawa.dev/v6/", dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/v6");
 const get = async (p) => { const r = await fetch(BASE + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); };
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const raw = await get("manifest.json"), { ort, files } = JSON.parse(raw);

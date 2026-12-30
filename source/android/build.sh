@@ -5,12 +5,21 @@ SDK=/home/claude/sdk
 BT=$SDK/android-15
 JAR=$SDK/android-35/android.jar
 rm -rf build && mkdir -p build/classes build/dex assets
-# the Madina mushaf's fonts and the full listening model are downloaded in the app when wanted, not shipped in it
-# (the engine's word verifier, 2.3 MB, is shipped: it is a switch of «وضع القراءة», off unless turned on)
-rm -rf assets/www && cp -r ../web/dist assets/www && rm -f assets/www/v1/manifest.json && rm -rf assets/www/v3/models/tilawa-v3-full-c16-l256-int8
+# the Madina mushaf's fonts are downloaded in the app when wanted, not shipped in it
+rm -rf assets/www && cp -r ../web/dist assets/www && rm -f assets/www/v1/manifest.json
 
-$BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
+# TRIAL=<suffix>: a copy that installs beside the app, not over it (its own package, name and icon; the app's package id
+# itself never changes). TRIAL_NAME is what it is called on the phone.
+MAN=AndroidManifest.xml; RES=res; RENAME=()
+if [ -n "${TRIAL:-}" ]; then
+  PKG=app.tilawa.hifz.$TRIAL; RES=build/res-trial; MAN=build/AndroidManifest.xml; cp -r res $RES
+  sed "s/android:authorities=\"app.tilawa.hifz.shared\"/android:authorities=\"$PKG.shared\"/" AndroidManifest.xml > $MAN; grep -q "$PKG.shared" $MAN
+  sed -i "s#<string name=\"app_name\">[^<]*<#<string name=\"app_name\">${TRIAL_NAME:?}<#" $RES/values/strings.xml
+  python3 trial_icon.py $RES
+  RENAME=(--rename-manifest-package $PKG --rename-resources-package $PKG)
+fi
+$BT/aapt2 compile --dir $RES -o build/res.zip
+$BT/aapt2 link -o build/base.apk -I "$JAR" --manifest $MAN "${RENAME[@]}" -A assets \
   --auto-add-overlay build/res.zip
 # a compile error must stop the build (it once hid a missing class behind "|| true")
 javac -source 8 -target 8 -nowarn -bootclasspath "$JAR" -d build/classes $(find src -name '*.java')

@@ -118,10 +118,8 @@ await step("bookmarks/listen", async () => { await open("index"); await p.click(
 // ---- settings ----
 await step("settings", async () => {
   await open("settings"); await shot("19-settings"); await p.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
-  console.log("tier note:", await txt("#tier-note"));
-  await p.click('[data-seg="tier"] [data-v="full"]'); await p.waitForTimeout(150); console.log("tier note full:", await txt("#tier-note"));
-  await p.click('[data-seg="tier"] [data-v="lite"]'); await p.waitForTimeout(150); console.log("tier note lite:", await txt("#tier-note"));
-  await p.click('[data-seg="tier"] [data-v="auto"]'); await p.waitForTimeout(150);
+  // (7.50: «نموذج الاستماع» is gone with the engine's 3.0.0, which has one model)
+  console.log("no model row:", await p.evaluate(() => !document.querySelector('[data-seg="tier"]') && !document.getElementById("tier-note")));
   // (7.28: «إذا نسيت آية أو انتقلت» and «قراءة فقط» live in «وضع القراءة» now: one row here opens it; stop728 tests it)
   console.log("mode row:", await p.evaluate(() => !!document.getElementById("mode-open") && !document.querySelector('[data-seg="jump"]')));
   console.log("version line:", await txt("#sheet .note.ver"));

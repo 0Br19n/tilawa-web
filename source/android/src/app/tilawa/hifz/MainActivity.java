@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     static void delTree(java.io.File f) { java.io.File[] k = f.listFiles(); if (k != null) for (java.io.File c : k) delTree(c); f.delete(); }
     /** what a file of the model must hash to, as the bundled engine manifest says */
     String shaOf(String rel) {
-        try (InputStream in = getAssets().open("www/v3/manifest.json")) {
+        try (InputStream in = getAssets().open("www/v6/manifest.json")) {
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
             while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
             org.json.JSONArray files = new org.json.JSONObject(b.toString("UTF-8")).getJSONArray("files");
@@ -102,6 +102,9 @@ public class MainActivity extends Activity {
         // the v2 full model (before 7.10) does not work with the v3 engine: its 68 MB are freed
         final java.io.File oldFull = new java.io.File(getFilesDir(), "full-model");
         if (oldFull.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull); } }).start();
+        // (engine 3.x has one model: a v3 «full» model downloaded before is of no use, its 68 MB are freed)
+        final java.io.File oldFull3 = fullDir();
+        if (oldFull3.exists()) new Thread(new Runnable() { public void run() { delTree(oldFull3); } }).start();
         checkFull();
         web = new WebView(this);
         setContentView(web);
@@ -307,7 +310,7 @@ public class MainActivity extends Activity {
                 final java.io.File f = shareFile;
                 if (f == null || !f.isFile()) { share(text); return; }
                 runOnUiThread(new Runnable() { public void run() {
-                    Uri u = Uri.parse("content://" + Shared.AUTH + "/" + f.getName());
+                    Uri u = Uri.parse("content://" + Shared.auth(MainActivity.this) + "/" + f.getName());
                     Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, text)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     i.setClipData(android.content.ClipData.newRawUri("", u));
@@ -317,13 +320,15 @@ public class MainActivity extends Activity {
             /** the weekly backup, written quietly to Download/Tilawa (replacing the last one); where it went, or "" */
             @android.webkit.JavascriptInterface
             public String autoBackup(String json) {
+                // (a trial copy installed beside the app keeps its own, and leaves the app's alone)
+                String home = "app.tilawa.hifz".equals(getPackageName()) ? "Tilawa" : "Tilawa-trial";
                 String name = "tilawa-backup.json";
                 try {
                     byte[] bytes = json.getBytes("UTF-8");
                     if (android.os.Build.VERSION.SDK_INT >= 29) {
                         android.content.ContentResolver cr = getContentResolver();
                         Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                        String dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/Tilawa/";
+                        String dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/" + home + "/";
                         Uri uri = null;
                         long had = 0;
                         try (android.database.Cursor q = cr.query(col, new String[]{ android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.SIZE },
@@ -365,7 +370,7 @@ public class MainActivity extends Activity {
                         }
                         if (uri == null) return "";
                         try (OutputStream o = cr.openOutputStream(uri, "wt")) { o.write(bytes); }
-                        return "Download/Tilawa/" + name;
+                        return "Download/" + home + "/" + name;
                     }
                     java.io.File f = new java.io.File(getExternalFilesDir(null), name);
                     if (f.isFile() && f.length() > 4096 && f.length() > 2L * bytes.length) {

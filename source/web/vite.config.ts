@@ -1,5 +1,6 @@
 import { defineConfig, defaultClientConditions } from "vite";
 import fs from "fs";
+import { early, EARLY_FILE } from "./scripts/early.mjs";
 // the version shown in the settings is the Android app's own (one number for the app and the site)
 const manifest = fs.readFileSync(new URL("../android/AndroidManifest.xml", import.meta.url), "utf8");
 const version = /versionName="([^"]+)"/.exec(manifest)?.[1] ?? "";
@@ -35,14 +36,27 @@ const micBatch = {
   },
   buildEnd() { if (!tapped) throw new Error("tilawa-mic-batch: the library's microphone worklet was not found: nothing was replaced"); },
 };
+/** the engine's verifier asked half a second after a suspicion (scripts/early.mjs), in the worker, where the engine runs.
+ *  (The app has another worker, the recorder's; so whether it was added is looked at when the whole build is done.) */
+let vetted = 0;
+const earlyVet = {
+  name: "tilawa-early-vet",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!EARLY_FILE.test(id.split("?")[0]!)) return null;
+    vetted++;
+    return { code: early(code), map: null };
+  },
+};
+const earlyVetCheck = { name: "tilawa-early-vet-check", closeBundle() { if (!vetted) throw new Error("tilawa-early-vet: the engine's session was not found: nothing was added"); } };
 export default defineConfig({
-  plugins: [micBatch],
+  plugins: [micBatch, earlyVetCheck],
   base: "/",
   define: { __APP_VERSION__: JSON.stringify(version) },
   // onnxruntime-web's non-bundled build: the SDK loads its .mjs/.wasm from <engine>/runtime/ort/<version>/,
   // so don't inline them into the worker or copy the 29.5 MB .wasm into dist/assets.
   resolve: { conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions] },
-  worker: { format: "es" },
+  worker: { format: "es", plugins: () => [earlyVet] },
   build: {
     target: "es2022", assetsInlineLimit: 0, chunkSizeWarningLimit: 5000,
     // The page itself takes only the microphone helpers from @tilawa/core/web; the engine and onnxruntime run in the

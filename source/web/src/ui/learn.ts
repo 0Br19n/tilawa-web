@@ -10,7 +10,7 @@ import { settings } from "../store";
 import { thabitCount } from "./thabit";
 import { syncReminder } from "./widget";
 import { timesN } from "./shared";
-import type { CheckerEvent } from "@tilawa/core";
+import type { AppChecker } from "../gate";
 import { wkey, unkey } from "../mushaf";
 
 // ---------- learning a new page by its parts (ربط) or by listening first (تلقين) ----------
@@ -197,7 +197,7 @@ export function onPagePass(p: number, half?: 1 | 2): { again: boolean } | null {
 }
 /** the start of the basmala in the engine's letters, as it gives what it heard («بِسۡ…», «…ِسۡمِ…») */
 const BASMALA = /^بiس|iسمi/;
-export function onChecker(e: CheckerEvent) {
+export function onChecker(e: AppChecker) {
   if (!settings.showMistakes || plainTake) return;
   const l = e.location;
   // Between a surah's last words and the first ones heard of the next, the reciter says the basmala, and the engine
@@ -225,9 +225,20 @@ export function onChecker(e: CheckerEvent) {
   // a mistake the reciter removed in this take stays removed, whatever the engine says of that word afterwards
   if ((e.state === "suspected" || e.state === "confirmed") && dismissed.has(k)) { ignored.add(e.id); return; }
   // an omission the reciter has read past: shown quietly as a word still owed, until it is confirmed or taken back
+  const omits = e.errorClass === "omitted_word" || e.errorClass === "skipped_passage";
+  // (التنقّل: nothing stops the follow, so a word the engine's verifier says was left out is told there and then)
+  if (e.state === "suspected" && !e.soft && e.errorClass === "omitted_word" && roam() && settings.confirm === "next-word") e = { ...e, state: "confirmed" };
   if (e.state === "suspected") {
     if (e.due && !mushaf.marks.has(k)) { owed.set(e.id, k); mushaf.setOwed(k, true); }
-    if (e.errorClass === "omitted_word" || e.errorClass === "skipped_passage") { omitted.set(e.id, { id: ayahId(l.surah, l.ayah), w: l.word }); stopForOmitted(); }
+    if (omits) { omitted.set(e.id, { ...omitted.get(e.id), id: ayahId(l.surah, l.ayah), w: l.word, soft: e.soft }); stopForOmitted(); }
+    return;
+  }
+  if (e.state === "confirmed" && S.confirmed.has(e.id)) return; // (told already)
+  // Taken back after the verifier had agreed that the word was left out. A reader who goes back for it is seen to go back:
+  // so it was, every time, with real readers; where the reading had only gone on, the word had been left out (30 of 30 in
+  // the planted recordings). So the stop stays, or is still to come, until the word is read.
+  if (e.kept && omits && (S.held ? S.heldBy === e.id : omitted.has(e.id) && !omitted.get(e.id)!.back)) {
+    const w = owed.get(e.id); if (w) { owed.delete(e.id); mushaf.setOwed(w, false); }
     return;
   }
   if (omitted.delete(e.id) && e.state !== "confirmed") flushPend(); // (taken back: what waited behind it was read)
@@ -243,7 +254,7 @@ export function onChecker(e: CheckerEvent) {
     if (skip && roam()) { S.confirmed.delete(e.id); mushaf.setMark(k, extra.get(k)?.cls ?? null); ignored.add(e.id); liveCount(); return; }
     // the engine can take a while to be sure of a skip. If the reciter was already stopped for it (and may have gone
     // back for it since), it has been announced and dealt with
-    const known = skip && stops.some((o) => Math.abs(o - ord(from0)) <= 3);
+    const known = omits && stops.some((o) => Math.abs(o - ord(from0)) <= 3);
     // the stretch that was left out, where the follow saw the reading go over it
     let ks: string[] = [];
     if (skip && !known) {

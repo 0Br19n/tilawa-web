@@ -2,10 +2,20 @@
 // The recitation engine runs here, off the UI thread, so taps and scrolling stay responsive on slow phones.
 import { createTilawa } from "@tilawa/core/web";
 import type { Tilawa } from "@tilawa/core/web";
-import type { TilawaSession } from "@tilawa/core";
+import type { EngineEvent, TilawaSession } from "@tilawa/core";
+import { Gate, type Vet } from "./gate";
 
 let tilawa: Tilawa | null = null;
 let session: TilawaSession | null = null;
+/** what the app is told of this session's mistakes (src/gate.ts) */
+let gate: Gate | null = null;
+type Policy = { confirm?: { after?: string } } | undefined;
+/** the session's events to the app, its mistakes through the gate */
+const listen = (s: TilawaSession, policy: Policy, to: (e: unknown) => void) => {
+  const g = (gate = new Gate(policy?.confirm?.after === "next-word", to));
+  s.subscribe((e) => g.on(e as EngineEvent | Vet));
+};
+const mistakesOf = (s: TilawaSession, g: Gate | null) => (g ? g.list(s.mistakes()) : s.mistakes());
 let received = 0;
 let sid = 0;
 // (التلقين) a take whose engine session is begun again for each stretch repeated after the reciter: the sessions before
@@ -31,7 +41,7 @@ let wanted = 0;
 /** In the Android app the models and the reference are the app's own files (served from the phone itself): they are
  *  read from there each time, never copied into the browser's cache as well (that would hold every model twice). */
 const noStore = { get: async () => null, put: async () => {}, delete: async () => {}, keys: async () => [] as string[] };
-async function load(m: { sid: number; base: string; tier: "full" | "lite"; threads: number; local?: boolean; verifier?: boolean }) {
+async function load(m: { sid: number; base: string; threads: number; local?: boolean }) {
   if (m.sid !== wanted) return post({ t: "loaderr", sid: m.sid, msg: "superseded" });
   try {
     session?.dispose();
@@ -43,12 +53,10 @@ async function load(m: { sid: number; base: string; tier: "full" | "lite"; threa
     const W: Record<string, number> = { model: 0.75, reference: 0.2, warmup: 0.05 };
     tilawa = await createTilawa({
       assetBase: m.base,
-      tier: m.tier,
       providers: ["wasm"],
       telemetry: false, // nothing about the reader is sent anywhere
       threads: m.threads,
       ...(m.local ? { storage: noStore } : {}),
-      ...(m.verifier ? {} : { wordVerifier: false as const }),
       onProgress: (p) => {
         done[p.stage] = p.fraction;
         post({ t: "progress", sid: m.sid, f: Object.entries(W).reduce((n, [k, w]) => n + (done[k] ?? 0) * w, 0) });
@@ -79,7 +87,7 @@ self.onmessage = async ({ data: m }) => {
       received = 0; base = 0; gen = 0; carried = [];
       sid = m.sid;
       const s = session;
-      s.subscribe((e) => post({ t: "ev", sid: m.sid, e })); // (each take hears its own session only)
+      listen(s, m.policy, (e) => post({ t: "ev", sid: m.sid, e })); // (each take hears its own session only)
       post({ t: "started", sid: m.sid });
       break;
     }
@@ -88,15 +96,15 @@ self.onmessage = async ({ data: m }) => {
     case "restart": {
       const old = session;
       if (!tilawa || !old || m.sid !== sid) return post({ t: "restarted", sid: m.sid });
-      const g0 = gen, b0 = base / 16;
+      const g0 = gen, b0 = base / 16, gate0 = gate;
       try { if (old.state === "active") await old.end(); } catch {}
       if (session !== old || m.sid !== sid) return post({ t: "restarted", sid: m.sid }); // the take ended meanwhile
-      carried.push(...old.mistakes().map((e) => stamp(e, g0, b0)));
+      carried.push(...mistakesOf(old, gate0).map((e) => stamp(e, g0, b0)));
       old.dispose();
       try { session = m.passage ? tilawa.startMemorization(m.passage, m.policy) : tilawa.startFreeRecitation(m.policy); }
       catch (e) { session = null; return post({ t: "loaderr", sid: m.sid, msg: e instanceof Error ? e.message : String(e) }); }
       const g = ++gen, b = (base = received) / 16;
-      session.subscribe((e) => post({ t: "ev", sid: m.sid, e: stamp(e, g, b) }));
+      listen(session, m.policy, (e) => post({ t: "ev", sid: m.sid, e: stamp(e, g, b) }));
       post({ t: "restarted", sid: m.sid });
       break;
     }
@@ -115,7 +123,7 @@ self.onmessage = async ({ data: m }) => {
       if (!s || m.sid !== sid) return post({ t: "ended", sid: m.sid, mistakes: [] });
       try { if (s.state === "active") await s.end(); } catch {}
       if (session !== s) return; // aborted meanwhile
-      post({ t: "ended", sid: m.sid, mistakes: [...carried, ...s.mistakes().map((e) => stamp(e, gen, base / 16))] });
+      post({ t: "ended", sid: m.sid, mistakes: [...carried, ...mistakesOf(s, gate).map((e) => stamp(e, gen, base / 16))] });
       s.dispose();
       session = null;
       break;
@@ -124,7 +132,7 @@ self.onmessage = async ({ data: m }) => {
       if (m.sid !== sid) return post({ t: "ended", sid: m.sid, mistakes: [] }); // an older take: leave the current one alone
       const s = session;
       session = null;
-      const mistakes = [...carried, ...(s ? s.mistakes().map((e) => stamp(e, gen, base / 16)) : [])];
+      const mistakes = [...carried, ...(s ? mistakesOf(s, gate).map((e) => stamp(e, gen, base / 16)) : [])];
       s?.dispose();
       post({ t: "ended", sid: m.sid, mistakes });
       break;

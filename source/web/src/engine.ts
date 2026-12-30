@@ -4,7 +4,6 @@ import { Recorder } from "./rec";
 import type { Microphone } from "@tilawa/core/web";
 import type { CheckerEvent, EngineEvent, TilawaSession } from "@tilawa/core";
 import { ENGINE_BASE } from "./data";
-import { isApple } from "./device";
 import { settings } from "./store";
 
 type Msg = { t: string; [k: string]: any };
@@ -46,30 +45,15 @@ let progressCb: ((f: number) => void) | null = null;
 export let activeTier = "";
 spawn();
 
-/**
- * "تلقائي": pick the model for this device, the way the engine itself recommends: the light model on phones and
- * tablets (the engine runs on the processor, where the full model is slow and heavy for a phone; their accuracy is
- * almost the same), the full one on computers with enough memory. Whoever wants the full model on a phone can choose
- * it in the settings. A computer that proves too slow for the full model is remembered (tasmee.autoTier).
- */
-/** Mistakes in the word itself (a haraka, a dropped shadda, one letter said as another): always checked with the
- *  memorization mistakes, as a teacher would (the owner's decision, 7.12). The rules of tajweed (madd, ghunna,
- *  qalqalah, tafkheem) are added by «التجويد» in the bar below, which asks the engine for every class. */
-// («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».)
+/** Mistakes in the word itself (a haraka, one letter said as another): always checked with the memorization mistakes, as
+ *  a teacher would (the owner's decision, 7.12); a haraka only when it is clear (`clearLahn` in gate.ts). The
+ *  rules of tajweed (madd, ghunna, qalqalah, tafkheem) are added by «التجويد», which asks the engine for every class. */
+// («ترك الشدّة» is left to «التجويد»: engine 2.4.0 gave it wrongly on correct recitations, on «وَهُوَ» and on «ٱلنَّاسِ».
+// And «consonant_other», a letter said as another outside the pairs below: 3.0.0 raised it four times in eleven of the
+// masters' recordings.)
 const LAHN_CLASSES = ["short_vowel", "consonant_h_ha", "consonant_ain_hamza", "consonant_sad_sin", "consonant_dad_dal",
   "consonant_ta_ta", "consonant_qaf_kaf", "consonant_dhal_zay", "consonant_tha_sin",
-  // (from the engine's 2.5: a long vowel said as another, and three more pairs of letters)
   "long_vowel", "consonant_zha_dhal", "consonant_kha_ha", "consonant_shin_sin"] as const satisfies readonly PronunciationErrorClass[];
-export function autoTier(): "full" | "lite" {
-  try { if (localStorage.getItem("tasmee.autoTier") === "lite") return "lite"; } catch {}
-  const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
-  if (typeof nav.deviceMemory === "number" && nav.deviceMemory < 4) return "lite";
-  if (isApple()) return "lite";
-  return (nav.userAgentData?.mobile ?? /Android|Mobile/i.test(nav.userAgent)) ? "lite" : "full";
-}
-export function rememberTooSlow() { try { localStorage.setItem("tasmee.autoTier", "lite"); } catch {} }
-/** In the Android app the full model is not shipped: it is used once downloaded (the lite one until then). */
-export const fullShell = () => (window as unknown as { Shell?: { fullState?(): string; fullDownload?(): void; fullRemove?(): void } }).Shell?.fullState ? (window as unknown as { Shell: { fullState(): string; fullDownload(): void; fullRemove(): void } }).Shell : null;
 /** the Android app: its pages and the engine's files are served from the phone itself */
 export const inApp = () => !!(window as unknown as { Shell?: unknown }).Shell;
 /** what older versions of the app kept of the models in the browser's cache (a second copy of each): freed once */
@@ -78,38 +62,30 @@ export function freeModelCache() {
   try { if (localStorage.getItem("tasmee.modelCacheFreed")) return; } catch { return; }
   caches.delete("tilawa-models").then(() => { try { localStorage.setItem("tasmee.modelCacheFreed", "1"); } catch {} }).catch(() => {});
 }
-export const fullReady = () => { const sh = fullShell(); return !sh || sh.fullState() === "ready"; };
-const wantedTier = () => { const t = settings.tier === "auto" ? autoTier() : settings.tier; return t === "full" && !fullReady() ? "lite" : t; };
+// (7.50, engine 3.0.0: there is one model, «lite». Until then the app chose between a light and a full one.)
+const wantedTier = (): string => "lite";
 
 let loadSeq = 0;
-/** «مدقّق الكلمات»: the engine's second look at each finished word (its "word verifier", a 2.3 MB model that came
- *  with 2.5). Off unless the reciter turns it on in «وضع القراءة»: on correct recitation by the masters (المعيقلي،
- *  الحصري، العفاسي) it raised 4 to 7 false mistakes a passage (الغنّة، التفخيم، ترك الشدّة، a letter taken for
- *  another), where the engine without it raised none or one. The owner asked for the switch, and the note beside it. */
-let loadedVerifier = false;
-function loadTier(tier: string, threads: number): Promise<string> {
+function loadModel(threads: number): Promise<string> {
   const id = ++loadSeq + 1e6; // (never the number of a take)
   const r = waitFor(["ready", "loaderr"], (m) => m.t === "progress" && progressCb?.(m.f), 180000, id);
-  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, tier, threads, local: inApp(), verifier: loadedVerifier });
+  worker.postMessage({ t: "load", sid: id, base: ENGINE_BASE, threads, local: inApp() });
   return r.then((m) => { if (m.t === "loaderr") throw Object.assign(new Error(m.msg), { crash: !!m.crash }); return m.tier as string; });
 }
 let loadGen = 0;
 export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
   progressCb = onProgress ?? null;
-  if (loadP && loadedTier === wantedTier() && loadedVerifier === settings.verifier) return loadP;
-  const tier = (loadedTier = wantedTier());
-  loadedVerifier = settings.verifier;
+  if (loadP && loadedTier === wantedTier()) return loadP;
+  loadedTier = wantedTier();
   const gen = ++loadGen;
   const threads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   const p = (async () => {
     let got: string;
-    try { got = await loadTier(tier, threads); }
+    try { got = await loadModel(threads); }
     catch (e) {
-      // the choice changed while this was loading: whoever was waiting gets the model that was chosen last
+      // another load began while this one was going: whoever was waiting gets that one
       if (gen !== loadGen && loadP) return loadP;
-      // "تلقائي" could not get the light model (never downloaded, and no connection now): the full one may be on the device
-      if ((e as { crash?: boolean }).crash || settings.tier !== "auto" || tier !== "lite" || !fullReady()) throw e;
-      got = await loadTier("full", threads);
+      throw e;
     }
     if (gen !== loadGen && loadP) return loadP;
     activeTier = got;
@@ -121,7 +97,9 @@ export function loadEngine(onProgress?: (f: number) => void): Promise<string> {
 }
 
 
-export type Passage = { surah: number; fromAyah: number; toAyah: number };
+/** what the engine is told is about to be read: ayahs of one surah, or (its 3.0.0) a range that goes on from a surah
+ *  into the ones after it */
+export type Passage = { surah: number; fromAyah: number; toAyah: number } | { from: { surah: number; ayah: number }; to: { surah: number; ayah: number } };
 
 /**
  * (7.34) The microphone opened at the engine's own rate, 16 kHz, where the browser can: it then brings the sound to

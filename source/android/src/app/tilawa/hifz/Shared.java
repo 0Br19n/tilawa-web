@@ -12,7 +12,8 @@ import java.io.FileNotFoundException;
 
 /** Hands a take's recording (written to the app's cache, in "shared/") to the app it is shared with, read-only. */
 public class Shared extends ContentProvider {
-    public static final String AUTH = "app.tilawa.hifz.shared";
+    /** (by the package it is installed as: a trial copy beside the app has its own) */
+    public static String auth(android.content.Context c) { return c.getPackageName() + ".shared"; }
     public static File dir(android.content.Context c) { File d = new File(c.getCacheDir(), "shared"); d.mkdirs(); return d; }
     private File file(Uri u) throws FileNotFoundException {
         String name = u.getLastPathSegment();

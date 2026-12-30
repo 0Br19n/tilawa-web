@@ -14,7 +14,7 @@ async function open(setup) {
   p.on("pageerror", (e) => errs.push(e.message));
   await p.addInitScript((setup) => {
     const Wk = window.Worker; window.__w = []; window.__real = [];
-    window.Worker = class extends Wk { constructor(...a) { super(...a); window.__w.push(this); this.addEventListener("message", (e) => { if (e.data && e.data.t === "ev" && e.isTrusted && e.data.e.type === "position") window.__real.push(e.data.e); }); } };
+    window.Worker = class extends Wk { constructor(...a) { super(...a); window.__w.push(this); this.addEventListener("message", (e) => { if (e.data && e.data.t === "ev" && e.isTrusted && e.data.e.type === "position" && e.data.e.state === "locked") window.__real.push(e.data.e); }); } };
     window.inj = (e) => window.__w.at(-1).dispatchEvent(new MessageEvent("message", { data: { t: "ev", e } }));
     if (sessionStorage.getItem("x")) return; sessionStorage.setItem("x", "1");
     localStorage.clear(); localStorage.setItem("tasmee.v4", "true"); localStorage.setItem("tasmee.tour", "1");
@@ -53,7 +53,8 @@ for (const left of [1, 2]) {
   const took = await h.until(async () => (await h.page()) === PG + 1, 20000);
   ok(took >= 0, `${left === 1 ? "the last word" : "the last two words"} not reported, a voice and then silence: the page turned` + (took >= 0 ? ` (after ${(took / 1000).toFixed(1)} s)` : `, still on ${await h.page()}`));
   ok(await h.said(h.keys.at(-1)), "and its last word counts as read");
-  ok((await h.real()) === 0, "(the made-up voice gave the engine no place of its own: " + (await h.real()) + ")");
+  // (7.51: the engine's 3.0.0 gives an «ambiguous» guess for any sound, this one too; a place it is sure of, never)
+  ok((await h.real()) === 0, "(the made-up voice gave the engine no place it was sure of: " + (await h.real()) + ")");
   await h.b.close();
 }
 // 2. no voice after the word before the last: the reciter has stopped there, the page waits

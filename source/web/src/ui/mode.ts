@@ -5,9 +5,8 @@
 //   التجويد (off): the engine also judges the rules of tajweed.
 //   التنقّل (off): off, the follow keeps to where the reciter is, half a page either way, and a reading from
 //                  elsewhere stops it until the word waited for is read; on, it goes wherever the reading goes.
-//   مدقّق الكلمات (off): the engine's word verifier (2.5), with the note of what it did in the measurement
-//                  (the owner, 12-21: «خليه خيار في إعدادات القراءة، وحط الملحوظة هناك»).
-// Kept in the settings under their older names: `plain` (الأخطاء off), `pron`, `jump: "follow"` (التنقّل on), `verifier`.
+//   («مدقّق الكلمات», the fourth, is gone: in the engine's 3.x the verifier is always part of it.)
+// Kept in the settings under their older names: `plain` (الأخطاء off), `pron`, `jump: "follow"` (التنقّل on).
 import { settings, saveSettings } from "../store";
 import { $, openSheet, ask, toast } from "./common";
 import { live, starting } from "./live";
@@ -19,12 +18,11 @@ const roamNote = () => settings.jump === "follow"
 export function syncMode() {
   // (a word or two that fit on the microphone: with الأخطاء off, التجويد has nothing to show)
   const roam = settings.jump === "follow";
-  const all = settings.plain ? [roam ? "قراءة حرّة" : "بلا أخطاء"] : [roam ? "تنقّل" : "", settings.pron ? "تجويد" : "", settings.verifier ? "مدقّق" : ""].filter(Boolean);
-  const tags = all.length > 2 ? [all[0], all[1] + " +"] : all;
+  const all = settings.plain ? [roam ? "قراءة حرّة" : "بلا أخطاء"] : [roam ? "تنقّل" : "", settings.pron ? "تجويد" : ""].filter(Boolean);
   document.body.classList.toggle("plain", settings.plain);
   const t = $("mode-tag");
-  t.textContent = tags.join(" · "); t.hidden = !tags.length;
-  $("pron").setAttribute("aria-pressed", String(tags.length > 0));
+  t.textContent = all.join(" · "); t.hidden = !all.length;
+  $("pron").setAttribute("aria-pressed", String(all.length > 0));
   if (!live && !starting) $("mic").setAttribute("aria-label", settings.plain ? "ابدأ القراءة (بلا أخطاء)" : "ابدأ التلاوة");
 }
 export function modeSheet() {
@@ -33,14 +31,12 @@ export function modeSheet() {
     <div class="set"><span>الأخطاء<small>مطفأ: يتابع قراءتك بلا حساب أخطاء</small></span>${sw("mistakes", !settings.plain)}</div>
     <div class="set"><span>التجويد<small>المدّ والغنّة والقلقلة والتفخيم (تجريبي)</small></span>${sw("pron", settings.pron)}</div>
     <div class="set"><span>التنقّل<small id="md-roam">${roamNote()}</small></span>${sw("roam", settings.jump === "follow")}</div>
-    <div class="set"><span>مدقّق الكلمات<small>للحركات والحروف (تجريبي)، قد يخطّئ الصحيح</small></span>${sw("verifier", settings.verifier)}</div>
-    <p class="md-note" id="md-live"${live ? "" : " hidden"}>الأخطاء والتجويد والمدقّق تسري من التلاوة التالية، والتنقّل من الآن.</p>`);
+    <p class="md-note" id="md-live"${live ? "" : " hidden"}>الأخطاء والتجويد يسريان من التلاوة التالية، والتنقّل من الآن.</p>`);
   const set = (b: HTMLElement, on: boolean) => { b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); };
   body.querySelectorAll<HTMLElement>("[data-md]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.md;
     if (k === "mistakes") settings.plain = !settings.plain;
     else if (k === "roam") settings.jump = settings.jump === "follow" ? "hold" : "follow";
-    else if (k === "verifier") settings.verifier = !settings.verifier;
     else {
       // the first time: what it checks, and that it is still being tuned
       if (!settings.pron && !localStorage.getItem("tasmee.pronAsked")) {
@@ -50,7 +46,7 @@ export function modeSheet() {
       settings.pron = !settings.pron;
     }
     saveSettings(); syncMode();
-    set(b, k === "mistakes" ? !settings.plain : k === "roam" ? settings.jump === "follow" : k === "verifier" ? settings.verifier : settings.pron);
+    set(b, k === "mistakes" ? !settings.plain : k === "roam" ? settings.jump === "follow" : settings.pron);
     const note = document.getElementById("md-roam");
     if (note) note.textContent = roamNote();
   }));
