@@ -188,6 +188,34 @@ export class Live {
   private policy: unknown = null;
   constructor(public passage: Passage | null) {}
 
+  /** (7.67) three seconds of nothing at all from the microphone (not a quiet room: silence to the last bit); told again
+   *  every three seconds until it answers true */
+  onDeaf: (() => boolean) | null = null;
+  private zeros = 0;
+  private told = false;
+  private hear(pcm: Float32Array, rate: number) {
+    this.lastPcm = performance.now();
+    for (let i = 0; i < pcm.length; i += 5) if (pcm[i]) { this.zeros = 0; this.told = false; return; }
+    this.zeros += pcm.length / rate;
+    if (this.told || this.zeros < 3) return;
+    this.zeros = 0; this.told = this.onDeaf?.() ?? true;
+  }
+  /** (7.67) The microphone's sound stops coming altogether (its audio code stopped by the phone after a call, say): asked
+   *  to go on, and if it does not in twelve seconds the take ends and says so, and does not stand there deaf. */
+  private lastPcm = 0;
+  private pcmT: ReturnType<typeof setInterval> | 0 = 0;
+  private watchMic(ctx: AudioContext, gone: () => void) {
+    this.lastPcm = performance.now();
+    let late = 0;
+    this.pcmT = setInterval(() => {
+      if (document.hidden) { this.lastPcm = performance.now(); return; }
+      const gap = performance.now() - this.lastPcm;
+      late = gap > 3000 ? late + 1 : 0;
+      if (late && late % 2) void ctx.resume().catch(() => {});
+      if (gap > 12000 && late > 4) { clearInterval(this.pcmT); gone(); }
+    }, 1000);
+  }
+
   /** this take's microphone is at the engine's own rate (see `prepareMic`) */
   native16 = false;
   async start(onEvent: (e: EngineEvent) => void, onLevel: (db: number) => void, onProgress: (f: number) => void, onLag?: (ms: number) => void, onCrash?: (msg: string) => void) {
@@ -214,6 +242,7 @@ export class Live {
         pushAudio(pcm: Float32Array, rate?: number) {
           if (!self.audioAt) self.audioAt = Date.now() - (pcm.length / (rate ?? 16000)) * 1000;
           self.rec?.push(pcm, rate);
+          self.hear(pcm, rate ?? 16000);
           const copy = pcm.slice();
           if (self.muted) copy.fill(0);
           worker.postMessage({ t: "audio", pcm: copy }, [copy.buffer]);
@@ -223,7 +252,9 @@ export class Live {
       } as unknown as TilawaSession;
       this.started = Date.now();
       this.mic = await startMicrophone(bridge, { onLevel, prepared });
-      for (const t of (await prepared.stream).getAudioTracks()) t.addEventListener("ended", () => { if (this.off) onCrash?.("انقطع المايك، فتوقفت التلاوة. ما قرأته محفوظ."); });
+      const gone = () => { if (this.off) onCrash?.("انقطع المايك، فتوقفت التلاوة. ما قرأته محفوظ."); };
+      for (const t of (await prepared.stream).getAudioTracks()) t.addEventListener("ended", gone);
+      this.watchMic(prepared.context, gone);
     } catch (e) {
       prepared.release();
       if (this.off) listeners.delete(this.off);
@@ -244,6 +275,7 @@ export class Live {
   /** Stops the microphone at once; waits a little for the engine to settle the last word, then gives up on the backlog. */
   async stop(): Promise<{ mistakes: CheckerEvent[]; ms: number }> {
     const ms = Date.now() - this.started;
+    clearInterval(this.pcmT);
     this.mic?.stop().catch(() => {});
     const ended = waitFor(["ended"], undefined, 3500, this.sid).catch(() => {
       worker.postMessage({ t: "abort", sid: this.sid });

@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
                 if (v != web) return true;
                 try { android.view.ViewParent par = web.getParent(); if (par instanceof android.view.ViewGroup) ((android.view.ViewGroup) par).removeView(web); web.destroy(); } catch (Exception e) { }
                 web = null;
-                Listening.hide(MainActivity.this);
+                Listening.gone(MainActivity.this);
                 try { recreate(); } catch (Exception e) { finish(); }
                 return true;
             }
@@ -227,17 +227,18 @@ public class MainActivity extends Activity {
                 }});
             }
             /** (7.41) the new player's sound is not paused by the phone itself for a call: the phone's sound is asked for
-             *  here, and the page is told when a call (or another app's sound) takes it and when it comes back */
+             *  here ("play", or "mic" for a take; "": given back), and the page is told when a call (or another app's
+             *  sound) takes it and when it comes back. False: a call has it now, and «resume» comes when it ends. */
             @android.webkit.JavascriptInterface
-            public void audioFocus(final boolean on) {
-                runOnUiThread(new Runnable() { public void run() { Listening.focus(MainActivity.this, on); } });
-            }
-            /** (7.30) the same, with where the listening is in its passage and the bar's place and length in ms (-1: not known) */
+            public boolean sound(String kind) { try { return Listening.sound(MainActivity.this, kind); } catch (Exception e) { return true; } }
+            /** (7.67) the microphone gives this app only silence: a call, or another app, has it */
             @android.webkit.JavascriptInterface
-            public void listening2(final String title, final String sub, final String more, final boolean playing, final boolean on, final double pos, final double dur) {
-                runOnUiThread(new Runnable() { public void run() {
-                    if (on) Listening.show(MainActivity.this, title, sub, more == null ? "" : more, playing, (long) pos, (long) dur); else Listening.hide(MainActivity.this);
-                }});
+            public boolean micTaken() { try { return Listening.micTaken(MainActivity.this); } catch (Exception e) { return false; } }
+            /** (7.30) the same, with where the listening is in its passage and the bar's place and length in ms (-1: not known);
+             *  (7.67) `state`: "play", "pause", or "hold" (it stands still and goes on by itself) */
+            @android.webkit.JavascriptInterface
+            public void listening3(final String title, final String sub, final String more, final String state, final double pos, final double dur) {
+                runOnUiThread(new Runnable() { public void run() { Listening.show(MainActivity.this, title, sub, more == null ? "" : more, state, (long) pos, (long) dur); }});
             }
             /** the screen kept on, or left to the phone's own timeout: the page asks for it while a recitation is listened to */
             @android.webkit.JavascriptInterface
@@ -448,7 +449,16 @@ public class MainActivity extends Activity {
     void listeningAction(String a) {
         if (web != null) web.evaluateJavascript("window.onPlayerAction && window.onPlayerAction(" + JSONObject.quote(a) + ")", null);
     }
-    @Override protected void onDestroy() { Listening.hide(this); Listening.act = new java.lang.ref.WeakReference<>(null); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        // (another screen of the app may have been opened already: what is its own is left to it)
+        if (Listening.act.get() == this) { Listening.gone(this); Listening.act = new java.lang.ref.WeakReference<>(null); }
+        // (7.67) the page goes with its screen. It was left behind, and with the app closed from the recent apps the
+        // reciter's voice (or the microphone) went on in it until the phone closed the app itself, with nothing to stop it by
+        final WebView w = web;
+        web = null;
+        if (w != null) try { android.view.ViewParent par = w.getParent(); if (par instanceof android.view.ViewGroup) ((android.view.ViewGroup) par).removeView(w); w.destroy(); } catch (Exception e) { }
+        super.onDestroy();
+    }
     @Override protected void onPause() {
         // the widget is seen only once the app is left: it is told now what each row becomes after «أتممت»
         if (web != null) web.evaluateJavascript("window.onAppHide && window.onAppHide()", null);

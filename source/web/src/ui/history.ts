@@ -86,6 +86,8 @@ export function historyView(shown = 40, open: string | null = null, back: () => 
     recUrls.push(url);
     const ids = Object.keys(got.times).map(Number).filter((id) => ayahOr(id)).sort((a, b) => a - b); // (a key that is no ayah is left out, not thrown on)
     el.innerHTML = `<small>تسجيل التلاوة</small><audio controls preload="metadata" src="${url}"></audio>${ids.length ? compareHtml(ids) : ""}<button class="btn hs-delrec" type="button">${ICON.x} احذف التسجيل</button>`;
+    // (one sound at a time: the reciter, or a comparison, stands still for it)
+    el.querySelector("audio")!.addEventListener("play", () => { player.halt(); if (cmpAudio && !cmpAudio.paused) el.querySelector<HTMLElement>('[data-cmp="stop"]')?.click(); });
     if (ids.length) wireCompare(el, url, got.times, ids);
     // the recording alone goes (it takes room on the phone); the take stays in السجل with its mistakes
     el.querySelector<HTMLElement>(".hs-delrec")!.onclick = async () => {

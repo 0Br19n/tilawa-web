@@ -82,7 +82,7 @@ const open = async (set = {}, fail = () => false) => {
   await h.p.evaluate(() => window.onPlayerAction("next")); await h.p.waitForTimeout(500);
   ok((await h.title()) !== t2, "«التالية» goes to the ayah after at once: " + t2 + " → " + (await h.title()));
   // a call: paused by the phone and played on when it ends; a pause by hand is not played on by the phone
-  await h.p.evaluate(() => window.onPlayerAction("pause")); await h.p.waitForTimeout(200);
+  await h.p.evaluate(() => window.onPlayerAction("hold")); await h.p.waitForTimeout(200);
   ok((await h.p.evaluate(() => window.__note.at(-1)[3])) === false, "a call pauses it");
   await h.p.evaluate(() => window.onPlayerAction("resume")); await h.p.waitForTimeout(300);
   ok((await h.p.evaluate(() => window.__note.at(-1)[3])) === true, "and it plays on when the call ends");
@@ -92,7 +92,7 @@ const open = async (set = {}, fail = () => false) => {
   await h.p.evaluate(() => window.onPlayerAction("stop")); await h.p.waitForTimeout(300);
   await h.close();
 }
-// 4. a file that does not come: the listening waits paused and says why, and the play button asks again
+// 4. a file that does not come: the listening waits paused and says why, and goes on by itself when it comes (7.67)
 {
   let bad = true;
   const h = await open({}, (u) => bad && u.endsWith("112003.mp3"));
@@ -101,10 +101,10 @@ const open = async (set = {}, fail = () => false) => {
   for (let i = 0; i < 27; i++) { await h.p.waitForTimeout(500); toastTxt ||= await h.p.evaluate(() => [...document.querySelectorAll("#toast .t")].map((x) => x.textContent).join("|")); }
   const n = await h.p.evaluate(() => window.__note.at(-1));
   ok(n && n[4] === true && n[3] === false, "the third ayah does not come: paused, its notification kept: " + JSON.stringify(n?.slice(0, 5)));
-  ok(/تعذّر|توقف/.test(toastTxt), "said: " + toastTxt.slice(0, 60));
+  ok(/انقطع الإنترنت/.test(toastTxt), "said: " + toastTxt.slice(0, 60));
   bad = false;
-  await h.p.evaluate(() => window.onPlayerAction("toggle")); await h.p.waitForTimeout(6500);
-  ok((await h.p.evaluate(() => window.__note.at(-1)?.[4])) === false, "played again: goes on to the passage's end");
+  for (let i = 0; i < 44 && (await h.p.evaluate(() => window.__note.at(-1)?.[4])) !== false; i++) await h.p.waitForTimeout(500);
+  ok((await h.p.evaluate(() => window.__note.at(-1)?.[4])) === false, "it goes on by itself, to the passage's end");
   await h.close();
 }
 // 5. the player before it is still there to go back to

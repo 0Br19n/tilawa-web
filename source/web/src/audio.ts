@@ -1,6 +1,7 @@
 import { isFull, FULL_MSG } from "./full";
 import { ayahAt, itemAt, surahAt } from "./data";
 import { isApple } from "./device";
+import { askSound } from "./sound";
 import { settings } from "./store";
 
 export const RECITERS: [string, string][] = [
@@ -426,8 +427,15 @@ class ElPlayer {
   }
 
   repeatChanged() { if (this.id && !this.times) this.left = this.each(); }
-  /** (the new player's, for a call on the phone; here the phone pauses the sound itself) */
-  phone(_pause: boolean) {}
+  /** (7.67) it stands still and goes on by itself: "phone" (a call, another app's sound for a while), "net" (the line is
+   *  lost). The player written again alone has it; here the phone pauses the sound element itself */
+  held: "" | "phone" | "net" = "";
+  /** the phone took the sound: for a while (`back`), or for good */
+  taken(_back: boolean) {}
+  /** the phone gives it back */
+  given() {}
+  /** paused by hand (or by the headphones pulled out); nothing when it stands still already */
+  halt() { if (this.playing) this.toggle(); }
   toggle() {
     if (!this.id) return;
     if (this.playing) { this.audio.pause(); this.tail?.pause(); this.playing = false; this.unwatch(); this.onState(false); }
@@ -511,7 +519,20 @@ async function blobFor(id: number): Promise<{ blob: Blob; local: boolean }> {
   }
 }
 async function clipFor(id: number): Promise<Clip> {
-  const { blob, local } = await blobFor(id);
+  const got = await blobFor(id);
+  try { return await clipOf(got.blob, got.local); } catch (e) {
+    // (7.67) a damaged copy on the phone: until then that ayah stopped the listening every time, for good. It is let go
+    // and brought again from the line
+    if (!got.local) throw e;
+    const a = ayahAt(id), url = urlFor(settings.reciter, a.s, a.a), had = mem.delete(url);
+    let c: Cache | null = null;
+    if (!had) try { c = await caches.open(cacheName(settings.reciter)); await c.delete(url); } catch {}
+    const anew = await blobFor(id), clip = await clipOf(anew.blob, anew.local);
+    if (c && !anew.local) c.put(url, new Response(anew.blob, { headers: { "Content-Type": "audio/mpeg" } })).catch(() => {});
+    return clip;
+  }
+}
+async function clipOf(blob: Blob, local: boolean): Promise<Clip> {
   // (one channel, and a rate enough for a voice: a long ayah decoded as the phone plays it would take tens of megabytes)
   const rate = blob.size > 1.5e6 ? 22050 : 32000;
   let d = decs.get(rate);
@@ -563,8 +584,10 @@ export async function pauseCuts(id: number, ends: number[], stops: number[] | nu
   return out;
 }
 function mono(x: Float32Array, rate: number) { const b = new AudioBuffer({ length: Math.max(1, x.length), numberOfChannels: 1, sampleRate: rate }); b.getChannelData(0).set(x); return b; }
-const shellFocus = (on: boolean) => { try { (window as unknown as { Shell?: { audioFocus?(on: boolean): void } }).Shell?.audioFocus?.(on); } catch {} };
 
+const IN_CALL = "الصوت الآن لمكالمة أو تطبيق آخر. يكمل السماع وحده بعدها.";
+/** a file that did not come for want of a line (and not one that is missing, or cannot be read) */
+const lineLost = (e: unknown) => { const x = e as Error; return !/^\d{3}$/.test(x.message ?? "") && (x.name === "TypeError" || x.name === "AbortError" || x.name === "NetworkError" || x.message === "fetch"); };
 class WaPlayer {
   private ctx: AudioContext | null = null;
   private cur: Seg | null = null;
@@ -599,7 +622,9 @@ class WaPlayer {
   }
   private open() {
     if (!this.ctx) { const C = Ctx() as typeof AudioContext; this.ctx = new C({ latencyHint: "playback" }); }
-    if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
+    // (7.67: always. Paused and played again at once, or stopped and begun again, its state still says «running» while
+    // the pause is on its way: it was not asked to go on, and stood silent for two seconds)
+    this.ctx.resume().catch(() => {});
     return this.ctx;
   }
   /** ayahs passed, still sounding their last echo under the one after */
@@ -656,8 +681,10 @@ class WaPlayer {
     this.onAyah(st.id);
     if (this.playing) this.onState(true);
     let c: Clip;
-    try { c = await this.get(st.id); } catch {
-      if (g === this.gen) this.giveUp("تعذّر تشغيل التلاوة. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
+    try { c = await this.get(st.id); } catch (e) {
+      if (g !== this.gen || !this.playing) return; // (paused meanwhile: asked for again when it is played)
+      // (what the line itself lost, and not a file that is missing or cannot be read)
+      if (lineLost(e)) this.lost(); else this.giveUp("تعذّر تشغيل التلاوة. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
       return;
     }
     if (g !== this.gen || !this.ctx) return;
@@ -713,32 +740,89 @@ class WaPlayer {
   }
 
   // (the sound that stands still while it should be playing)
-  private stillT = 0; private wait = 0; private held = 0;
+  private stillT = 0; private wait = 0; private still = 0; private at = -1; private stuck = 0; private renewed = 0;
   private watch() {
     if (this.stillT) return;
-    this.wait = this.held = 0;
+    this.wait = this.still = this.stuck = this.renewed = 0; this.at = -1;
     this.stillT = window.setInterval(() => {
       if (!this.playing) return this.unwatch();
       const ctx = this.ctx;
       if (!ctx) return;
       // (the phone took the sound: asked for again every other second for half a minute, then shown as paused)
       if (ctx.state !== "running") {
-        this.held++;
-        if (this.held >= 30) { this.playing = false; this.unwatch(); this.onState(false); }
-        else if (this.held % 2 === 0) ctx.resume().catch(() => {});
+        this.still++;
+        if (this.still >= 30) { askSound("play", false); this.rest(""); }
+        else if (this.still % 2 === 0) ctx.resume().catch(() => {});
         return;
       }
-      this.held = 0;
-      if (this.cur) { this.wait = 0; return; }
-      if (++this.wait >= 40) this.giveUp("توقف صوت القارئ: الاتصال ضعيف أو منقطع. اضغط التشغيل للمحاولة، أو حمّل السورة للاستماع بلا إنترنت.");
+      this.still = 0;
+      if (this.cur) {
+        this.wait = 0;
+        // (7.67) the sound clock says it runs and does not move: the phone's way out was taken from under it (after a
+        // call, or a change of headphones). It looked as if it played, in silence, for good. Woken, then made anew
+        const t = ctx.currentTime;
+        if (t !== this.at) { this.at = t; this.stuck = 0; return; }
+        if (++this.stuck === 3) ctx.suspend().then(() => (this.playing && this.ctx === ctx ? ctx.resume() : undefined)).catch(() => {});
+        else if (this.stuck >= 6) this.renew();
+        return;
+      }
+      if (++this.wait >= 40) this.lost();
     }, 1000);
   }
   private unwatch() { clearInterval(this.stillT); this.stillT = 0; }
+  private renew() {
+    if (++this.renewed > 3) { askSound("play", false); this.rest("", "توقف صوت الجوال. اضغط التشغيل للمحاولة."); return; }
+    this.gen++; this.kill();
+    this.ctx?.close().catch(() => {}); this.ctx = null;
+    this.at = -1; this.stuck = 0;
+    this.open();
+    void this.begin({ id: this.id, left: this.left, round: this.round });
+  }
+  /** it stands still where it is: by hand (""), for the phone, or for the line; its place and its notification kept */
+  private rest(why: "" | "phone" | "net", err?: string) {
+    this.ctx?.suspend().catch(() => {});
+    this.playing = false; this.held = why; this.unwatch();
+    this.onState(false, err);
+  }
+  /** and goes on from there */
+  private run() {
+    this.endLine();
+    this.playing = true; this.held = "";
+    this.open(); this.watch();
+    if (this.cur) this.onState(true);
+    else void this.begin({ id: this.id, left: this.left || this.each(), round: this.round }); // (it had not come: asked for again)
+  }
   private giveUp(msg: string) {
     this.gen++; this.kill(); this.clips.clear(); // (a request that never answers is not waited for again: «تشغيل» asks anew)
-    this.ctx?.suspend().catch(() => {});
-    this.playing = false; this.unwatch();
-    this.onState(false, msg);
+    askSound("play", false);
+    this.rest("", msg);
+  }
+  /**
+   * (7.67) The line is lost: the listening waits, and goes on by itself when it is back (asked again every few seconds,
+   * for ten minutes). Until then it gave up after five seconds without a line, as in a lift or a tunnel, and with the
+   * screen off nothing said so.
+   */
+  private lineT = 0; private lineEnd = 0; private asking = false;
+  private again = () => void this.askLine();
+  private lost() {
+    this.gen++; this.kill(); this.clips.clear();
+    this.endLine();
+    this.lineEnd = Date.now() + 10 * 60e3;
+    this.lineT = window.setInterval(this.again, 6000);
+    addEventListener("online", this.again);
+    this.rest("net", "انقطع الإنترنت. يكمل السماع وحده إذا رجع، أو حمّل السورة للاستماع بلا إنترنت.");
+  }
+  private endLine() { clearInterval(this.lineT); this.lineT = 0; removeEventListener("online", this.again); }
+  private async askLine() {
+    if (this.asking || !this.lineT) return;
+    this.asking = true;
+    const t = this.lineT, id = this.id;
+    let came = true;
+    try { await this.get(id); } catch { came = false; }
+    this.asking = false;
+    if (this.lineT !== t || this.held !== "net" || this.id !== id) return;
+    if (came) { if (this.away) { this.endLine(); this.rest("phone"); } else this.run(); }
+    else if (Date.now() > this.lineEnd) { this.endLine(); askSound("play", false); this.rest(""); }
   }
 
   get pos() { const c = this.cur, t = this.ctx?.currentTime ?? 0; return c ? Math.min(c.dur, Math.max(0, c.lead + Math.max(0, t - c.at))) : 0; }
@@ -752,50 +836,54 @@ class WaPlayer {
     this.from = id; this.stopAt = stopAt; this.times = times;
     this.cut = cut && stopAt === id ? cut : null;
     this.rounds = stopAt ? rounds : 1;
-    this.playing = true; this.byPhone = false;
-    this.open(); shellFocus(true);
-    this.watch();
-    void this.begin({ id, left: this.each(), round: 1 });
+    this.start({ id, left: this.each(), round: 1 });
   }
-  private byPhone = false;
-  /** a call, or another app's sound for good: paused by the phone, and played on when the phone gives the sound back */
-  phone(pause: boolean) {
-    if (!this.id) return;
-    if (pause) { if (this.playing) { this.toggle(true); this.byPhone = true; } }
-    else if (this.byPhone && !this.playing) this.toggle(true);
-  }
-  toggle(phone = false) {
-    if (!this.id) return;
-    this.byPhone = false;
-    if (this.playing) {
-      this.ctx?.suspend().catch(() => {});
-      this.playing = false; this.unwatch();
-      if (!phone) shellFocus(false);
-      this.onState(false);
-      return;
+  /** begun at this ayah; or, a call having the phone's sound, there to begin when it ends */
+  private start(st: St) {
+    this.endLine();
+    if (this.ask()) {
+      this.playing = true; this.held = "";
+      this.open(); this.watch();
+      return void this.begin(st);
     }
-    this.playing = true;
-    this.open(); if (!phone) shellFocus(true);
-    this.watch();
-    if (this.cur) this.onState(true);
-    else void this.begin({ id: this.id, left: this.left || this.each(), round: this.round }); // (it had not come: asked for again)
+    this.gen++; this.kill();
+    this.id = st.id; this.left = st.left; this.round = st.round;
+    this.onAyah(st.id);
+    this.rest("phone", IN_CALL);
+  }
+  /** (7.67) it stands still and goes on by itself: "phone" (a call, another app's sound for a while), or "net" */
+  held: "" | "phone" | "net" = "";
+  /** the phone has given the sound to another, for a while */
+  private away = false;
+  private ask() { return !(this.away = !askSound("play", true)); }
+  /** the phone took the sound: for a while (`back`: a call, an alarm, a voice message; it says when that ends), or for
+   *  good (another app plays: gone on with by hand alone) */
+  taken(back: boolean) {
+    this.away = back && !!this.id;
+    if (!this.id) return;
+    if (this.playing) this.rest(back ? "phone" : "");
+    else if (!back && this.held) { this.endLine(); this.rest(""); }
+  }
+  given() { this.away = false; if (this.id && this.held === "phone") this.run(); }
+  halt() { if (this.playing || this.held) { this.endLine(); askSound("play", false); this.away = false; this.rest(""); } }
+  toggle() {
+    if (!this.id) return;
+    if (this.playing) return this.halt();
+    if (this.ask()) this.run(); else { this.endLine(); this.rest("phone", IN_CALL); }
   }
   skip(d: number) {
     const lo = this.stopAt ? this.from : 1, hi = this.stopAt || 6236;
     const id = Math.min(hi, Math.max(lo, this.id + d));
     if (!this.id || id === this.id) return;
-    this.playing = true; this.byPhone = false;
-    this.open(); shellFocus(true);
-    this.watch();
-    void this.begin({ id, left: this.each(), round: this.round });
+    this.start({ id, left: this.each(), round: this.round });
   }
   stop() {
     this.gen++; this.kill();
-    this.playing = false; this.byPhone = false;
-    this.unwatch();
+    this.playing = false; this.held = ""; this.away = false;
+    this.unwatch(); this.endLine();
     this.clips.clear();
     this.ctx?.suspend().catch(() => {});
-    shellFocus(false);
+    askSound("play", false);
     this.id = 0;
     this.onAyah(null);
     this.onState(false);
