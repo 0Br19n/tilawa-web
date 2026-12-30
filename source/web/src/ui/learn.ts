@@ -84,10 +84,19 @@ export function listenOnce(from: number, to: number, cut?: [number, number]): Pr
   return new Promise((resolve) => {
     const prev = player.onState;
     let begun = false, heard = false, over = false, still = 0, watch = 0;
-    const end = () => { if (over) return; over = true; clearInterval(watch); player.onState = prev; document.body.classList.remove("talqin"); resolve(heard); };
+    const end = () => {
+      if (over) return;
+      over = true; clearInterval(watch); player.onState = prev; document.body.classList.remove("talqin");
+      // (7.67: paused, from a headset or by another app: it is over, and not left there to begin again under the reader)
+      if (player.id) player.stop();
+      resolve(heard);
+    };
     player.onState = (playing, err) => {
       prev(playing, err);
       if (playing) begun = true;
+      // (7.67) a call: the reciter stands still and goes on after it. It was taken for his end: the reader's turn came in
+      // the middle of the call, and the reciter then read on into the microphone
+      else if (player.held === "phone") return;
       else if (begun || err) end();
     };
     document.body.classList.add("talqin");
@@ -98,7 +107,7 @@ export function listenOnce(from: number, to: number, cut?: [number, number]): Pr
       if (at > 0) heard = true;
       // (stopped, by its end or by the take's: also before its sound had begun, where this used to wait for ever, the
       // player hidden by «talqin» from then on)
-      if (!player.playing) return end();
+      if (!player.playing) { if (player.held !== "phone") end(); return; }
       // (the sound stands still: not begun yet, or cut off in the middle)
       still = at === last ? still + 1 : 0; last = at;
       if (still >= 60) { player.stop(); end(); } // (12 seconds)

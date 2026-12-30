@@ -17,6 +17,7 @@ import { autoBackup } from "./backup";
 import { onChecker, drillOf, drillSave, drillCue, onPagePass } from "./learn";
 import { khatmReached } from "./khatm";
 import { coolWarm } from "../audio";
+import { askSound, micTaken } from "../sound";
 import { loadThabit } from "../thabit";
 import { lockedMic, lockedOut, unlockWird } from "./lock";
 import { plain } from "../shortcuts";
@@ -277,6 +278,9 @@ export async function startLive(passage: Passage | null = null, check = false, j
   S.takeDay = todayKey();
   S.cancelStart = false;
   player.stop();
+  document.querySelectorAll("audio").forEach((a) => a.pause()); // (a take's recording in the log: the microphone would hear it)
+  // (7.67: another app's music stops while the take is heard, and goes on after it)
+  askSound("mic", true);
   mushaf.clearSession(); blindDirty();
   S.leaving = 0;
   S.confirmed = new Map(); outRun = 0; dismissed.clear(); ayahTimes.clear(); skipSpans.clear(); owed.clear(); omitted.clear(); heardAt = null; dropWaiting(); insisted = 0; unsure = []; extra.clear(); segPassed = drillPassed = ""; jumps = []; stops = []; S.held = null; S.heldBy = ""; lastOrigin = ""; cand = null; run = 0; $("live-chip").classList.remove("held"); lastPos = null; basmalaAt = 0; farTold = false; stopKeys.clear(); outsideWird = false; wirdSet = null; backCand = null; $("live-chip").classList.remove("out"); lagWarned = false; advancedFrom = 0; repeatPage = 0; S.quietUntil = 0; ignored.clear(); seenIds.clear(); lastPosMs = 0; S.hintsUsed = 0; lastMoveAt = lastVoiceAt = S.lastAutoHintAt = 0; openAt = openN = openLoud = 0; noiseFloor = NaN; voiceLog = []; lvlAt = 0;
@@ -286,6 +290,9 @@ export async function startLive(passage: Passage | null = null, check = false, j
   micUI("loading");
   const l = new Live(passage);
   if (settings.recordTakes) l.rec = new Recorder();
+  // (7.67) a call, or another app that records, has the microphone: the phone gives this one silence and says nothing of
+  // it, and the take looked as if it heard
+  l.onDeaf = () => { if (live !== l || !micTaken()) return false; toast("المايك الآن مع مكالمة أو تطبيق آخر، فلا يسمعك", "err", 5000); return true; };
   try {
     await l.start(onEvent, onLevel, (f) => $("mic").style.setProperty("--p", String(Math.round(f * 100))), onLag,
       (msg) => { if (live === l) { toast(esc(msg || "توقف محرك الاستماع."), "err", 6000); stopLive(); } });
@@ -305,8 +312,11 @@ export async function startLive(passage: Passage | null = null, check = false, j
     }
   } finally {
     starting = false;
+    if (!live) askSound("mic", false);
   }
 }
+/** the phone's sound given back a moment after a take's end, unless another take has begun (a wird goes on to its next page) */
+const quietMic = () => { setTimeout(() => { if (!live && !starting && !queued) askSound("mic", false); }, 1500); };
 /** for a recital from memory the mushaf is hidden altogether (only the words recited show) */
 export function autoVeil(blind = true) {
   if (settings.veil && (settings.blind || !blind)) return;
@@ -348,7 +358,7 @@ export async function stopLive(review = false) {
   onLevel(-100);
   mushaf.setCurrent(null);
   let mistakes: CheckerEvent[] = [], ms = Date.now() - l.started;
-  try { ({ mistakes, ms } = await l.stop()); } finally { stopping = false; }
+  try { ({ mistakes, ms } = await l.stop()); } finally { stopping = false; quietMic(); }
   const all = new Map<string, CheckerEvent>();
   S.confirmed.forEach((e) => all.set(e.id, e));
   mistakes.forEach((e) => { if (!ignored.has(e.id)) all.set(e.id, e); });

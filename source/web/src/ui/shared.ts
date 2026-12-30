@@ -119,6 +119,11 @@ export function recordOwnMistake(k: string) {
   if (settings.heat) mushaf.setHeat(state.wscore ?? {});
   undoToast("سُجّل الخطأ", back);
 }
+async function copyText(txt: string, said: string) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast(said);
+}
 export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   if (live) return;
   const ay = ayahAt(id);
@@ -136,7 +141,7 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
       <button class="btn" id="a-copy">${ICON.copy} نسخ الآية</button>
       ${wk && !mushaf.marks.has(wk) ? `<button class="btn wide" id="a-err" style="color:var(--carmine)">${ICON.x} سجّل «<span class="qw">${esc(ay.w[word - 1] ?? "")}</span>» خطأ</button>` : ""}
     </div>
-    <h3>التفسير</h3>
+    <h3 class="tf-h">التفسير <button class="linkbtn" id="a-copy-tf" hidden>نسخ التفسير</button></h3>
     <div class="tabs" id="tf-tabs">${TAFSIRS.map((t) => `<button data-tf="${t.id}">${t.name}</button>`).join("")}</div>
     <div id="tf-body" class="tf-body"></div>
     <div class="btns"><button class="btn" id="a-dl-tf">${ICON.down} تحميل التفاسير</button><button class="btn" id="a-dl-au">${ICON.headph} تحميل التلاوة</button></div></div>`, { tall: true });
@@ -146,6 +151,7 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   sw.addEventListener("touchstart", (e) => { const t = e.touches[0]; if (!t || e.touches.length > 1) return void (on = false); x0 = t.clientX; y0 = t.clientY; on = !(e.target as HTMLElement).closest("#tf-tabs"); }, { passive: true });
   sw.addEventListener("touchend", (e) => {
     const t = e.changedTouches[0]; if (!on || !t) return; on = false;
+    if (!(getSelection()?.isCollapsed ?? true)) return; // (choosing words of the tafsir is no swipe)
     const dx = t.clientX - x0, dy = t.clientY - y0;
     if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
     const to = id + (dx > 0 ? 1 : -1);
@@ -160,7 +166,8 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   const showTafsir = async (tid: string) => {
     settings.tafsir = tid; saveSettings();
     document.querySelectorAll<HTMLElement>("#tf-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === tid));
-    const box = $("tf-body");
+    const box = $("tf-body"), cp = $("a-copy-tf");
+    cp.hidden = true;
     box.innerHTML = `<p class="note">جارٍ تحميل التفسير…</p>`;
     try {
       const r = await tafsirOf(tid, id, ay.s, ay.a);
@@ -168,6 +175,11 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
       const paras = esc(r.text || "لا يوجد تفسير لهذه الآية في هذا الكتاب.").split(/\n+/).filter((x) => x.trim())
         .map((x) => `<p>${x.replace(/(﴿[^﴾]*﴾|\{[^}]*\})/g, '<span class="q">$1</span>')}</p>`).join("");
       box.innerHTML = (r.from ? `<p class="note">هذا التفسير يشمل الآيات من الآية ${arNum(r.from)}.</p>` : "") + paras;
+      if (r.text) {
+        cp.hidden = false;
+        const at = r.from && r.from !== ay.a ? `${arNum(r.from)}–${arNum(ay.a)}` : arNum(ay.a);
+        cp.onclick = () => copyText(`${r.text.trim()}\n\n[${tid === "muyassar" ? "التفسير الميسر" : `تفسير ${TAFSIRS.find((t) => t.id === tid)!.name}`}، سورة ${surahName(ay.s)}: ${at}]`, "نُسخ التفسير");
+      }
     } catch {
       if (settings.tafsir === tid && document.getElementById("tf-body"))
         box.innerHTML = `<p class="note">يحتاج إنترنت أول مرة ثم يبقى في جوالك، أو حمّله كاملاً من «تحميل التفاسير».</p>`;
@@ -192,9 +204,7 @@ export function ayahSheet(id: number, word = 0, from: 0 | 1 | -1 = 0) {
   };
   $("a-copy").onclick = async () => {
     const txt = `${ay.w.join(" ")} ﴿${arNum(ay.a)}﴾ [${surahName(ay.s)}]`;
-    try { await navigator.clipboard.writeText(txt); }
-    catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-    toast("نُسخت الآية");
+    await copyText(txt, "نُسخت الآية");
     closeSheet();
   };
 }

@@ -6,7 +6,7 @@
 <a href="https://0br19n.github.io/tilawa-web/app/"><img src="shots/gh-open.webp" alt="افتحه في المتصفح" height="46"></a>
 </p>
 
-<p align="center" dir="rtl">الإصدار <b>7.65</b> · أندرويد 8 فأحدث · نحو ٣٢ م.ب · مجاني كله، بلا إعلانات ولا حساب<br>
+<p align="center" dir="rtl">الإصدار <b>7.67</b> · أندرويد 8 فأحدث · نحو ٣٢ م.ب · مجاني كله، بلا إعلانات ولا حساب<br>
 <a href="https://0br19n.github.io/tilawa-web/">الموقع</a> · <a href="https://github.com/0Br19n/tilawa-web/releases">الإصدارات</a> · <a href="https://github.com/0Br19n/tilawa-web/issues">أبلغ عن مشكلة</a> · <a href="#english">English</a></p>
 
 <table align="center"><tr><td width="360">

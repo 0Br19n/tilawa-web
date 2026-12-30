@@ -29,9 +29,17 @@ public class ListenService extends Service {
     /** the processor is let go by itself after this long even if nothing ends the listening (a page that died) */
     private static final long HOLD_MS = 4L * 60 * 60 * 1000;
 
+    /** (7.67) it stands still for a while, to go on by itself (a call; a lost line): the service stays */
+    static volatile boolean held;
+    /** a call that never ends, an app that never gives the sound back: after this long it is a pause like any other */
+    static final long HELD_MAX_MS = 60L * 60 * 1000;
+    private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tooLong = new Runnable() { public void run() { if (me == ListenService.this && held) { Listening.hand("pause"); end(true); } } };
+
     /** playing: the service starts (or takes the new notification). Returns false if the phone refused to start it. */
-    static boolean play(Context c, Notification n) {
-        note = n; wanted = true;
+    static boolean play(Context c, Notification n) { return play(c, n, false); }
+    static boolean play(Context c, Notification n, boolean hold) {
+        note = n; wanted = true; held = hold;
         ListenService s = me;
         if (s != null) { s.show(); return true; }
         try {
@@ -42,11 +50,18 @@ public class ListenService extends Service {
     }
     /** paused or closed: the service ends; `keep`: the notification stays (it is then shown as an ordinary one) */
     static void end(boolean keep) {
-        wanted = false; keepNote = keep;
+        wanted = false; held = false; keepNote = keep;
         ListenService s = me;
         if (s == null) return; // (not created yet, if it was asked for a moment ago: onStartCommand ends it, by `keepNote`)
         try { s.stopForeground(keep ? Service.STOP_FOREGROUND_DETACH : Service.STOP_FOREGROUND_REMOVE); } catch (Exception e) { }
+        me = null; // (7.67: played again before the phone has taken this one away: a new one is started, not this one shown)
         s.stopSelf();
+    }
+    /** the sound is given back: the processor is kept awake until the page has gone on (it then holds it itself) */
+    static void awake() {
+        ListenService s = me;
+        if (s == null) return;
+        try { s.make(); s.wake.acquire(20000); } catch (Exception e) { }
     }
 
     private void show() {
@@ -61,14 +76,19 @@ public class ListenService extends Service {
             stopSelf();
             return;
         }
-        hold();
+        clock.removeCallbacks(tooLong);
+        if (held) clock.postDelayed(tooLong, HELD_MAX_MS);
+        // (during a call the phone may sleep; a lost line is asked again and again, and needs it awake)
+        if (held && Listening.lostForNow) free(); else hold();
+    }
+    private void make() {
+        if (wake != null) return;
+        wake = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tilawa:listening");
+        wake.setReferenceCounted(false);
     }
     private void hold() {
         try {
-            if (wake == null) {
-                wake = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tilawa:listening");
-                wake.setReferenceCounted(false);
-            }
+            make();
             wake.acquire(HOLD_MS);
             if (wifi == null) {
                 WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -90,7 +110,7 @@ public class ListenService extends Service {
         if (!wanted) { try { stopForeground(keepNote ? Service.STOP_FOREGROUND_DETACH : Service.STOP_FOREGROUND_REMOVE); } catch (Exception e) { } stopSelf(); }
         return START_NOT_STICKY;
     }
-    @Override public void onDestroy() { free(); if (me == this) me = null; super.onDestroy(); }
+    @Override public void onDestroy() { clock.removeCallbacks(tooLong); free(); if (me == this) me = null; super.onDestroy(); }
     /** the app swiped away from the recent apps: the page is gone, and nothing plays */
     @Override public void onTaskRemoved(Intent i) {
         wanted = false;

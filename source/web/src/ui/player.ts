@@ -86,25 +86,34 @@ export function keepScreen() {
  *  its bar was the whole passage measured by the ayah playing, so its length and place jumped at each one. Now once
  *  for each change, and the bar is the ayah being read, like a track in any player.) */
 let noteT = 0, noteSig = "";
+/** why it stands still, when it goes on by itself (7.67) */
+const waits = (long = false) => player.held === "phone" ? (long ? "متوقف مؤقتاً، ويكمل وحده" : "يكمل وحده") : player.held === "net" ? "ينتظر الإنترنت" : "";
 function syncNote() { clearTimeout(noteT); noteT = window.setTimeout(writeNote, player.id ? 150 : 0); }
 function writeNote() {
-  const sh = (window as unknown as { Shell?: { listening?(t: string, s: string, playing: boolean, on: boolean): void; listening2?(t: string, s: string, more: string, playing: boolean, on: boolean, pos: number, dur: number): void } }).Shell;
+  const sh = (window as unknown as { Shell?: { listening?(t: string, s: string, playing: boolean, on: boolean): void; listening2?(t: string, s: string, more: string, playing: boolean, on: boolean, pos: number, dur: number): void; listening3?(t: string, s: string, more: string, state: string, pos: number, dur: number): void } }).Shell;
   if (!sh?.listening) return;
+  clearTimeout(noteT);
   try {
     if (!player.id) { noteSig = ""; return sh.listening("", "", false, false); }
     const a = ayahAt(player.id), title = `${surahName(a.s)} ${arNum(a.a)}`;
     const [i, n] = player.span;
-    const more = [n > 1 ? `الآية ${arNum(i + 1)} من ${arNum(n)}` : "", player.rounds !== 1 ? `المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""].filter(Boolean).join(" · ");
+    const st = player.playing ? "play" : player.held ? "hold" : "pause";
+    const more = waits(true) || [n > 1 ? `الآية ${arNum(i + 1)} من ${arNum(n)}` : "", player.rounds !== 1 ? `المقطع ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""].filter(Boolean).join(" · ");
     // (7.30) the notification's bar: the whole of it is the passage, an equal share for each ayah, and inside its share
     // it moves with the ayah's own time; it starts again with each repeat. One ayah alone: the bar is the ayah.
     const d = Math.round(player.dur * 1000), pos = Math.round(Math.min(player.pos * 1000, d));
     // (nothing to say that the notification does not show already: the system moves the bar on by the clock itself)
-    const sig = [title, settings.reciter, more, player.playing, d, Math.round((Date.now() - pos) / 1500)].join("|");
+    const sig = [title, settings.reciter, more, st, d, Math.round((Date.now() - pos) / 1500)].join("|");
     if (sig === noteSig) return;
     noteSig = sig;
-    if (sh.listening2) sh.listening2(title, reciterName(settings.reciter), more, player.playing, true, d ? pos : -1, d || -1);
+    if (sh.listening3) sh.listening3(title, reciterName(settings.reciter), more, st, d ? pos : -1, d || -1);
+    else if (sh.listening2) sh.listening2(title, reciterName(settings.reciter), more, player.playing, true, d ? pos : -1, d || -1);
     else sh.listening($("pl-title").textContent ?? "", $("pl-reciter").textContent ?? "", player.playing, true);
   } catch { /* an older app */ }
+}
+/** the bar's small line: the reciter and which time this is, or what it waits for */
+function subLine() {
+  $("pl-reciter").textContent = waits() || `${shortName(settings.reciter)}${player.rounds !== 1 ? ` · ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
 }
 /** the last time the page was paged or scrolled by hand (السماع waits before it brings the reader back) */
 let lastBrowse = 0, backT = 0;
@@ -137,7 +146,7 @@ export function init() {
     playerShown(true);
     // (7.55: the place alone above, where it was cut short by the passage's count, and the count under it)
     $("pl-title").textContent = `${surahName(a.s)} ${arNum(a.a)}`;
-    $("pl-reciter").textContent = `${shortName(settings.reciter)}${player.rounds !== 1 ? ` · ${arNum(player.round)}${player.rounds ? ` من ${arNum(player.rounds)}` : ""}` : ""}`;
+    subLine();
     syncNote(); syncDockListen();
     // (7.30) a page turned by hand while listening is left alone for a while (or for good, or not at all: السماع in the
     // settings); a listening just started goes to its place at once
@@ -154,9 +163,16 @@ export function init() {
   document.addEventListener("visibilitychange", keepScreen);
   setInterval(keepScreen, 15000);
   keepScreen();
+  let was = false;
   player.onState = (playing, err) => {
+    // (another sound of the app's own, a take's recording in the log: one at a time)
+    if (playing) document.querySelectorAll("audio").forEach((a) => a.pause());
     $("pl-icon").setAttribute("d", playing ? "M8 5h3v14H8zM13 5h3v14h-3z" : "M7.5 4.5l12 7.5-12 7.5z");
-    syncNote(); syncDockListen();
+    subLine();
+    // (7.67: played or paused, it is said at once and not a moment later: with the screen off the page's own timers may
+    // wait a minute, and the phone lets the app keep itself alive only right after the button or the call that asked)
+    if (playing !== was) { was = playing; writeNote(); } else syncNote();
+    syncDockListen();
     if (err) toast(err, "err", 4500);
   };
   $("pl-toggle").onclick = () => player.toggle();
@@ -164,7 +180,11 @@ export function init() {
   $("pl-min").onclick = () => playerMini(true);
   // the notification's buttons (Android)
   (window as unknown as { onPlayerAction: (a: string) => void }).onPlayerAction = (a) => {
-    if (a === "toggle") player.toggle(); else if (a === "next") player.skip(1); else if (a === "prev") player.skip(-1); else if (a === "stop") player.stop(); else if (a === "pause") player.phone(true); else if (a === "resume") player.phone(false);
+    if (a === "toggle") player.toggle(); else if (a === "next") player.skip(1); else if (a === "prev") player.skip(-1); else if (a === "stop") player.stop();
+    // (a headset, a car, the headphones pulled out: what they ask for, whatever it is doing now)
+    else if (a === "play") { if (!player.playing) player.toggle(); } else if (a === "pause") player.halt();
+    // (the phone: a call or another app's sound, for a while; given back; or taken for good)
+    else if (a === "hold") player.taken(true); else if (a === "resume") player.given(); else if (a === "lost") player.taken(false);
   };
   $("pl-prev").onclick = () => player.skip(-1);
   $("pl-next").onclick = () => player.skip(1);
