@@ -105,7 +105,9 @@ self.onmessage = async ({ data: m }) => {
       if (!s || s.state !== "active") return;
       received += m.pcm.length;
       s.pushAudio(m.pcm, 16000).then(
-        () => post({ t: "lag", ms: (received - base) / 16 - s.now() }),
+        // (what the engine has been given; how far that is behind the voice only the screen's side can tell: sound waiting
+        // while the engine is at work has not even reached this thread)
+        () => post({ t: "lag", heard: base / 16 + s.now() }),
         () => {},
       );
       break;

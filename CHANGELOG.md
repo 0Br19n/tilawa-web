@@ -1,5 +1,6 @@
 # Changes
 
+- **next** — how far behind the voice the listening is was counted without the sound waiting for the engine's thread, so a phone that could not keep up was never seen to be late: it is told now, and the full model gives way to the light one after a take a tenth of which was three seconds late.
 - **7.67** — a call, or another app's sound for a while: the listening stands still and goes on after it, with the screen off too (the app stays alive through the call); begun or pressed in a call, it waits for its end; «التلقين» keeps the reciter's turn through a call; headphones pulled out pause it; a headset's or a car's play and pause do what they say; a lost line is waited for (ten minutes) and gone on with; other apps' music stops during a take and goes on after it; a microphone taken by a call is said; the sound ends with the app when it is swiped away. Android side tested on Android 14's own code (`tests/android`, Robolectric).
 - **7.66** — the tafsir's text can be selected and copied, in part or whole; in full screen the status line at the top has a row of its own and no longer covers the page's first words.
 - **7.65** — the tajweed mushaf coloured letter by letter as the printed one: dark blue for the heavy ra alone, words before a waqf mark coloured as read on, wasl hamza in ink.

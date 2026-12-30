@@ -380,7 +380,9 @@ export async function stopLive(review = false) {
   if (review) { /* kept in hand for the caller's window */ }
   else if (!settings.showSummary || plainTake || quiet || document.hidden) commitPending();
   // the phone could not keep up with the full model: use the light one next time
-  if (l.maxLag > 3000 && settings.tier !== "lite" && activeTier !== "lite") {
+  // (a tenth of the take three seconds late or more; until 7.71 the measure left out the sound waiting for the engine's
+  // thread, so a phone that could not keep up was never seen to be late)
+  if (l.lags.length > 20 && l.lags.filter((ms) => ms > 3000).length * 10 > l.lags.length && settings.tier !== "lite" && activeTier !== "lite") {
     if (settings.tier === "auto") rememberTooSlow(); else { settings.tier = "lite"; saveSettings(); }
     toast("جهازك كان يتأخر في المتابعة بالنموذج الكامل، فسأستعمل الخفيف من المرة القادمة.", "", 4500);
   }
@@ -539,7 +541,7 @@ let openAt = 0, openN = 0, openLoud = 0;
 const begunBefore = () => openN >= 5 && openLoud >= openN * 0.5;
 let lvlDrawn = 0, lvlEl: HTMLElement | null = null, waveEls: HTMLElement[] | null = null;
 export function onLag(ms: number) {
-  if (ms > 6000 && !lagWarned) { lagWarned = true; toast("جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات.", "", 4000); }
+  if (ms > 6000 && !lagWarned) { lagWarned = true; toast(activeTier === "full" ? "جهازك يتأخر في المتابعة. سيتحسن مع النموذج الخفيف من الإعدادات." : "جهازك يتأخر في المتابعة", "", 4000); }
 }
 export function* wordsBetween(a: { id: number; w: number }, b: { id: number; w: number }) {
   let id = a.id, w = a.w, n = 0;
